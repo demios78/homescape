@@ -731,6 +731,8 @@ interface Look {
   /** per garment: 0 worn, 1 off */
   peel: Map<Garment, number>
   towel: number
+  /** The heels on (1) or off (0): she steps out of them first when undressing and into them last when dressing */
+  shoes: number
 }
 
 /** A hand target in her own frame (x right, y up, z forward) */
@@ -786,6 +788,7 @@ function undress(b: Base, t: number, look: Look) {
   const open = span(t2, 0, 0.5) * (1 - span(t2, 2.0, 2.5))
   const wrapT = span(t2, 0.45, 1.75)
   look.towel = t2 < 0 ? 0 : 0.12 * span(t2, 0, 0.45) + 0.88 * wrapT
+  look.shoes = t < 0.35 ? 1 : 0
   for (const i of [0, 1]) {
     const tuck = span(t2, 1.75, 2.0) * (i === 0 ? 1 : 0)
     const x = lerp(0.42, 0.02, wrapT) + (i === 0 ? -0.02 : 0.05) * tuck
@@ -848,6 +851,11 @@ function applyLook(b: Base, look: Look) {
     wrapTowel(b.towel, look.towel)
     b.state.set(b.towel, look.towel)
   }
+  const shoes = b.dressed?.shoes
+  if (shoes) {
+    for (const m of shoes.meshes) m.visible = look.shoes > 0.5
+    if (look.shoes > 0.5) covered.push(...shoes.covers)
+  }
   // body triangles under worn clothes are not drawn
   const key = `${b.outfit}:${covered.length}`
   if (key !== b.bodyKey) {
@@ -867,11 +875,16 @@ export function setOutfit(r: HumanRefs, outfit: Outfit | null) {
     g.mesh.removeFromParent()
     g.mesh.geometry.dispose()
   }
+  for (const m of b.dressed?.shoes?.meshes ?? []) {
+    m.removeFromParent()
+    m.geometry.dispose()
+  }
   b.outfit = outfit
   // garments count body triangles in the full index (the last outfit may have left some out)
   b.rig.geo.setIndex(Array.from(b.bodyIndex))
   b.dressed = outfit ? dress(b.rig, outfit) : null
   for (const g of b.dressed?.garments ?? []) b.refs.root.add(g.mesh)
+  for (const m of b.dressed?.shoes?.meshes ?? []) b.refs.root.add(m)
   b.state.clear()
   b.bodyKey = ''
 }
@@ -885,7 +898,7 @@ export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes') 
   const b = bases.get(r)
   if (!b) return
   curl(b, s)
-  const look: Look = { peel: new Map(), towel: 0 }
+  const look: Look = { peel: new Map(), towel: 0, shoes: 0 }
   const all = (v: number) => b.dressed?.garments.forEach((g) => look.peel.set(g, v))
   const routine = s.activity === 'undress' || s.activity === 'dressOn' || s.activity === 'towelOff' || s.activity === 'towelOn' || s.activity === 'shower' || s.activity === 'soak'
   if (routine && s.walk < 0.5) {
@@ -909,6 +922,7 @@ export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes') 
   } else {
     all(wear === 'clothes' ? 0 : 1)
     look.towel = wear === 'towel' ? 1 : 0
+    look.shoes = wear === 'clothes' ? 1 : 0
     const w = (1 - s.walk) * (1 - s.lie) * Math.max(s.sit, s.act)
     if (w > 0.01) {
       animateHuman(b.old, { ...s, leg: undefined })

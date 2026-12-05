@@ -104,6 +104,9 @@ interface ShellSpec {
   /** A fabric texture, projected from the front (uv = x, y times uvScale) and tinted by the vertex color */
   map?: THREE.Texture
   uvScale?: number
+  /** Last reshaping of each vertex after the offset (a shoe's pointed toe) */
+  shape?: (p: V) => void
+  metal?: number
 }
 
 function shell(rig: BodyRig, spec: ShellSpec): Garment {
@@ -163,6 +166,7 @@ function shell(rig: BodyRig, spec: ShellSpec): Garment {
       if (spec.bridge === 'drape' && p.y < top.y) z = Math.max(z, top.z + off - 0.15 * (top.y - p.y) - 5.5 * p.x * p.x)
       p.z = Math.max(p.z, z)
     }
+    spec.shape?.(p)
     P.set([p.x, p.y, p.z], k * 3)
     UV.set([p.x * (spec.uvScale ?? 1), p.y * (spec.uvScale ?? 1)], k * 2)
     col.set(spec.color(p))
@@ -180,7 +184,9 @@ function shell(rig: BodyRig, spec: ShellSpec): Garment {
   out.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4))
   out.setIndex(tris.map((v) => map[v]))
   out.computeVertexNormals()
-  const mesh = skinned(out, material(spec.rough ?? 0.8, spec.map), rig)
+  const mat = material(spec.rough ?? 0.8, spec.map)
+  if (spec.metal) mat.metalness = spec.metal
+  const mesh = skinned(out, mat, rig)
   return { mesh, rest: P.slice(), off: spec.off, lo: spec.lo, hi: spec.hi, covers, shell: true }
 }
 
@@ -432,6 +438,113 @@ export interface Dressed {
   garments: Garment[]
   /** Extra meshes that go with the garments (the gown's skirt) */
   skirt?: Tube
+  /** High heels matching the outfit (none with nightwear): taken off first, put on last */
+  shoes?: Shoes
+}
+
+/* ---------- high heels ---------- */
+
+/** Pumps, pumps with an ankle strap, ankle booties (block heel) */
+type ShoeStyle = 'pump' | 'strap' | 'bootie'
+export interface Shoes {
+  meshes: THREE.SkinnedMesh[]
+  /** Body triangles hidden while they are on */
+  covers: number[]
+}
+/** The heels for each day outfit, in a color that goes with it (her feet are modeled arched, as if in heels) */
+const SHOES: Partial<Record<Outfit, { style: ShoeStyle; color: string; sole?: string }>> = {
+  crop: { style: 'pump', color: '#dcb3a6' },
+  hoodie: { style: 'strap', color: '#ece9e4' },
+  gown: { style: 'pump', color: '#141216' },
+  sundress: { style: 'strap', color: '#b98d62' },
+  henley: { style: 'strap', color: '#e9dfca' },
+  lbd: { style: 'pump', color: '#111113', sole: '#8e1420' },
+  houndstooth: { style: 'bootie', color: '#3b2a22' },
+  knit: { style: 'pump', color: '#9c7148' },
+  redCorset: { style: 'pump', color: '#9c1220', sole: '#16110f' },
+  faire: { style: 'bootie', color: '#3a271c' },
+  cottonCorset: { style: 'strap', color: '#f0ede7' },
+  bustier: { style: 'pump', color: '#d4bd9c' },
+  underbust: { style: 'strap', color: '#121012', sole: '#8e1420' },
+}
+/** Foot bones in BaseHuman's skeleton order (right x < 0, left) */
+const FOOT_BONE = [7, 13]
+/** Where the heel of her (arched) foot is lowest: the top of the stiletto (|x|, y, z) */
+const HEEL_AT = { x: 0.05, y: 0.071, z: -0.086 }
+
+/** Top line of a pump's sides by z: a heel counter at the back, low under the ankle bone, rising over the toes */
+function pumpTop(z: number) {
+  return 0.088 - 0.04 * ss(-0.07, -0.03, z) + 0.024 * ss(-0.02, 0.026, z) + 0.15 * ss(0.03, 0.05, z)
+}
+
+/**
+ * The toe box: each cross section in front of the ball of the foot is set onto an ellipse (keeping the vertex's angle
+ * around it), so the toes do not show through; it narrows to a point ahead of her toes, the sole flat on the floor.
+ */
+function toeBox(p: V) {
+  const t = ss(0.015, 0.045, p.z)
+  if (!t) return
+  const s = Math.sign(p.x) || 1
+  // stretched forward to a point a little ahead of the toes (the tip at about 13.5 cm)
+  const z = p.z + 0.028 * ss(0.05, 0.11, p.z)
+  const u = ss(0.03, 0.14, z)
+  const w = 0.038 * (1 - u) ** 0.8 + 0.003
+  const h = 0.031 * (1 - u) ** 1.2 + 0.004
+  const mid = s * (0.048 - 0.01 * u)
+  const a = Math.atan2((p.y - h) / h, (Math.abs(p.x) - Math.abs(mid)) / w)
+  const ex = Math.abs(mid) + Math.cos(a) * w
+  const ey = h + Math.sin(a) * h
+  p.x = s * (Math.abs(p.x) + (ex - Math.abs(p.x)) * t)
+  p.y = p.y + (Math.max(ey, 0.001) - p.y) * t
+  p.z = p.z + (z - p.z) * t
+}
+
+function shoes(rig: BodyRig, outfit: Outfit): Shoes | undefined {
+  const spec = SHOES[outfit]
+  if (!spec) return undefined
+  const { style, color } = spec
+  const sole = spec.sole ?? '#1d1918'
+  const field = (p: V) => {
+    if (style === 'bootie') return 0.165 - p.y
+    const pump = Math.min(0.125 - p.y, pumpTop(p.z) - p.y)
+    // the ankle strap: a band around the ankle above the heel counter
+    return style === 'strap' ? Math.max(pump, Math.min(0.006 - Math.abs(p.y - 0.117), 0.15 - p.y)) : pump
+  }
+  const body = shell(rig, {
+    field,
+    offset: (p) => (p.y < 0.012 ? 0.003 : 0.0035),
+    color: (p) => (p.y < 0.004 ? sole : color),
+    rough: style === 'bootie' ? 0.55 : 0.28,
+    off: 'down',
+    lo: 0,
+    hi: 0.17,
+    shape: toeBox,
+  })
+  // the heels: a stiletto (block heel on booties) from under the heel cup to the floor, tilted slightly forward
+  const meshes = [body.mesh]
+  const top = style === 'bootie' ? 0.017 : 0.011
+  const bottom = style === 'bootie' ? 0.013 : 0.0042
+  const mat = material(0.3)
+  for (const i of [0, 1]) {
+    const s = i ? 1 : -1
+    const g = new THREE.CylinderGeometry(top, bottom, HEEL_AT.y + 0.004, 12, 3).toNonIndexed()
+    const pos = g.attributes.position
+    const C = new Float32Array(pos.count * 3)
+    const col = new THREE.Color()
+    for (let k = 0; k < pos.count; k++) {
+      const y = pos.getY(k) + (HEEL_AT.y + 0.004) / 2
+      // rear heel lean: the bottom sits further forward; a dark cap at the tip
+      pos.setXYZ(k, s * HEEL_AT.x + pos.getX(k), y, HEEL_AT.z + pos.getZ(k) + 0.012 * (1 - y / HEEL_AT.y))
+      col.set(y < 0.006 ? '#1d1918' : color)
+      C.set([col.r, col.g, col.b], k * 3)
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3))
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from({ length: pos.count * 4 }, (_, j) => (j % 4 ? 0 : FOOT_BONE[i])), 4))
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({ length: pos.count * 4 }, (_, j) => (j % 4 ? 0 : 1)), 4))
+    g.computeVertexNormals()
+    meshes.push(skinned(g, mat, rig))
+  }
+  return { meshes, covers: body.covers }
 }
 
 /** Crop top (short sleeves, scoop neck, cropped below the bust) and high waisted jeans */
@@ -1292,7 +1405,7 @@ function underbust(rig: BodyRig): Dressed {
 
 const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust }
 export function dress(rig: BodyRig, outfit: Outfit): Dressed {
-  return MAKE[outfit](rig)
+  return { ...MAKE[outfit](rig), shoes: shoes(rig, outfit) }
 }
 
 /**
