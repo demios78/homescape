@@ -776,7 +776,7 @@ function gown(rig: BodyRig): Dressed {
     112,
   )
   // the floor length skirt hides the legs: leave them out (the thighs swung through the back of the skirt while walking)
-  return { garments: [thighSlip(rig, 1.07, 0.0, '#151017'), bodice, skirtGarment(skirt, 'up', 0, 1.08, legCovers(rig, -1, 0.99))], skirt }
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0, 1.08, thighCovers(rig, 1.07, 0.0))], skirt }
 }
 
 /** Body triangles of the legs and hips between two heights (hidden under a skirt) */
@@ -915,7 +915,7 @@ function sundress(rig: BodyRig): Dressed {
     material(0.9),
     112,
   )
-  return { garments: [thighSlip(rig, 1.065, 0.3, green), bodice, skirtGarment(skirt, 'up', 0.3, 1.08, legCovers(rig, 0.34, 0.99))], skirt }
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0.3, 1.08, thighCovers(rig, 1.065, 0.3))], skirt }
 }
 
 /** Sage ribbed henley tank (scoop neck, a button placket, wide straps) tucked into loose floral high waisted shorts */
@@ -987,7 +987,7 @@ function lbd(rig: BodyRig): Dressed {
   const back = (k: number) => 0.005 * Math.max(0, -Math.cos((k / ANG) * Math.PI * 2))
   const skirt = tubeMesh(rig, rowsDown(0.97, 0.7, 10), (y, k) => 0.008 + 0.004 * ss(0.96, 0.88, y) + back(k), (_y, a) => (Math.sin(a * 90) > 0.2 ? '#151518' : '#1d1d22'), 1, material(0.85), 112, 1)
   // only the hips are left out (the thigh showed through at the side while walking)
-  return { garments: [thighSlip(rig, 0.965, 0.7, '#1d1d22'), top, skirtGarment(skirt, 'up', 0.7, 1.0, legCovers(rig, 0.76, 0.95))], skirt }
+  return { garments: [top, skirtGarment(skirt, 'up', 0.7, 1.0, thighCovers(rig, 0.965, 0.7))], skirt }
 }
 
 /** A black collared shirt with full sleeves under a houndstooth corset waist that flares into a pleated mini skirt */
@@ -1041,7 +1041,7 @@ function houndstoothDress(rig: BodyRig): Dressed {
     112,
     1,
   )
-  return { garments: [thighSlip(rig, 0.995, 0.72, '#56565a'), shirt, corset, skirtGarment(skirt, 'down', 0.7, 1.02, legCovers(rig, 0.84, 0.97))], skirt }
+  return { garments: [shirt, corset, skirtGarment(skirt, 'down', 0.7, 1.02, thighCovers(rig, 0.995, 0.72))], skirt }
 }
 
 /** Oatmeal off the shoulder rib knit (a wide fold over band, long fitted sleeves, tortoiseshell buttons) and wide olive pinstripe trousers */
@@ -1145,7 +1145,7 @@ function chemise(rig: BodyRig): Dressed {
     112,
     1,
   )
-  return { garments: [thighSlip(rig, 0.995, 0.72, red), top, skirtGarment(skirt, 'up', 0.72, 1.02, legCovers(rig, 0.78, 0.95))], skirt }
+  return { garments: [top, skirtGarment(skirt, 'up', 0.72, 1.02, thighCovers(rig, 0.995, 0.72))], skirt }
 }
 
 /** Long ivory cotton nightgown: spaghetti straps, a V neck edged in pink lace, a loose skirt falling to the ankles */
@@ -1181,7 +1181,7 @@ function nightgown(rig: BodyRig): Dressed {
     material(0.92),
     112,
   )
-  return { garments: [thighSlip(rig, 1.025, 0.12, ivory), top, skirtGarment(skirt, 'up', 0.12, 1.05, legCovers(rig, 0.16, 0.99))], skirt }
+  return { garments: [top, skirtGarment(skirt, 'up', 0.12, 1.05, thighCovers(rig, 1.025, 0.12))], skirt }
 }
 
 /** Pajamas: a pointelle tank (scoop neck, picot trim) and loose short shorts in a purple sprig print */
@@ -1397,7 +1397,7 @@ function faire(rig: BodyRig): Dressed {
     material(0.95),
     112,
   )
-  return { garments: [thighSlip(rig, 0.985, 0.04, '#8c5934'), blouse, corset, skirtGarment(skirt, 'down', 0.04, 1.0, legCovers(rig, -1, 0.97))], skirt }
+  return { garments: [blouse, corset, skirtGarment(skirt, 'down', 0.04, 1.0, thighCovers(rig, 0.985, 0.04))], skirt }
 }
 
 /** White cotton corset top: sweetheart cups, wide straps with ribbon ties, boning seams, a ruffled peplum; mid blue straight jeans */
@@ -2162,7 +2162,7 @@ function paisleyHalter(rig: BodyRig): Dressed {
     material(0.8, repeated(pinkPaisley(), 2.4, 2.2)),
     112,
   )
-  return { garments: [thighSlip(rig, 1.095, 0.72, '#d98ab4'), bodice, skirtGarment(skirt, 'up', 0.7, 1.12, legCovers(rig, 0.76, 0.99))], skirt }
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0.7, 1.12, thighCovers(rig, 1.095, 0.72))], skirt }
 }
 
 /** Off the shoulder pinstripe shirt with a folded band and rolled cuffs, tucked into a frayed light denim mini skirt with a black belt */
@@ -2207,7 +2207,7 @@ function offShoulder(rig: BodyRig): Dressed {
     return g
   })
   const buckle = trims(rig, rings.map((geo) => ({ geo, color: () => '#e8c264', bone: 0 })), 'down', 0.9, 1.07, 0.35, 0.35)
-  return { garments: [thighSlip(rig, 1.01, 0.71, '#ffffff'), shirt, skirtGarment(skirt, 'down', 0.7, 1.07, legCovers(rig, 0.74, 0.99)), buckle], skirt }
+  return { garments: [shirt, skirtGarment(skirt, 'down', 0.7, 1.07, thighCovers(rig, 1.01, 0.71)), buckle], skirt }
 }
 
 /** White boho set: an off the shoulder puff sleeve crop top, a tiered maxi skirt from the natural waist with embroidery and crochet lace bands, a drawstring tie and a gold chain belt */
@@ -2266,17 +2266,7 @@ function bohoSet(rig: BodyRig): Dressed {
   ties.push(knot)
   const tie = trims(rig, ties.map((geo) => ({ geo, color: () => '#f4f2ec', bone: 0 })), 'down', 0.85, 1.07, 0.9)
   const chain = trims(rig, [{ geo: hipRing(rig, 1.062, 0.013, 0.0025), color: (_: V, k: number) => (k % 6 < 3 ? '#f0cf78' : '#d9b25a'), bone: 0 }], 'down', 1.0, 1.08, 0.35, 0.35)
-  // a white slip from the waist to mid thigh: where a stride or a seat pushes her legs through the skirt, they show white, not skin
-  const slip = shell(rig, {
-    field: (p) => Math.min(1.07 - p.y, p.y - 0.7, Math.abs(p.x) < 0.2 ? 1 : -1),
-    offset: () => 0.004,
-    color: () => '#f6f4ee',
-    off: 'down',
-    lo: 0.68,
-    hi: 1.08,
-    rough: 0.9,
-  })
-  return { garments: [top, slip, skirtGarment(skirt, 'down', 0, 1.09, legCovers(rig, -1, 1.05)), tie, chain], skirt }
+  return { garments: [top, skirtGarment(skirt, 'down', 0, 1.09, thighCovers(rig, 1.07, 0.035)), tie, chain], skirt }
 }
 
 let camiTex: THREE.Texture | null = null
@@ -2509,7 +2499,7 @@ function tennisDress(rig: BodyRig): Dressed {
   )
   // white piping on the V neck (the side lines run down the skirt)
   const trim = piping(rig, [along(-0.085, 0.085, 24, (x) => 1.257 + 1.6 * Math.abs(x))], 0.01, 0.0025, '#f4f4f2')
-  return { garments: [thighSlip(rig, 1.065, 0.72, black), bodice, skirtGarment(skirt, 'up', 0.7, 1.08, legCovers(rig, 0.76, 1.0)), socks(rig, 0.36, '#7c7c80'), trim], skirt }
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0.7, 1.08, thighCovers(rig, 1.065, 0.72)), socks(rig, 0.36, '#7c7c80'), trim], skirt }
 }
 
 /** Slate blue scoop sports bra with thin racer straps and high rise full length leggings; barefoot for yoga */
@@ -2794,17 +2784,7 @@ function brownJacket(rig: BodyRig): Dressed {
     material(0.88),
     112,
   )
-  // a white slip under it: legs pushed through the skirt by a stride or a seat show white
-  const slip = shell(rig, {
-    field: (p) => Math.min(1.08 - p.y, p.y - 0.62, Math.abs(p.x) < 0.2 ? 1 : -1),
-    offset: () => 0.004,
-    color: () => '#f6f4ee',
-    off: 'down',
-    lo: 0.6,
-    hi: 1.09,
-    rough: 0.9,
-  })
-  return { garments: [slip, skirtGarment(skirt, 'down', 0.25, 1.1, legCovers(rig, 0.3, 1.06)), jacket], skirt }
+  return { garments: [skirtGarment(skirt, 'down', 0.25, 1.1, thighCovers(rig, 1.08, 0.25)), jacket], skirt }
 }
 
 /** Cream fitted long sleeve bodycon dress to the knee: a standing mandarin collar open at the front over a square keyhole, puffed shoulders, gathered sleeves into deep cuffs */
@@ -2833,7 +2813,7 @@ function bodycon(rig: BodyRig): Dressed {
   // the pencil skirt follows the thighs to just above the knee (hips left drawn: they showed through while walking)
   const back = (k: number) => 0.005 * Math.max(0, -Math.cos((k / ANG) * Math.PI * 2))
   const skirt = tubeMesh(rig, rowsDown(1.0, 0.5, 16), (y, k) => 0.008 + 0.004 * ss(0.98, 0.9, y) + back(k), () => cream, 1, material(0.75), 112, 1)
-  return { garments: [thighSlip(rig, 0.995, 0.5, cream), top, skirtGarment(skirt, 'up', 0.48, 1.02, legCovers(rig, 0.76, 0.97))], skirt }
+  return { garments: [top, skirtGarment(skirt, 'up', 0.48, 1.02, thighCovers(rig, 0.995, 0.5))], skirt }
 }
 
 let acidTex: THREE.Texture | null = null
@@ -2893,7 +2873,7 @@ function denimDress(rig: BodyRig): Dressed {
     0.0012,
     '#5c5f66',
   )
-  return { garments: [thighSlip(rig, 1.075, 0.76, '#8d9096'), bodice, skirtGarment(skirt, 'up', 0.74, 1.09, legCovers(rig, 0.78, 1.04)), zip, seams], skirt }
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0.74, 1.09, thighCovers(rig, 1.075, 0.76)), zip, seams], skirt }
 }
 
 let cordTex: THREE.Texture | null = null
@@ -3108,7 +3088,7 @@ function mangoDress(rig: BodyRig): Dressed {
     material(0.85, repeated(mangoPrint(), 1.2, 1)),
     112,
   )
-  return { garments: [thighSlip(rig, 0.955, 0.74, '#f8eeac'), bodice, skirtGarment(skirt, 'up', 0.72, 0.98, legCovers(rig, 0.76, 0.94))], skirt }
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0.72, 0.98, thighCovers(rig, 0.955, 0.74))], skirt }
 }
 
 /** Gold shank buttons (flattened spheres, or bigger glossy pebbles) lying on her front at these points */
@@ -3211,7 +3191,7 @@ function pebbleDress(rig: BodyRig): Dressed {
     112,
   )
   const buttons = goldButtons(rig, [[0, 1.105], [0, 1.045]], 0.02, 0.016, true)
-  return { garments: [thighSlip(rig, 1.055, 0.76, butter), bodice, skirtGarment(skirt, 'up', 0.74, 1.08, legCovers(rig, 0.78, 1.03)), buttons], skirt }
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0.74, 1.08, thighCovers(rig, 1.055, 0.76)), buttons], skirt }
 }
 
 /** A w x h DataTexture that repeats across and is clamped up and down (row 0 is v 0) */
@@ -3385,15 +3365,6 @@ function tropicalDress(rig: BodyRig): Dressed {
     })(),
     112,
   )
-  const slip = shell(rig, {
-    field: (p) => Math.min(1.04 - p.y, p.y - 0.62, Math.abs(p.x) < 0.2 ? 1 : -1),
-    offset: () => 0.004,
-    color: () => '#f4efe2',
-    off: 'up',
-    lo: 0.6,
-    hi: 1.05,
-    rough: 0.9,
-  })
   // thin ivory ties from the straps crossing over the upper back
   const ties = followBody(
     rig,
@@ -3410,7 +3381,7 @@ function tropicalDress(rig: BodyRig): Dressed {
     1.2,
     1.48,
   )
-  return { garments: [slip, bodice, skirtGarment(skirt, 'up', 0.29, 1.06, legCovers(rig, 0.33, 1.0)), ties], skirt }
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0.29, 1.06, thighCovers(rig, 1.04, 0.29)), ties], skirt }
 }
 
 /** A 3D rosette facing +z at (x, y, z): petal rings spiralling out from a bud, size s */
@@ -3499,7 +3470,7 @@ function roseGown(rig: BodyRig): Dressed {
     material(0.75),
     180,
   )
-  return { garments: [thighSlip(rig, 0.985, 0.012, '#f5f0e4'), bodice, skirtGarment(skirt, 'up', 0, 1.02, legCovers(rig, -1, 0.97)), seams, edge, flowers], skirt }
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0, 1.02, thighCovers(rig, 0.985, 0.012)), seams, edge, flowers], skirt }
 }
 
 /** Royal blue satin ball gown: a strapless sweetheart bodice with golden roses and leaves along the neckline and cascading down to the waist, a full floor length skirt in soft gores; gold pumps */
@@ -3553,7 +3524,7 @@ function blueBallGown(rig: BodyRig): Dressed {
     material(0.6),
     180,
   )
-  return { garments: [thighSlip(rig, 0.98, 0.01, blue), bodice, skirtGarment(skirt, 'up', 0, 1.0, legCovers(rig, -1, 0.97)), roseTrim], skirt }
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0, 1.0, thighCovers(rig, 0.98, 0.01)), roseTrim], skirt }
 }
 
 let stripeTex: THREE.Texture[] | null = null
@@ -3719,7 +3690,7 @@ function satinLace(rig: BodyRig): Dressed {
     })(),
     140,
   )
-  return { garments: [thighSlip(rig, 1.055, 0.01, '#141316'), blouse, border, bow, skirtGarment(skirt, 'up', 0, 1.08, legCovers(rig, -1, 1.0))], skirt }
+  return { garments: [blouse, border, bow, skirtGarment(skirt, 'up', 0, 1.08, thighCovers(rig, 1.055, 0.01))], skirt }
 }
 
 let plaidTex: THREE.Texture | null = null
@@ -3787,7 +3758,7 @@ function plaidCami(rig: BodyRig): Dressed {
     112,
     1,
   )
-  return { garments: [thighSlip(rig, 1.075, 0.44, '#141317'), skirtGarment(skirt, 'up', 0.42, 1.1, legCovers(rig, 0.6, 1.05)), cami, seams, buttons], skirt }
+  return { garments: [skirtGarment(skirt, 'up', 0.42, 1.1, thighCovers(rig, 1.075, 0.44)), cami, seams, buttons], skirt }
 }
 
 const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, sportBrown, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, tubeJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, pebbleDress, tropicalDress, roseGown, stripeTop, satinLace, plaidCami, blueBallGown }
@@ -3795,17 +3766,33 @@ const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, su
  * A lining in the skirt's color from its waist (top) to mid thigh, never below a short skirt's hem: where a stride or a
  * seat pushes her thighs through the skirt, they look like the skirt instead of skin (bohoSet's slip, for every skirt)
  */
-function thighSlip(rig: BodyRig, top: number, hem: number, color: string) {
+/**
+ * Body triangles a skirt hides while worn: her hips and thighs from the waist (top) down to mid thigh, never below a short
+ * hem; the arms are left out, so hands never vanish against the skirt. A leg that a stride or a seat pushes through the
+ * skirt is not drawn there, so it cannot show through; below that the legs stay skin.
+ */
+function thighCovers(rig: BodyRig, top: number, hem: number) {
   const lo = Math.max(0.7, hem + 0.02)
-  return shell(rig, {
-    field: (p) => Math.min(top - p.y, p.y - lo, Math.abs(p.x) < 0.2 ? 1 : -1),
-    offset: () => 0.004,
-    color: () => color,
-    off: 'down',
-    lo: lo - 0.02,
-    hi: top + 0.01,
-    rough: 0.9,
-  })
+  const bp = rig.geo.attributes.position
+  const bi = rig.geo.attributes.skinIndex
+  const bw = rig.geo.attributes.skinWeight
+  const arm = (v: number) => {
+    let k = 0
+    for (let j = 1; j < 4; j++) if (bw.getComponent(v, j) > bw.getComponent(v, k)) k = j
+    const b = bi.getComponent(v, k)
+    return (b >= 8 && b <= 10) || b >= 14
+  }
+  const idx = rig.geo.index!.array
+  const covers: number[] = []
+  for (let t = 0; t < idx.length; t += 3) {
+    let ok = true
+    for (let k = 0; k < 3 && ok; k++) {
+      const v = idx[t + k]
+      if (bp.getY(v) > top || bp.getY(v) < lo || arm(v)) ok = false
+    }
+    if (ok) covers.push(t / 3)
+  }
+  return covers
 }
 
 /** Her clothes for an outfit; `slippers` false leaves her barefoot in nightwear */
