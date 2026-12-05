@@ -73,6 +73,22 @@ const OUTFITS: [PersonOutfit, string, string][] = [
   ['gown', t('Gown'), t('Gothic gown')],
   ['suit', t('Suit'), t('Pinstripe suit')],
 ]
+/** The realistic woman's outfits (she also takes a shower or a bath while the shower runs) */
+const WOMAN: [PersonOutfit, string, string][] = [
+  ['w-crop', t('Crop top'), t('Woman: crop top and jeans')],
+  ['w-hoodie', t('Hoodie'), t('Woman: hoodie and sweatpants')],
+  ['w-gown', t('Gown'), t('Woman: gothic gown')],
+  ['w-sundress', t('Sundress'), t('Woman: green linen sundress')],
+  ['w-henley', t('Tank'), t('Woman: henley tank and floral shorts')],
+  ['w-lbd', t('Black dress'), t('Woman: little black dress')],
+  ['w-houndstooth', t('Houndstooth'), t('Woman: shirt and houndstooth corset skirt')],
+  ['w-knit', t('Knit'), t('Woman: off the shoulder knit and pinstripe trousers')],
+  ['w-redCorset', t('Red corset'), t('Woman: red lace corset and ripped jeans')],
+  ['w-faire', t('Faire'), t('Woman: peasant blouse, lace corset and tiered skirt')],
+  ['w-cottonCorset', t('Peplum'), t('Woman: white corset top with a peplum and jeans')],
+  ['w-bustier', t('Bustier'), t('Woman: white bustier and beige trousers')],
+  ['w-underbust', t('Underbust'), t('Woman: tube top, red underbust corset and black trousers')],
+]
 
 const STREET_ROWS: [keyof StreetKinds, string][] = [
   ['cars', t('Passing cars')],
@@ -131,6 +147,14 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
             <span className="truncate text-[11.5px] text-ink-3">{t('Person {n}', { n: i + 1 })}</span>
             <div className="flex gap-1.5">
               {OUTFITS.map(([k, label, full]) => (
+                <button key={k} type="button" id={`outfit-${i}-${k}`} title={full} className={`${seg(outfits[i] === k)} truncate px-1`} onClick={() => setOutfit(i, k)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="truncate text-[11px] text-ink-3">{t('Realistic woman')}</span>
+            <div className="grid grid-cols-4 gap-1.5">
+              {WOMAN.map(([k, label, full]) => (
                 <button key={k} type="button" id={`outfit-${i}-${k}`} title={full} className={`${seg(outfits[i] === k)} truncate px-1`} onClick={() => setOutfit(i, k)}>
                   {label}
                 </button>

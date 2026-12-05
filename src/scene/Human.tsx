@@ -41,7 +41,7 @@ function Seg({ geo, mirror, cast = true }: { geo: THREE.BufferGeometry; mirror?:
 }
 
 /** Placement of held props (from the right wrist, inside the fist) */
-const PROP_AT: Record<PropName, { p: [number, number, number]; r: [number, number, number] }> = {
+export const PROP_AT: Record<PropName, { p: [number, number, number]; r: [number, number, number] }> = {
   phone: { p: [0.01, -0.075, 0.035], r: [-1.25, 0, 0.1] },
   book: { p: [0.12, -0.07, 0.07], r: [-1.1, 0, 0] },
   knife: { p: [0, -0.06, 0.03], r: [-1.5, 0, 0] },

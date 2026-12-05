@@ -66,11 +66,16 @@ function readStreet(): StreetKinds {
 const RESIDENTS_KEY = 'homescape-residents'
 const OUTFITS_KEY = 'homescape-outfits'
 /** What each household member wears (scene/humanModel.ts > Outfit; kept as plain strings so this file stays free of three) */
-export type PersonOutfit = 'casual' | 'gown' | 'suit'
+export type PersonOutfit = 'casual' | 'gown' | 'suit' | WomanOutfit
+/** The realistic woman (scene/BaseHuman.tsx) in one of her outfits (scene/baseOutfits.ts) */
+export type WomanOutfit = 'w-crop' | 'w-hoodie' | 'w-gown' | 'w-sundress' | 'w-henley' | 'w-lbd' | 'w-houndstooth' | 'w-knit' | 'w-redCorset' | 'w-faire' | 'w-cottonCorset' | 'w-bustier' | 'w-underbust'
+export const WOMAN_OUTFITS: WomanOutfit[] = ['w-crop', 'w-hoodie', 'w-gown', 'w-sundress', 'w-henley', 'w-lbd', 'w-houndstooth', 'w-knit', 'w-redCorset', 'w-faire', 'w-cottonCorset', 'w-bustier', 'w-underbust']
+export const isWoman = (o: PersonOutfit | undefined): o is WomanOutfit => Boolean(o?.startsWith('w-'))
+const KNOWN: PersonOutfit[] = ['gown', 'suit', ...WOMAN_OUTFITS]
 function readOutfits(): PersonOutfit[] {
   try {
     const v = JSON.parse(readPref(OUTFITS_KEY) ?? '[]') as unknown
-    return [0, 1, 2, 3].map((i) => (Array.isArray(v) && (v[i] === 'gown' || v[i] === 'suit') ? v[i] : 'casual'))
+    return [0, 1, 2, 3].map((i) => (Array.isArray(v) && KNOWN.includes(v[i]) ? v[i] : 'casual'))
   } catch {
     return ['casual', 'casual', 'casual', 'casual']
   }
@@ -429,10 +434,24 @@ export const cameraApi = {
     controls.setFocalOffset(...f.focal, true)
   },
 
-  /** Close-up of an item. */
-  focusPoint: (x: number, y: number, z: number) => {
+  /**
+   * Close-up from above (the routine tour following her): the current heading, tilted down to `polar` radians from
+   * straight down so the full-height walls of small rooms do not hide her.
+   */
+  closeUp: (x: number, y: number, z: number, d: number, polar: number) => {
     if (!controls || useView.getState().plan) return
-    const d = 9
+    const az = controls.azimuthAngle
+    const h = Math.sin(polar) * d
+    controls.setLookAt(x + Math.sin(az) * h, y + Math.cos(polar) * d, z + Math.cos(az) * h, x, y, z, true)
+    controls.setFocalOffset(...panelOffset(d), true)
+  },
+  /** Keeps the view centered on a point (the routine tour following her), keeping the angle and distance. */
+  follow: (x: number, y: number, z: number) => {
+    if (controls && !useView.getState().plan) void controls.moveTo(x, y, z, true)
+  },
+  /** Close-up of an item (or, nearer, of a person: the routine tour). */
+  focusPoint: (x: number, y: number, z: number, d = 9) => {
+    if (!controls || useView.getState().plan) return
     const len = Math.hypot(...DIR)
     controls.setLookAt(x + (DIR[0] / len) * d, y + (DIR[1] / len) * d, z + (DIR[2] / len) * d, x, y, z, true)
     controls.setFocalOffset(...panelOffset(d), true)

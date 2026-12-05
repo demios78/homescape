@@ -227,7 +227,7 @@ All HA access goes through the `HaSource` interface: `subscribe`, `callService`,
 
 ### Basics
 
-- **No assets, everything is code.** No external models, textures or HDRs are loaded. Textures are drawn on canvases in `kit/textures.ts`. Randomness through `rng(seed)`.
+- **No assets, everything is code.** No external models, textures or HDRs are loaded. The one granted exception is the PolyOne female base mesh (CC BY 4.0, `src/scene/baseMesh.json`, credited in `THIRD_PARTY_NOTICES.md`), used for the base character (`src/scene/BaseHuman.tsx`); any other external model needs the maintainer's approval and a notice entry. Textures are drawn on canvases in `kit/textures.ts`. Randomness through `rng(seed)`.
 - **Coordinates:** meters; x to the right, z forward (toward the camera), y up. A room is its back-left corner `(x, z)` + `w`, `d`. In item space the origin is the center of the footprint on the floor and the front faces +z; wall items have their back at -z. Exception `ledStrip`: its origin is the strip itself, its height `item.y` or `DEFAULT_Y`.
 - **Visual state:** `ItemNode` derives a `Visual` from the entities (`on`, `level`, `color`, `unavailable`, `state`, `attrs`, `domain`, `night`, `at`: the item's world position). Components receive only `v`. Lit surfaces use `useLitMaterial`, halos `Glow`. `v.related` holds the extra entities (Scene passes one shared empty array to items without extras, so Visual is not recomputed needlessly), `v.interior` says whether a door or window sits in an interior wall.
 - **Labels:** drei `Html` is not used (under React 19 each one is a separate root and throws errors). Labels live in a single DOM layer, `ui/PinLayer.tsx`; `LabelProjector` writes their `transform` every frame.

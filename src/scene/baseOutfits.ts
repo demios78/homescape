@@ -1,0 +1,1320 @@
+import * as THREE from 'three'
+
+/*
+ * Clothes for the base character (scene/BaseHuman.tsx), all generated from her body in its bind (T) pose:
+ * - shells: the body's own triangles inside a region (a signed distance like field, positive inside), offset along the
+ *   normals and sharing the body's skin weights, so they bend with her; hems are pulled onto the region's edge so they
+ *   run straight; the gap between the breasts is bridged (and loose tops hang straight down from the bust);
+ * - tubes: rings fitted around her cross sections (both legs inside one ring), for the towel and the gown's skirt,
+ *   skinned to the hips and, lower down, partly to the thighs.
+ * Body triangles well inside an opaque garment are hidden (no skin poking through when a joint bends).
+ */
+
+export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust'
+export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust']
+/** What she changes into for the night (a different one each night) */
+export const SLEEPWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas']
+/** Outfits that come off in one piece over the head (no trousers or skirt pushed down) */
+export const ONE_PIECE: Outfit[] = ['gown', 'sundress', 'lbd', 'chemise', 'nightgown']
+
+type V = THREE.Vector3
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
+const ss = (a: number, b: number, x: number) => {
+  const t = clamp01((x - a) / (b - a))
+  return t * t * (3 - 2 * t)
+}
+
+export interface BodyRig {
+  /** Bind pose body: positions, normals, skinIndex, skinWeight, index */
+  geo: THREE.BufferGeometry
+  skeleton: THREE.Skeleton
+  bindMatrix: THREE.Matrix4
+}
+
+/** A garment: its mesh, its bind positions, how it comes off (rolled up over the head or pushed down to the feet) */
+export interface Garment {
+  mesh: THREE.SkinnedMesh
+  rest: Float32Array
+  off: 'up' | 'down'
+  /** Rest heights between which it is rolled */
+  lo: number
+  hi: number
+  /** Body triangles it hides while worn */
+  covers: number[]
+  /** A shell from the body (its sleeves stay on the arms while it rolls); else a tube (gathers in as it rises) */
+  shell: boolean
+}
+
+function material(rough: number, map?: THREE.Texture) {
+  return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, side: THREE.DoubleSide, map: map ?? null })
+}
+
+function skinned(geo: THREE.BufferGeometry, mat: THREE.Material, rig: BodyRig) {
+  const m = new THREE.SkinnedMesh(geo, mat)
+  m.castShadow = true
+  m.frustumCulled = false
+  m.bind(rig.skeleton, rig.bindMatrix)
+  return m
+}
+
+/* ---------- the front of the chest (to bridge the cleavage) ---------- */
+
+const frontCache = new WeakMap<THREE.BufferGeometry, Float32Array>()
+const F0 = 1.12
+const FSTEP = 0.005
+/** Highest z of the chest per 5 mm of height (|x| < 11 cm), from 1.12 m up */
+function chestFront(geo: THREE.BufferGeometry) {
+  let t = frontCache.get(geo)
+  if (t) return t
+  t = new Float32Array(60).fill(-1)
+  const pos = geo.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    if (Math.abs(x) > 0.11 || y < F0 || y > F0 + 59 * FSTEP) continue
+    const k = Math.round((y - F0) / FSTEP)
+    t[k] = Math.max(t[k], pos.getZ(i))
+  }
+  for (let k = 1; k < 60; k++) if (t[k] < 0) t[k] = t[k - 1]
+  frontCache.set(geo, t)
+  return t
+}
+const frontAt = (t: Float32Array, y: number) => t[Math.max(0, Math.min(59, Math.round((y - F0) / FSTEP)))]
+/** The bust's peak: height and z */
+function bust(t: Float32Array) {
+  let k = 0
+  for (let i = 0; i < 60; i++) if (F0 + i * FSTEP < 1.33 && t[i] > t[k]) k = i
+  return { y: F0 + k * FSTEP, z: t[k] }
+}
+
+/* ---------- shells ---------- */
+
+interface ShellSpec {
+  /** Positive inside the garment (meters, roughly the distance to its edge) */
+  field: (p: V) => number
+  offset: (p: V) => number
+  color: (p: V) => string
+  rough?: number
+  /** Fabric spans the cleavage; 'drape' also hangs straight down from the bust */
+  bridge?: false | 'fit' | 'drape'
+  off: Garment['off']
+  lo: number
+  hi: number
+  opaque?: boolean
+  /** A fabric texture, projected from the front (uv = x, y times uvScale) and tinted by the vertex color */
+  map?: THREE.Texture
+  uvScale?: number
+}
+
+function shell(rig: BodyRig, spec: ShellSpec): Garment {
+  const { geo } = rig
+  const pos = geo.attributes.position
+  const nrm = geo.attributes.normal
+  const idx = geo.index!.array
+  const n = pos.count
+  const p = new THREE.Vector3()
+  const f = new Float32Array(n)
+  for (let i = 0; i < n; i++) f[i] = spec.field(p.fromBufferAttribute(pos, i))
+  const tris: number[] = []
+  const covers: number[] = []
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = f[idx[t]]
+    const b = f[idx[t + 1]]
+    const c = f[idx[t + 2]]
+    if (a > 0 || b > 0 || c > 0) tris.push(idx[t], idx[t + 1], idx[t + 2])
+    if (spec.opaque !== false && a > 0.006 && b > 0.006 && c > 0.006) covers.push(t / 3)
+  }
+  const map = new Int32Array(n).fill(-1)
+  const used: number[] = []
+  for (const v of tris) if (map[v] < 0) map[v] = used.push(v) - 1
+  const front = chestFront(geo)
+  const top = bust(front)
+  const P = new Float32Array(used.length * 3)
+  const C = new Float32Array(used.length * 3)
+  const UV = new Float32Array(used.length * 2)
+  const SI = new Uint16Array(used.length * 4)
+  const SW = new Float32Array(used.length * 4)
+  const col = new THREE.Color()
+  const e = 0.002
+  const g = new THREE.Vector3()
+  const nv = new THREE.Vector3()
+  used.forEach((v, k) => {
+    p.fromBufferAttribute(pos, v)
+    nv.fromBufferAttribute(nrm, v)
+    const off = spec.offset(p)
+    // outside vertices of edge triangles slide onto the edge (two Newton steps on the field)
+    for (let it = 0; it < 2; it++) {
+      const fv = spec.field(p)
+      if (fv >= 0) break
+      g.set(
+        spec.field(p.clone().setX(p.x + e)) - spec.field(p.clone().setX(p.x - e)),
+        spec.field(p.clone().setY(p.y + e)) - spec.field(p.clone().setY(p.y - e)),
+        spec.field(p.clone().setZ(p.z + e)) - spec.field(p.clone().setZ(p.z - e)),
+      ).divideScalar(2 * e)
+      const g2 = g.lengthSq()
+      if (g2 < 1e-6) break
+      p.addScaledVector(g, -fv / g2)
+    }
+    p.addScaledVector(nv, off)
+    // fabric spans the navel
+    if (p.z > 0.05 && Math.abs(p.x) < 0.035 && p.y > 1.07 && p.y < 1.15) p.z = Math.max(p.z, 0.13 + off - 6 * p.x * p.x)
+    if (spec.bridge && p.z > 0.02 && Math.abs(p.x) < 0.12 && p.y > 1.14 && p.y < 1.36) {
+      let z = frontAt(front, p.y) + off - 5.5 * p.x * p.x
+      if (spec.bridge === 'drape' && p.y < top.y) z = Math.max(z, top.z + off - 0.15 * (top.y - p.y) - 5.5 * p.x * p.x)
+      p.z = Math.max(p.z, z)
+    }
+    P.set([p.x, p.y, p.z], k * 3)
+    UV.set([p.x * (spec.uvScale ?? 1), p.y * (spec.uvScale ?? 1)], k * 2)
+    col.set(spec.color(p))
+    C.set([col.r, col.g, col.b], k * 3)
+    for (let j = 0; j < 4; j++) {
+      SI[k * 4 + j] = geo.attributes.skinIndex.getComponent(v, j)
+      SW[k * 4 + j] = geo.attributes.skinWeight.getComponent(v, j)
+    }
+  })
+  const out = new THREE.BufferGeometry()
+  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  out.setAttribute('color', new THREE.Float32BufferAttribute(C, 3))
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2))
+  out.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4))
+  out.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4))
+  out.setIndex(tris.map((v) => map[v]))
+  out.computeVertexNormals()
+  const mesh = skinned(out, material(spec.rough ?? 0.8, spec.map), rig)
+  return { mesh, rest: P.slice(), off: spec.off, lo: spec.lo, hi: spec.hi, covers, shell: true }
+}
+
+/* ---------- tubes (towel, skirt) ---------- */
+
+const ANG = 180
+/** Radius of her outline per angle (0 = front, +z) around (0, zc) at height y: arms left out, gaps filled */
+export function outline(geo: THREE.BufferGeometry, y: number) {
+  // the exact cross section: where triangle edges cross the height y (arms out in the bind pose are left out)
+  const pos = geo.attributes.position
+  const idx = geo.index!.array
+  const pts: [number, number][] = []
+  const at = (v: number) => [pos.getX(v), pos.getY(v), pos.getZ(v)]
+  for (let t = 0; t < idx.length; t += 3) {
+    for (let k = 0; k < 3; k++) {
+      const [ax, ay, az] = at(idx[t + k])
+      const [bx, by, bz] = at(idx[t + ((k + 1) % 3)])
+      if ((ay - y) * (by - y) > 0 || ay === by) continue
+      const u = (y - ay) / (by - ay)
+      const px = ax + (bx - ax) * u
+      if (Math.abs(px) > 0.13 && y > 1.2) continue
+      pts.push([px, az + (bz - az) * u])
+    }
+  }
+  let z0 = Infinity
+  let z1 = -Infinity
+  for (const [, z] of pts) {
+    z0 = Math.min(z0, z)
+    z1 = Math.max(z1, z)
+  }
+  const zc = pts.length ? (z0 + z1) / 2 : 0
+  // convex hull (monotone chain): a wrap spans the gap between the legs and the hollows of the back
+  const hull = convexHull(pts)
+  const r = new Float32Array(ANG)
+  for (let k = 0; k < ANG; k++) {
+    const a = (k / ANG) * Math.PI * 2
+    const dx = Math.sin(a)
+    const dz = Math.cos(a)
+    let best = 0
+    for (let h = 0; h < hull.length; h++) {
+      const [ax, az] = hull[h]
+      const [bx, bz] = hull[(h + 1) % hull.length]
+      // ray from (0, zc) along (dx, dz) against the edge
+      const ex = bx - ax
+      const ez = bz - az
+      const den = dx * ez - dz * ex
+      if (Math.abs(den) < 1e-9) continue
+      const t = (ax * ez - (az - zc) * ex) / den
+      const u = (ax * dz - (az - zc) * dx) / den
+      if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6) best = Math.max(best, t)
+    }
+    r[k] = best
+  }
+  return { zc, r }
+}
+
+function convexHull(pts: [number, number][]) {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  if (p.length < 3) return p
+  const cross = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const lo: [number, number][] = []
+  for (const q of p) {
+    while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop()
+    lo.push(q)
+  }
+  const up: [number, number][] = []
+  for (let i = p.length - 1; i >= 0; i--) {
+    while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p[i]) <= 0) up.pop()
+    up.push(p[i])
+  }
+  return lo.slice(0, -1).concat(up.slice(0, -1))
+}
+
+/** Bone index in BaseHuman's skeleton order */
+const BONE = { hips: 0, spine: 1, chest: 2, thighN: 5, kneeN: 6, thighP: 11, kneeP: 12 }
+
+/** Skin weights of a tube vertex: chest, spine and hips by height; below the hips partly the thigh (and knee) on its side */
+function tubeWeights(x: number, y: number, z: number, legs: number, back = 0.6): [number, number][] {
+  const w = new Map<number, number>()
+  const add = (b: number, v: number) => v > 0 && w.set(b, (w.get(b) ?? 0) + v)
+  const up = ss(1.18, 1.26, y)
+  const mid = ss(1.02, 1.1, y) * (1 - up)
+  let low = 1 - up - mid
+  add(BONE.chest, up)
+  add(BONE.spine, mid)
+  const leg = low * legs * ss(0.97, 0.75, y) * (z > 0 ? 1 : back)
+  low -= leg
+  add(BONE.hips, low)
+  const right = ss(0.04, -0.04, x)
+  const knee = leg * 0.45 * ss(0.55, 0.25, y)
+  add(BONE.thighN, (leg - knee) * right)
+  add(BONE.thighP, (leg - knee) * (1 - right))
+  add(BONE.kneeN, knee * right)
+  add(BONE.kneeP, knee * (1 - right))
+  return [...w].sort((a, b) => b[1] - a[1]).slice(0, 4)
+}
+
+export interface Tube {
+  mesh: THREE.SkinnedMesh
+  rows: number
+  cols: number
+  /** Ring radius per row and angle, center z per row, row heights */
+  r: Float32Array[]
+  zc: number[]
+  ys: number[]
+  /** Extra radius per row (fold, flare) */
+  grow: number[]
+}
+
+function tubeMesh(rig: BodyRig, ys: number[], margin: (y: number, k: number, r: number) => number, color: (y: number, a: number) => string, legs: number, mat: THREE.Material, cols = 96, back = 0.6) {
+  const rings = ys.map((y) => outline(rig.geo, y))
+  const rows = ys.length
+  const P = new Float32Array(rows * (cols + 1) * 3)
+  const C = new Float32Array(rows * (cols + 1) * 3)
+  const UV = new Float32Array(rows * (cols + 1) * 2)
+  const SI = new Uint16Array(rows * (cols + 1) * 4)
+  const SW = new Float32Array(rows * (cols + 1) * 4)
+  const col = new THREE.Color()
+  const r: Float32Array[] = []
+  rings.forEach((ring, j) => {
+    const rr = new Float32Array(ANG)
+    for (let k = 0; k < ANG; k++) rr[k] = ring.r[k] + margin(ys[j], k, ring.r[k])
+    r.push(rr)
+    for (let c = 0; c <= cols; c++) {
+      const a = (c / cols) * Math.PI * 2
+      const rad = rr[Math.round((c / cols) * ANG) % ANG]
+      const x = Math.sin(a) * rad
+      const z = ring.zc + Math.cos(a) * rad
+      const v = j * (cols + 1) + c
+      P.set([x, ys[j], z], v * 3)
+      col.set(color(ys[j], a))
+      C.set([col.r, col.g, col.b], v * 3)
+      UV.set([(c / cols) * 6, (j / rows) * 2], v * 2)
+      tubeWeights(x, ys[j], z, legs, back).forEach(([b, wt], q) => {
+        SI[v * 4 + q] = b
+        SW[v * 4 + q] = wt
+      })
+    }
+  })
+  const I: number[] = []
+  for (let j = 0; j < rows - 1; j++) {
+    for (let c = 0; c < cols; c++) {
+      const a = j * (cols + 1) + c
+      const b = a + cols + 1
+      I.push(a, b, a + 1, a + 1, b, b + 1)
+    }
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3))
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2))
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4))
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4))
+  geo.setIndex(I)
+  geo.computeVertexNormals()
+  const mesh = skinned(geo, mat, rig)
+  return { mesh, rows, cols, r, zc: rings.map((g) => g.zc), ys, grow: ys.map(() => 0) }
+}
+
+/* ---------- the towel ---------- */
+
+function terryTexture() {
+  const N = 128
+  const d = new Uint8Array(N * N * 4)
+  let seed = 11
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  for (let i = 0; i < N * N; i++) {
+    const v = 205 + rnd() * 50
+    d.set([v, v, v, 255], i * 4)
+  }
+  const t = new THREE.DataTexture(d, N, N)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(4, 6)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.needsUpdate = true
+  return t
+}
+let terry: THREE.Texture | null = null
+
+const TOWEL_TOP = 1.31
+const TOWEL_BOTTOM = 0.74
+/** A bath towel wrapped under the arms down to mid thigh, the end tucked in at the front of the chest */
+export function towel(rig: BodyRig): Tube {
+  const ys: number[] = []
+  for (let j = 0; j <= 16; j++) ys.push(TOWEL_TOP - (j / 16) * (TOWEL_TOP - TOWEL_BOTTOM))
+  const front = chestFront(rig.geo)
+  const top = bust(front)
+  terry ??= terryTexture()
+  const tube = tubeMesh(
+    rig,
+    ys,
+    // a folded band at the top; below the bust the front falls almost straight down (see hangFront)
+    (y) => 0.012 + (y > TOWEL_TOP - 0.035 ? 0.004 : 0) + 0.035 * ss(0.95, TOWEL_BOTTOM, y),
+    (y) => (y > TOWEL_TOP - 0.035 ? '#e6ded2' : '#f2ece3'),
+    0.85,
+    material(0.95, terry),
+  )
+  hangFront(tube, top.y, 0.1)
+  tube.mesh.castShadow = true
+  return tube
+}
+
+/** Below height `from`, the front half of a tube falls from the ring above it (slope: inward per meter of drop) */
+function hangFront(t: Tube, from: number, slope: number) {
+  const j0 = t.ys.findIndex((y) => y < from)
+  if (j0 < 1) return
+  for (let j = j0; j < t.rows; j++) {
+    for (let k = 0; k < ANG; k++) {
+      const a = (k / ANG) * Math.PI * 2
+      const f = Math.max(0, Math.cos(a))
+      const want = t.r[j - 1][k] - slope * (t.ys[j - 1] - t.ys[j])
+      t.r[j][k] = Math.max(t.r[j][k], t.r[j][k] + (want - t.r[j][k]) * f)
+    }
+  }
+}
+
+/**
+ * Wraps the towel: 0 is folded at her back (nothing shows), 1 goes all the way round and overlaps at the front.
+ * The open ends close in toward the back; the overlapping end sits a little further out.
+ */
+export function wrapTowel(t: Tube, cover: number) {
+  const pos = t.mesh.geometry.attributes.position as THREE.BufferAttribute
+  const reach = cover * (Math.PI + 0.22)
+  for (let j = 0; j < t.rows; j++) {
+    for (let c = 0; c <= t.cols; c++) {
+      let a = (c / t.cols) * Math.PI * 2
+      // angle from the back, signed
+      let d = a - Math.PI
+      if (Math.abs(d) > reach) d = Math.sign(d) * reach
+      // past the front the right end overlaps the left one, outside it
+      const over = Math.max(0, Math.abs(d) - Math.PI + 0.22)
+      a = Math.PI + d
+      const k = Math.round(((a / (Math.PI * 2)) * ANG + ANG * 2) % ANG)
+      const rad = t.r[j][k] + (d > 0 ? over * 0.03 : 0)
+      pos.setXYZ(j * (t.cols + 1) + c, Math.sin(a) * rad, t.ys[j], t.zc[j] + Math.cos(a) * rad)
+    }
+  }
+  pos.needsUpdate = true
+  t.mesh.geometry.computeVertexNormals()
+  t.mesh.visible = cover > 0.02
+}
+
+/* ---------- outfits ---------- */
+
+const sideNeck = (p: V, front: number, back: number, shoulder: number) =>
+  (p.z > 0 ? front + (shoulder - front) * ss(0.03, 0.085, Math.abs(p.x)) : back + (shoulder - back) * ss(0.05, 0.085, Math.abs(p.x))) - p.y
+
+export interface Dressed {
+  garments: Garment[]
+  /** Extra meshes that go with the garments (the gown's skirt) */
+  skirt?: Tube
+}
+
+/** Crop top (short sleeves, scoop neck, cropped below the bust) and high waisted jeans */
+function crop(rig: BodyRig): Dressed {
+  const top = shell(rig, {
+    field: (p) => Math.min(p.y - 1.185, sideNeck(p, 1.355, 1.405, 1.46), 0.27 - Math.abs(p.x)),
+    offset: () => 0.004,
+    color: (p) => (Math.abs(p.x) > 0.25 || p.y < 1.2 ? '#d9cfe0' : '#ebe4f0'),
+    bridge: 'fit',
+    off: 'up',
+    lo: 1.18,
+    hi: 1.47,
+    rough: 0.85,
+  })
+  const jeans = shell(rig, {
+    field: (p) => Math.min((p.z > 0 ? 1.06 : 1.075) - p.y, p.y - 0.1, Math.abs(p.x) < 0.2 ? 1 : -1),
+    offset: (p) => 0.005 + 0.003 * ss(0.3, 0.12, p.y),
+    color: (p) => (p.y > 1.035 ? '#33507a' : p.y < 0.125 ? '#3a5a88' : Math.abs(p.x) > 0.1 && p.y > 0.95 ? '#3b5c8c' : '#41639a'),
+    off: 'down',
+    lo: 0.08,
+    hi: 1.08,
+    rough: 0.92,
+  })
+  return { garments: [top, jeans] }
+}
+
+/** Loose hoodie (hood down, kangaroo pocket, ribbed cuffs and hem) and gray sweatpants with cuffed ankles */
+function hoodie(rig: BodyRig): Dressed {
+  const body = shell(rig, {
+    field: (p) => Math.min(p.y - 0.965, sideNeck(p, 1.395, 1.425, 1.47), 0.598 - Math.abs(p.x)),
+    offset: (p) => (Math.abs(p.x) > 0.57 ? 0.007 : p.y < 1.0 ? 0.01 : 0.013),
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      if (ax > 0.57 || p.y < 1.0) return '#66788f'
+      if (p.z > 0.04 && p.y > 0.95 && p.y < 1.07 && ax < 0.1 - (p.y - 0.95) * 0.25) return ax > 0.085 - (p.y - 0.95) * 0.25 || p.y > 1.06 ? '#5e7086' : '#71839b'
+      return '#7488a1'
+    },
+    bridge: 'drape',
+    off: 'up',
+    lo: 0.965,
+    hi: 1.47,
+    rough: 0.95,
+  })
+  const hood = shell(rig, {
+    field: (p) => Math.min(1.5 - p.y, p.y - 1.33, 0.115 - Math.abs(p.x), 0.015 - p.z),
+    offset: (p) => 0.02 + 0.028 * ss(1.33, 1.42, p.y) * ss(0.115, 0.04, Math.abs(p.x)),
+    color: () => '#6c7f97',
+    off: 'up',
+    lo: 1.33,
+    hi: 1.5,
+    rough: 0.95,
+    opaque: false,
+  })
+  const pants = shell(rig, {
+    field: (p) => Math.min((p.z > 0 ? 1.03 : 1.05) - p.y, p.y - 0.085, Math.abs(p.x) < 0.2 ? 1 : -1),
+    offset: (p) => (p.y < 0.13 ? 0.008 : p.y > 1.0 ? 0.008 : 0.014),
+    color: (p) => (p.y < 0.13 || p.y > 1.0 ? '#888b94' : '#9a9da6'),
+    off: 'down',
+    lo: 0.08,
+    hi: 1.05,
+    rough: 0.97,
+  })
+  return { garments: [body, hood, pants] }
+}
+
+/** Gothic gown: a fitted velvet bodice with a V neck and long sleeves flaring to the wrist, a sash, a floor length skirt */
+function gown(rig: BodyRig): Dressed {
+  const bodice = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      // a deep plunge to below the bust, narrow at the bottom
+      const neck = p.z > 0 ? 1.165 + 2.3 * ax : 1.405
+      return Math.min(p.y - 0.98, Math.min(neck, 1.47) - p.y + (ax > 0.085 ? 0.2 : 0), 0.61 - ax)
+    },
+    offset: (p) => {
+      const ax = Math.abs(p.x)
+      // the sleeve widens toward the wrist, most on its underside (it hangs)
+      return 0.005 + 0.05 * ss(0.4, 0.61, ax) * (0.35 + 0.65 * ss(1.345, 1.31, p.y))
+    },
+    color: (p) => (p.y > 1.04 && p.y < 1.1 ? '#4c0d1b' : Math.abs(p.x) > 0.59 ? '#2a1d2e' : '#171219'),
+    bridge: 'fit',
+    off: 'up',
+    lo: 0.98,
+    hi: 1.47,
+    rough: 0.6,
+  })
+  const ys: number[] = []
+  for (let j = 0; j <= 18; j++) ys.push(1.06 - (j / 18) * 1.045)
+  const hip = outline(rig.geo, 0.9)
+  const skirt = tubeMesh(
+    rig,
+    ys,
+    // fitted at the waist, past the hips it flares out to the floor
+    (y, k, r) => 0.008 + Math.max(0, hip.r[k] + (0.9 - y) * 0.3 - r) * ss(0.95, 0.85, y),
+    (y) => (y < 0.05 ? '#2a1d2e' : '#151017'),
+    1,
+    material(0.6),
+    112,
+  )
+  // the floor length skirt hides the legs: leave them out (the thighs swung through the back of the skirt while walking)
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0, 1.08, legCovers(rig, -1, 0.99))], skirt }
+}
+
+/** Body triangles of the legs and hips between two heights (hidden under a skirt) */
+function legCovers(rig: BodyRig, lo: number, hi: number) {
+  const covers: number[] = []
+  const bp = rig.geo.attributes.position
+  const bi = rig.geo.index!.array
+  for (let t = 0; t < bi.length; t += 3) {
+    let ok = true
+    for (let k = 0; k < 3; k++) {
+      const v = bi[t + k]
+      if (bp.getY(v) > hi || bp.getY(v) < lo || Math.abs(bp.getX(v)) > 0.22) ok = false
+    }
+    if (ok) covers.push(t / 3)
+  }
+  return covers
+}
+
+function skirtGarment(t: Tube, off: Garment['off'], lo: number, hi: number, covers: number[]): Garment {
+  return { mesh: t.mesh, rest: (t.mesh.geometry.attributes.position.array as Float32Array).slice(), off, lo, hi, covers, shell: false }
+}
+
+/** Rows of a tube from `top` down to `bottom` */
+const rowsDown = (top: number, bottom: number, n: number) => Array.from({ length: n + 1 }, (_, j) => top - (j / n) * (top - bottom))
+let houndstoothTex: THREE.Texture | null = null
+/** Brown and dark houndstooth: an 8 px repeat of checks with the four pointed teeth */
+function houndstooth() {
+  if (houndstoothTex) return houndstoothTex
+  const N = 32
+  const d = new Uint8Array(N * N * 4)
+  const dark = [70, 52, 40]
+  const light = [196, 178, 152]
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const a = i % 8
+      const b = j % 8
+      // a check, and diagonal teeth running out of it into the light square
+      let on = a < 4 === b < 4 ? a < 4 : false
+      if (a >= 4 && b < 4 && a - 4 === 3 - b) on = true
+      if (a < 4 && b >= 4 && b - 4 === 3 - a) on = true
+      if (a >= 4 && b >= 4 && (a + b) % 8 === 7) on = true
+      const c = on ? dark : light
+      d.set([c[0], c[1], c[2], 255], (j * N + i) * 4)
+    }
+  }
+  const t = new THREE.DataTexture(d, N, N)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.magFilter = THREE.LinearFilter
+  t.colorSpace = THREE.SRGBColorSpace
+  t.needsUpdate = true
+  houndstoothTex = t
+  return t
+}
+
+/** A small tiled texture drawn per pixel (prints that vertex colors smear at the body's mesh density) */
+function tile(n: number, px: (i: number, j: number) => [number, number, number]) {
+  const d = new Uint8Array(n * n * 4)
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) d.set([...px(i, j), 255], (j * n + i) * 4)
+  const t = new THREE.DataTexture(d, n, n)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.magFilter = THREE.LinearFilter
+  t.colorSpace = THREE.SRGBColorSpace
+  t.needsUpdate = true
+  return t
+}
+let floralTex: THREE.Texture | null = null
+/** Cream ditsy print: small blue and orange five petal flowers with green leaves */
+function floral() {
+  if (floralTex) return floralTex
+  const N = 64
+  const flowers = [
+    [10, 12, [111, 143, 181]],
+    [42, 8, [217, 154, 90]],
+    [26, 34, [111, 143, 181]],
+    [54, 40, [111, 143, 181]],
+    [8, 52, [217, 154, 90]],
+    [38, 56, [160, 130, 190]],
+  ] as const
+  floralTex = tile(N, (i, j) => {
+    for (const [fx, fy, c] of flowers) {
+      // wrapped distance, petals as a five lobed radius
+      const dx = ((i - fx + N * 1.5) % N) - N / 2
+      const dy = ((j - fy + N * 1.5) % N) - N / 2
+      const r = Math.hypot(dx, dy)
+      const a = Math.atan2(dy, dx)
+      if (r < 1.2) return [236, 196, 90]
+      if (r < 3.2 + 1.3 * Math.cos(a * 5)) return [c[0], c[1], c[2]]
+      if (Math.abs(dx - 4) < 1 && dy > 2 && dy < 6) return [122, 150, 106]
+    }
+    return [236, 228, 214]
+  })
+  return floralTex
+}
+let pinTex: THREE.Texture | null = null
+/** Olive taupe suiting with a fine light pinstripe (one stripe per tile) */
+function pinstripe() {
+  pinTex ??= tile(16, (i) => (i < 2 ? [150, 146, 124] : [108, 104, 86]))
+  return pinTex
+}
+
+/** Thin straps over the shoulders (centered at |x| = at, half width w), down to the top edge of the garment */
+const strap = (p: V, at: number, w: number) => Math.min(w - Math.abs(Math.abs(p.x) - at), 0.2 - Math.abs(p.x), 1.49 - p.y)
+
+/** Green linen midi sundress: spaghetti straps, a sweetheart bustier bodice with cup seams, a pleated A-line skirt to mid calf */
+function sundress(rig: BodyRig): Dressed {
+  const green = '#3f5e45'
+  const bodice = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      // sweetheart: a dip between the cups, highest over them, lower again under the arms; straight across the back
+      const top = p.z > 0 ? 1.248 + 0.042 * ss(0, 0.055, ax) - 0.03 * ss(0.075, 0.15, ax) : 1.25
+      return Math.max(Math.min(p.y - 1.0, top - p.y, 0.19 - ax), Math.min(strap(p, 0.08, 0.013), p.y - 1.2))
+    },
+    offset: () => 0.005,
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      // princess seams and the line under the cups
+      if (p.z > 0 && p.y > 1.1 && p.y < 1.23 && Math.abs(ax - 0.06) < 0.004) return '#344e39'
+      if (p.z > 0 && ax < 0.11 && Math.abs(p.y - (1.19 + 1.4 * (ax - 0.055) ** 2)) < 0.004) return '#344e39'
+      return p.y < 1.06 ? '#3a5740' : green
+    },
+    bridge: 'fit',
+    off: 'up',
+    lo: 1.0,
+    hi: 1.47,
+    rough: 0.9,
+  })
+  const hip = outline(rig.geo, 0.88)
+  const skirt = tubeMesh(
+    rig,
+    rowsDown(1.07, 0.3, 16),
+    // pleated at the waist, an A-line flare below the hips
+    (y, k, r) => 0.008 + 0.006 * Math.abs(Math.sin((k / ANG) * Math.PI * 16)) * ss(1.04, 0.9, y) + Math.max(0, hip.r[k] + (0.88 - y) * 0.2 - r) * ss(0.97, 0.86, y),
+    (_y, a) => (Math.sin(a * 16) > 0.6 ? '#3a5840' : green),
+    1,
+    material(0.9),
+    112,
+  )
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0.3, 1.08, legCovers(rig, 0.34, 0.99))], skirt }
+}
+
+/** Sage ribbed henley tank (scoop neck, a button placket, wide straps) tucked into loose floral high waisted shorts */
+function henley(rig: BodyRig): Dressed {
+  const tank = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      // wide straps: the armhole cuts in above 1.3 m
+      const arm = p.y > 1.29 ? 0.125 - ax : 0.19 - ax
+      return Math.min(p.y - 1.0, sideNeck(p, 1.33, 1.41, 1.46), arm)
+    },
+    offset: () => 0.004,
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      // the placket and its buttons
+      if (p.z > 0.05 && ax < 0.012 && p.y > 1.25) {
+        const b = [1.265, 1.29, 1.315].some((y) => Math.hypot(p.x, p.y - y) < 0.0055)
+        return b ? '#ece6d8' : '#93ab99'
+      }
+      return Math.sin(p.x * 520) > 0.3 ? '#93ab99' : '#9eb7a4'
+    },
+    bridge: 'fit',
+    off: 'up',
+    lo: 1.0,
+    hi: 1.47,
+    rough: 0.92,
+  })
+  const shorts = shell(rig, {
+    field: (p) => Math.min(1.075 - p.y, p.y - 0.66, Math.abs(p.x) < 0.2 ? 1 : -1),
+    // loose wide legs
+    offset: (p) => 0.009 + 0.024 * ss(0.86, 0.68, p.y),
+    // the smocked elastic waistband, the print below it
+    color: (p) => (p.y > 1.045 ? (Math.sin(p.x * 900) > 0 ? '#e6ddd0' : '#f6efe4') : '#ffffff'),
+    off: 'down',
+    lo: 0.64,
+    hi: 1.08,
+    rough: 0.9,
+    map: floral(),
+    uvScale: 12,
+  })
+  return { garments: [tank, shorts] }
+}
+
+/** Little black dress: a ribbed bodycon mini with a square neck and tank straps edged in a scalloped trim */
+function lbd(rig: BodyRig): Dressed {
+  const rib = (p: V) => (Math.sin(p.x * 480) > 0.2 ? '#151518' : '#1d1d22')
+  const top = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      // square neck in front, higher across the back
+      const body = Math.min(p.y - 0.93, (p.z > 0 ? 1.285 : 1.33) - p.y, 0.19 - ax)
+      return Math.max(body, Math.min(strap(p, 0.088, 0.016), p.y - 1.2))
+    },
+    offset: () => 0.004,
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      // the picot trim along the neckline and the straps' edges
+      const edge = (p.z > 0 && p.y > 1.277 && p.y < 1.29 && ax < 0.075) || (p.y > 1.28 && Math.abs(ax - 0.088) > 0.012 && Math.abs(ax - 0.088) < 0.016)
+      return edge ? '#2c2c33' : rib(p)
+    },
+    bridge: 'fit',
+    off: 'up',
+    lo: 0.93,
+    hi: 1.47,
+    rough: 0.85,
+  })
+  // a short skirt keeps the legs drawn (hidden thighs showed through it when she sat)
+  // a mini skirt follows the thighs all the way round (the back of the thigh poked through while walking)
+  const back = (k: number) => 0.005 * Math.max(0, -Math.cos((k / ANG) * Math.PI * 2))
+  const skirt = tubeMesh(rig, rowsDown(0.97, 0.7, 10), (y, k) => 0.008 + 0.004 * ss(0.96, 0.88, y) + back(k), (_y, a) => (Math.sin(a * 90) > 0.2 ? '#151518' : '#1d1d22'), 1, material(0.85), 112, 1)
+  // only the hips are left out (the thigh showed through at the side while walking)
+  return { garments: [top, skirtGarment(skirt, 'up', 0.7, 1.0, legCovers(rig, 0.76, 0.95))], skirt }
+}
+
+/** A black collared shirt with full sleeves under a houndstooth corset waist that flares into a pleated mini skirt */
+function houndstoothDress(rig: BodyRig): Dressed {
+  const shirt = shell(rig, {
+    field: (p) => Math.min(p.y - 1.0, sideNeck(p, 1.395, 1.455, 1.475), 0.6 - Math.abs(p.x)),
+    // full sleeves, gathered into the cuffs
+    offset: (p) => {
+      const ax = Math.abs(p.x)
+      return 0.005 + 0.03 * ss(0.3, 0.45, ax) * ss(0.6, 0.53, ax)
+    },
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      if (ax > 0.55) return '#202027'
+      // the collar and the button placket
+      if (p.y > 1.42 && ax < 0.08) return '#22222a'
+      if (p.z > 0.05 && ax < 0.008 && p.y > 1.2) return [1.25, 1.31, 1.37].some((y) => Math.abs(p.y - y) < 0.006) ? '#3a3a44' : '#1a1a20'
+      return '#16161b'
+    },
+    bridge: 'fit',
+    off: 'up',
+    lo: 1.0,
+    hi: 1.48,
+    rough: 0.7,
+  })
+  const tex = houndstooth()
+  const corset = shell(rig, {
+    field: (p) => Math.min(p.y - 0.975, (p.z > 0 ? 1.215 : 1.2) - p.y, 0.19 - Math.abs(p.x)),
+    offset: () => 0.012,
+    color: (p) => {
+      // the flap pockets' edges at the hips
+      if (Math.abs(p.x) > 0.1 && p.y < 1.0) return '#8c7a66'
+      return '#ffffff'
+    },
+    off: 'up',
+    lo: 0.97,
+    hi: 1.22,
+    rough: 0.9,
+    map: tex,
+    uvScale: 7,
+  })
+  const hip = outline(rig.geo, 0.9)
+  const skirt = tubeMesh(
+    rig,
+    rowsDown(1.0, 0.72, 10),
+    // box pleats flaring out from the hips
+    (y, k, r) => 0.01 + 0.012 * Math.abs(Math.sin((k / ANG) * Math.PI * 12)) * ss(0.98, 0.8, y) + Math.max(0, hip.r[k] + (0.92 - y) * 0.35 - r) * ss(0.97, 0.9, y),
+    () => '#ffffff',
+    1,
+    material(0.9, tex),
+    112,
+    1,
+  )
+  return { garments: [shirt, corset, skirtGarment(skirt, 'down', 0.7, 1.02, legCovers(rig, 0.84, 0.97))], skirt }
+}
+
+/** Oatmeal off the shoulder rib knit (a wide fold over band, long fitted sleeves, tortoiseshell buttons) and wide olive pinstripe trousers */
+function knit(rig: BodyRig): Dressed {
+  const sweater = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      // straight across below the shoulders; the sleeves go all the way round from the upper arm out
+      const band = ax > 0.215 ? 0.05 : 1.37 - p.y
+      return Math.min(p.y - 1.0, band, 0.6 - ax)
+    },
+    offset: (p) => {
+      const ax = Math.abs(p.x)
+      // the fold over band stands out from the body
+      return ax < 0.215 && p.y > 1.3 ? 0.016 : 0.006
+    },
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      if (p.z > 0.05 && ax < 0.03 && [1.06, 1.12, 1.18, 1.24].some((y) => Math.hypot(p.x - 0.012, p.y - y) < 0.009)) return '#6b4428'
+      if (ax < 0.215 && p.y > 1.3) return Math.sin(p.x * 420) > 0 ? '#d3cbbd' : '#ddd6c9'
+      if (ax > 0.57) return '#cfc7b8'
+      return Math.sin(p.x * 420) > 0 ? '#cdc5b6' : '#d9d2c4'
+    },
+    bridge: 'fit',
+    off: 'up',
+    lo: 1.0,
+    hi: 1.4,
+    rough: 0.97,
+  })
+  const trousers = shell(rig, {
+    field: (p) => Math.min((p.z > 0 ? 1.07 : 1.085) - p.y, p.y - 0.045, Math.abs(p.x) < 0.2 ? 1 : -1),
+    // wide legs, falling straight from the hips
+    offset: (p) => 0.008 + 0.034 * ss(0.85, 0.2, p.y),
+    color: (p) => (p.y > 1.045 ? '#c9c6bb' : '#ffffff'),
+    off: 'down',
+    lo: 0.04,
+    hi: 1.09,
+    rough: 0.9,
+    map: pinstripe(),
+    uvScale: 1 / 0.013,
+  })
+  return { garments: [sweater, trousers] }
+}
+
+let sprigTex: THREE.Texture | null = null
+/** Cream pointelle with purple flowers on green stems in half dropped vertical rows */
+function sprig() {
+  if (sprigTex) return sprigTex
+  const N = 32
+  const motifs = [
+    [8, 8],
+    [24, 24],
+  ]
+  sprigTex = tile(N, (i, j) => {
+    for (const [mx, my] of motifs) {
+      const dx = ((i - mx + N * 1.5) % N) - N / 2
+      const dy = ((j - my + N * 1.5) % N) - N / 2
+      const r = Math.hypot(dx, dy + 2)
+      if (r < 1) return [228, 210, 240]
+      if (r < 3.2 + 0.8 * Math.cos(Math.atan2(dy + 2, dx) * 6)) return [128, 92, 176]
+      if (Math.abs(dx) < 0.8 && dy > 0 && dy < 7) return [44, 128, 84]
+      if (dy > 2 && dy < 5 && Math.abs(Math.abs(dx) - 2 - (dy - 2) * 0.5) < 0.9) return [60, 170, 120]
+    }
+    // pointelle eyelets in columns
+    if (i % 16 === 0 && j % 4 === 0) return [212, 204, 196]
+    return [246, 240, 236]
+  })
+  return sprigTex
+}
+
+/** Red satin chemise: thin straps, lace V cups over a sheer lace band, an A-line satin skirt to the upper thigh */
+function chemise(rig: BodyRig): Dressed {
+  const red = '#a3121f'
+  const top = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      const neck = p.z > 0 ? Math.min(1.215 + 1.9 * ax, 1.3 - 0.4 * Math.max(0, ax - 0.09)) : 1.26
+      return Math.max(Math.min(p.y - 0.96, neck - p.y, 0.19 - ax), Math.min(strap(p, 0.085, 0.009), p.y - 1.2))
+    },
+    offset: () => 0.004,
+    color: (p) => {
+      // lace cups (scalloped darker red), the sheer band under them, the satin below
+      if (p.z > 0 && p.y > 1.2) return Math.sin(p.x * 260) * Math.sin(p.y * 260) > 0.25 ? '#6e0a14' : '#86101b'
+      if (p.z > 0 && p.y > 1.165) return '#b4505a'
+      return red
+    },
+    bridge: 'fit',
+    off: 'up',
+    lo: 0.96,
+    hi: 1.47,
+    rough: 0.35,
+  })
+  const hip = outline(rig.geo, 0.9)
+  const skirt = tubeMesh(
+    rig,
+    rowsDown(1.0, 0.72, 10),
+    (y, k, r) => 0.009 + Math.max(0, hip.r[k] + (0.92 - y) * 0.28 - r) * ss(0.97, 0.9, y),
+    () => red,
+    1,
+    material(0.35),
+    112,
+    1,
+  )
+  return { garments: [top, skirtGarment(skirt, 'up', 0.72, 1.02, legCovers(rig, 0.78, 0.95))], skirt }
+}
+
+/** Long ivory cotton nightgown: spaghetti straps, a V neck edged in pink lace, a loose skirt falling to the ankles */
+function nightgown(rig: BodyRig): Dressed {
+  const ivory = '#f3ece0'
+  const top = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      const neck = p.z > 0 ? Math.min(1.19 + 2.1 * ax, 1.3) : 1.27
+      return Math.max(Math.min(p.y - 0.98, neck - p.y, 0.19 - ax), Math.min(strap(p, 0.082, 0.008), p.y - 1.2))
+    },
+    offset: () => 0.006,
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      // the pink lace trim along the V
+      if (p.z > 0 && p.y > 1.15 && p.y < 1.3 && Math.min(1.19 + 2.1 * ax, 1.3) - p.y < 0.014) return Math.sin(p.x * 300 + p.y * 300) > 0 ? '#e3a2b4' : '#efbfcc'
+      return ivory
+    },
+    bridge: 'drape',
+    off: 'up',
+    lo: 0.98,
+    hi: 1.47,
+    rough: 0.92,
+  })
+  const hip = outline(rig.geo, 0.9)
+  const skirt = tubeMesh(
+    rig,
+    rowsDown(1.03, 0.12, 18),
+    // loose from the waist, softly flaring to the ankles
+    (y, k, r) => 0.014 + 0.006 * Math.abs(Math.sin((k / ANG) * Math.PI * 9)) * ss(0.9, 0.3, y) + Math.max(0, hip.r[k] + (0.9 - y) * 0.16 - r) * ss(0.98, 0.86, y),
+    (y) => (y < 0.15 ? '#e9e0d1' : ivory),
+    1,
+    material(0.92),
+    112,
+  )
+  return { garments: [top, skirtGarment(skirt, 'up', 0.12, 1.05, legCovers(rig, 0.16, 0.99))], skirt }
+}
+
+/** Pajamas: a pointelle tank (scoop neck, picot trim) and loose short shorts in a purple sprig print */
+function pajamas(rig: BodyRig): Dressed {
+  const tex = sprig()
+  const tank = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      const arm = p.y > 1.28 ? 0.13 - ax : 0.19 - ax
+      return Math.min(p.y - 0.99, sideNeck(p, 1.31, 1.39, 1.46), arm)
+    },
+    offset: (p) => (p.y < 1.15 ? 0.012 : 0.006),
+    // the picot trim at the scoop neck
+    color: (p) => (p.z > 0 && sideNeck(p, 1.31, 1.39, 1.46) < 0.01 ? '#efe4c9' : '#ffffff'),
+    bridge: 'drape',
+    off: 'up',
+    lo: 0.99,
+    hi: 1.47,
+    rough: 0.95,
+    map: tex,
+    uvScale: 16,
+  })
+  const shorts = shell(rig, {
+    field: (p) => Math.min(1.06 - p.y, p.y - 0.72, Math.abs(p.x) < 0.2 ? 1 : -1),
+    offset: (p) => 0.01 + 0.025 * ss(0.86, 0.73, p.y),
+    color: (p) => (p.y > 1.035 ? '#e8e0da' : '#ffffff'),
+    off: 'down',
+    lo: 0.7,
+    hi: 1.07,
+    rough: 0.95,
+    map: tex,
+    uvScale: 16,
+  })
+  return { garments: [tank, shorts] }
+}
+
+/* ---------- corsets ---------- */
+
+const laceTex = new Map<string, THREE.Texture>()
+type RGB = [number, number, number]
+/**
+ * Floral lace: roses (petal rings) and curling leaves on a fine net, over a base. `base` shows between the motifs,
+ * `net` is the mesh's dots, `motif` the flowers.
+ */
+function lace(base: RGB, net: RGB, motif: RGB) {
+  const key = [base, net, motif].join()
+  const old = laceTex.get(key)
+  if (old) return old
+  const N = 64
+  const roses = [
+    [14, 16, 7],
+    [46, 10, 6],
+    [34, 40, 8],
+    [6, 50, 5],
+    [56, 52, 5],
+  ] as const
+  const t = tile(N, (i, j) => {
+    for (const [rx, ry, R] of roses) {
+      const dx = ((i - rx + N * 1.5) % N) - N / 2
+      const dy = ((j - ry + N * 1.5) % N) - N / 2
+      const r = Math.hypot(dx, dy)
+      const a = Math.atan2(dy, dx)
+      // a rose: a spiral of petal edges inside a scalloped outline
+      if (r < R + 1.2 * Math.cos(a * 6)) return Math.sin(r * 1.6 - a * 2) > -0.2 ? motif : base
+      // two leaves on a stem
+      const lx = dx - R * 0.9
+      const ly = dy + R * 0.9
+      if (Math.abs(lx + ly) < 3 - Math.abs(lx - ly) * 0.35 && lx - ly > 0 && lx - ly < 9) return motif
+    }
+    // the stems: wavy lines across the tile
+    if (Math.abs(((j + 4 * Math.sin(i * 0.2)) % 21) - 10) < 0.7) return motif
+    return i % 3 === 0 && j % 3 === 0 ? net : base
+  })
+  laceTex.set(key, t)
+  return t
+}
+
+/** Sweetheart top edge in front (a dip at the middle, highest over the cups, lower under the arms) */
+const sweetheart = (ax: number, y0: number) => y0 + 0.042 * ss(0, 0.055, ax) - 0.03 * ss(0.075, 0.15, ax)
+/** Boning seams of a corset: thin vertical lines at these |x| */
+const boned = (p: V, xs: number[], w = 0.0035) => xs.some((x) => Math.abs(Math.abs(p.x) - x) < w)
+
+/** Skinny or straight jeans from the waist (front, back) to the ankles; `light` washes, `rips` at the thighs and knees */
+function jeans(rig: BodyRig, front: number, back: number, o: { light: boolean; rips: boolean; straight: boolean }) {
+  const [band, hem, leg, side] = o.light ? ['#6f8fb8', '#86a5cb', '#8eadd2', '#7f9ec6'] : ['#33507a', '#3a5a88', '#41639a', '#3b5c8c']
+  return shell(rig, {
+    field: (p) => Math.min((p.z > 0 ? front : back) - p.y, p.y - 0.1, Math.abs(p.x) < 0.2 ? 1 : -1),
+    offset: (p) => 0.005 + (o.straight ? 0.012 * ss(0.75, 0.25, p.y) : 0.002 * ss(0.3, 0.12, p.y)),
+    color: (p) => {
+      // frayed rips: pale threads across the front of a thigh and a knee
+      if (o.rips && p.z > 0.02) {
+        const rip = (y: number, x: number, w: number) => Math.abs(p.y - y) < w && Math.abs(Math.abs(p.x) - x) < 0.035 && Math.sin(p.y * 900) > -0.3
+        if ((p.x > 0 && rip(0.78, 0.09, 0.016)) || (p.x < 0 && rip(0.5, 0.085, 0.012)) || (p.x < 0 && rip(0.7, 0.1, 0.008))) return '#e9e4da'
+      }
+      if (p.y > front - 0.025) return band
+      if (p.y < 0.125) return hem
+      // faded wash down the front of the thighs
+      if (o.light && p.z > 0.03 && p.y > 0.6 && p.y < 0.9) return '#9bb8da'
+      return Math.abs(p.x) > 0.1 && p.y > 0.95 ? side : leg
+    },
+    off: 'down',
+    lo: 0.08,
+    hi: front + 0.02,
+    rough: 0.92,
+  })
+}
+
+/** Red satin overbust corset under black floral lace: a halter neck, a sweetheart top and hip hem edged in black lace; light ripped skinny jeans */
+function redCorset(rig: BodyRig): Dressed {
+  const corset = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      // the lace hem scallops below the hips
+      const hem = 0.935 - 0.012 * Math.abs(Math.sin(p.x * 70))
+      const top = p.z > 0 ? sweetheart(ax, 1.25) : 1.235
+      const body = Math.min(p.y - hem, top - p.y, 0.19 - ax)
+      // the halter: from the cups up the chest to a band round the neck
+      const at = 0.075 - 0.04 * ss(1.27, 1.45, p.y)
+      const halter = p.z > 0 ? Math.min(0.014 - Math.abs(ax - at), p.y - 1.25, 1.475 - p.y) : -1
+      const collar = Math.min(0.012 - Math.abs(p.y - 1.455), 0.075 - ax)
+      return Math.max(body, halter, collar)
+    },
+    offset: (p) => (p.y > 1.27 ? 0.004 : 0.008),
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      const top = p.z > 0 ? sweetheart(ax, 1.25) : 1.235
+      // black lace: the edging, the halter and its band, the hem; the busk down the front
+      if (p.y > 1.26 || top - p.y < 0.008 || p.y < 0.955) return Math.sin(p.x * 500) * Math.sin(p.y * 500) > 0.1 ? '#0d0b0c' : '#2a1215'
+      if (p.z > 0.05 && ax < 0.004) return '#140c0e'
+      if (boned(p, [0.055, 0.115, 0.165], 0.003)) return '#c8b4b4'
+      return '#ffffff'
+    },
+    bridge: 'fit',
+    off: 'up',
+    lo: 0.92,
+    hi: 1.48,
+    rough: 0.45,
+    map: lace([150, 18, 32], [120, 14, 26], [18, 10, 12]),
+    uvScale: 9,
+  })
+  return { garments: [corset, jeans(rig, 1.0, 1.02, { light: true, rips: true, straight: false })] }
+}
+
+/**
+ * A faire look: a white off the shoulder peasant blouse with puffed elbow sleeves and ruffled cuffs, a black lace overbust
+ * corset with ruffled edges and a ribbon bow, a tiered rust maxi skirt
+ */
+function faire(rig: BodyRig): Dressed {
+  const blouse = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      // straight across below the shoulders (gathered on elastic); the sleeves go round the arm to the elbow
+      const band = ax > 0.215 ? 0.05 : 1.385 - p.y
+      return Math.min(p.y - 1.0, band, 0.43 - ax)
+    },
+    offset: (p) => {
+      const ax = Math.abs(p.x)
+      // the sleeves puff out, gathered at a band above the ruffled cuff
+      const puff = 0.03 * Math.sin(Math.PI * clamp01((ax - 0.22) / 0.17))
+      const cuff = 0.02 * ss(0.39, 0.43, ax)
+      return 0.006 + (ax > 0.2 ? Math.max(puff, cuff) : p.y > 1.35 ? 0.012 : 0)
+    },
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      // gathers at the neckline and the cuffs
+      if ((ax < 0.215 && p.y > 1.35) || ax > 0.39) return Math.sin(p.x * 700) > 0 ? '#e9e5dc' : '#f7f4ee'
+      return '#f4f1ea'
+    },
+    bridge: 'drape',
+    off: 'up',
+    lo: 1.0,
+    hi: 1.4,
+    rough: 0.92,
+  })
+  const corset = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      const top = p.z > 0 ? sweetheart(ax, 1.245) : 1.23
+      return Math.min(p.y - 0.97, top - p.y, 0.19 - ax)
+    },
+    offset: () => 0.016,
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      const top = p.z > 0 ? sweetheart(ax, 1.245) : 1.23
+      // the ruffled edges, the bow and its tails, the boning
+      if (top - p.y < 0.01 || p.y < 0.985) return Math.sin(p.x * 600) > 0 ? '#0b0b0d' : '#1d1d21'
+      if (p.z > 0.05 && ax < 0.03 && p.y > 1.21 && Math.abs(ax - 0.5 * (1.25 - p.y)) < 0.008) return '#050506'
+      if (p.z > 0.05 && Math.abs(p.x - 0.007) < 0.004 && p.y > 1.1 && p.y < 1.22) return '#050506'
+      if (boned(p, [0.035, 0.085, 0.14], 0.003)) return '#141416'
+      return '#ffffff'
+    },
+    bridge: 'drape',
+    off: 'up',
+    lo: 0.96,
+    hi: 1.26,
+    rough: 0.6,
+    map: lace([54, 46, 44], [150, 128, 112], [10, 10, 12]),
+    uvScale: 9,
+  })
+  const hip = outline(rig.geo, 0.9)
+  // three tiers, each gathered fuller than the one above
+  const tier = (y: number) => (y > 0.68 ? 0 : y > 0.36 ? 1 : 2)
+  const skirt = tubeMesh(
+    rig,
+    rowsDown(0.99, 0.04, 20),
+    (y, k, r) =>
+      0.01 +
+      0.012 * tier(y) +
+      0.005 * Math.abs(Math.sin((k / ANG) * Math.PI * (14 + 8 * tier(y)))) * ss(0.97, 0.9, y) +
+      Math.max(0, hip.r[k] + (0.9 - y) * 0.13 - r) * ss(0.97, 0.86, y),
+    (y, a) => (Math.abs(y - 0.68) < 0.012 || Math.abs(y - 0.36) < 0.012 ? '#6e4127' : Math.sin(a * 22) > 0.5 ? '#80502f' : '#8c5934'),
+    1,
+    material(0.95),
+    112,
+  )
+  return { garments: [blouse, corset, skirtGarment(skirt, 'down', 0.04, 1.0, legCovers(rig, -1, 0.97))], skirt }
+}
+
+/** White cotton corset top: sweetheart cups, wide straps with ribbon ties, boning seams, a ruffled peplum; mid blue straight jeans */
+function cottonCorset(rig: BodyRig): Dressed {
+  const corset = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      const top = p.z > 0 ? sweetheart(ax, 1.25) : 1.25
+      // the ribbon ties hang from the strap's front down over the cup
+      const tie = p.z > 0.04 ? Math.min(0.004 - Math.abs(ax - 0.112), p.y - 1.19, 1.33 - p.y) : -1
+      return Math.max(Math.min(p.y - 0.98, top - p.y, 0.19 - ax), Math.min(strap(p, 0.1, 0.018), p.y - 1.2), tie)
+    },
+    offset: (p) => (Math.abs(p.x) > 0.105 && Math.abs(p.x) < 0.12 && p.z > 0.04 && p.y < 1.33 && p.y > 1.19 ? 0.014 : 0.009),
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      if (p.z > 0.04 && ax > 0.105 && ax < 0.12 && p.y > 1.19 && p.y < 1.33) return '#d2cdc2'
+      if (p.y < 1.24 && boned(p, [0.004, 0.05, 0.1, 0.15], 0.004)) return '#cfc9bc'
+      // the seam under the cups
+      if (p.z > 0 && ax < 0.13 && Math.abs(p.y - (1.19 + 1.4 * (ax - 0.055) ** 2)) < 0.003) return '#d9d5cd'
+      return p.y > 1.255 ? '#f3f1ec' : '#f7f6f2'
+    },
+    bridge: 'fit',
+    off: 'up',
+    lo: 0.98,
+    hi: 1.47,
+    rough: 0.75,
+  })
+  const hip = outline(rig.geo, 0.95)
+  // the peplum flares out from the waist and ripples
+  const peplum = tubeMesh(
+    rig,
+    rowsDown(1.03, 0.9, 7),
+    (y, k, r) => 0.014 + (1.03 - y) * 0.32 * (0.75 + 0.25 * Math.sin((k / ANG) * Math.PI * 14)) + Math.max(0, hip.r[k] - r) * ss(1.0, 0.96, y),
+    (y, a) => (y < 0.91 ? '#e6e3dc' : Math.sin(a * 14) > 0.4 ? '#eeebe4' : '#f6f4ef'),
+    1,
+    material(0.75),
+    112,
+    1,
+  )
+  return { garments: [corset, skirtGarment(peplum, 'up', 0.9, 1.04, []), jeans(rig, 1.0, 1.02, { light: false, rips: false, straight: true })], skirt: peplum }
+}
+
+/** White bustier: gathered sweetheart cups edged in lace, thin straps, a ribbon bow, lace inserts and pintucks, a pointed hem; beige trousers */
+function bustier(rig: BodyRig): Dressed {
+  const lacy = (p: V) => (Math.sin(p.x * 900) * Math.sin(p.y * 700) > 0.1 ? '#cfc6b4' : '#ebe5d8')
+  const top = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      const top = p.z > 0 ? sweetheart(ax, 1.255) : 1.25
+      // a pointed V hem in front
+      const hem = p.z > 0 ? 0.985 - 0.06 * ss(0.16, 0, ax) : 0.99
+      return Math.max(Math.min(p.y - hem, top - p.y, 0.19 - ax), Math.min(strap(p, 0.08, 0.012), p.y - 1.2))
+    },
+    // over the trousers' waistband at the pointed hem
+    offset: (p) => (p.y < 1.07 ? 0.005 + 0.009 * ss(1.07, 1.03, p.y) : 0.005) + (p.y > 1.19 && p.z > 0 ? 0.004 * Math.abs(Math.sin(p.x * 160)) : 0),
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      const top = p.z > 0 ? sweetheart(ax, 1.255) : 1.25
+      if (top - p.y < 0.01) return lacy(p)
+      // the bow and its two long tails down the front
+      const bow = Math.abs(p.y - 1.215) < 0.009 - 0.5 * Math.abs(p.x) + 0.25 * Math.abs(p.x) && Math.abs(p.x) < 0.02
+      if (p.z > 0.05 && bow) return '#c9bfac'
+      if (p.z > 0.05 && p.y > 1.06 && p.y < 1.21 && Math.abs(Math.abs(p.x) - 0.006 - (1.21 - p.y) * 0.05) < 0.003) return '#c9bfac'
+      // gathered cups
+      if (p.z > 0 && p.y > 1.19) return Math.sin(p.x * 260) > 0 ? '#f1eee8' : '#fbfaf7'
+      // lace insert panels and pintucks between them
+      if (p.z > 0 && (Math.abs(ax - 0.045) < 0.01 || Math.abs(ax - 0.135) < 0.01)) return lacy(p)
+      if (p.z > 0 && ax > 0.06 && ax < 0.12 && Math.sin(p.x * 1300) > 0.6) return '#ddd7cb'
+      return '#f7f5f0'
+    },
+    bridge: 'fit',
+    off: 'up',
+    lo: 0.92,
+    hi: 1.47,
+    rough: 0.8,
+  })
+  const trousers = shell(rig, {
+    field: (p) => Math.min((p.z > 0 ? 1.04 : 1.06) - p.y, p.y - 0.05, Math.abs(p.x) < 0.2 ? 1 : -1),
+    offset: (p) => 0.008 + 0.028 * ss(0.85, 0.2, p.y),
+    color: (p) => (p.y > 1.01 ? '#cdb998' : p.z > 0.05 && Math.abs(Math.abs(p.x) - 0.085) < 0.003 && p.y < 0.95 ? '#c8b393' : '#d6c3a4'),
+    off: 'down',
+    lo: 0.04,
+    hi: 1.07,
+    rough: 0.9,
+  })
+  return { garments: [top, trousers] }
+}
+
+/** A short black tube top over a red lace underbust corset with satin boning and a steel busk; slim black trousers */
+function underbust(rig: BodyRig): Dressed {
+  const tube = shell(rig, {
+    field: (p) => Math.min(p.y - 1.17, (p.z > 0 ? 1.3 : 1.27) - p.y, 0.19 - Math.abs(p.x)),
+    offset: () => 0.005,
+    color: (p) => (p.y > 1.29 || p.y < 1.18 ? '#1a1a1e' : Math.sin(p.y * 600) > 0.6 ? '#1c1c21' : '#232329'),
+    bridge: 'fit',
+    off: 'up',
+    lo: 1.16,
+    hi: 1.31,
+    rough: 0.7,
+  })
+  const corset = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      // curved up under each cup, a notch at the busk; straight round the back
+      const top = p.z > 0 ? 1.19 - 0.012 * ss(0.02, 0, ax) - 0.02 * ss(0.12, 0.17, ax) : 1.17
+      return Math.min(p.y - 0.925, top - p.y, 0.19 - ax)
+    },
+    offset: () => 0.011,
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      // the steel busk's studs, satin binding at the edges, satin boning strips
+      if (p.z > 0.05 && ax < 0.006 && [0.97, 1.02, 1.07, 1.12].some((y) => Math.abs(p.y - y) < 0.006)) return '#9aa0a8'
+      if (p.z > 0.05 && ax < 0.008) return '#c0182b'
+      if (p.y < 0.94 || p.y > 1.155) return '#c0182b'
+      if (boned(p, [0.03, 0.075, 0.12, 0.16], 0.005)) return '#c71a2e'
+      return '#ffffff'
+    },
+    off: 'up',
+    lo: 0.92,
+    hi: 1.2,
+    rough: 0.5,
+    map: lace([168, 104, 98], [150, 60, 64], [190, 22, 40]),
+    uvScale: 9,
+  })
+  const trousers = shell(rig, {
+    field: (p) => Math.min((p.z > 0 ? 0.985 : 1.0) - p.y, p.y - 0.06, Math.abs(p.x) < 0.2 ? 1 : -1),
+    offset: (p) => 0.006 + 0.008 * ss(0.6, 0.2, p.y),
+    color: (p) => (p.z > 0.05 && Math.abs(Math.abs(p.x) - 0.085) < 0.003 && p.y < 0.9 ? '#1f1f24' : '#18181c'),
+    off: 'down',
+    lo: 0.05,
+    hi: 1.0,
+    rough: 0.75,
+  })
+  return { garments: [tube, corset, trousers] }
+}
+
+const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust }
+export function dress(rig: BodyRig, outfit: Outfit): Dressed {
+  return MAKE[outfit](rig)
+}
+
+/**
+ * Takes a garment off: 0 worn, 1 off. A top rolls up toward the neck (sleeves stay until it is gone), trousers are
+ * pushed down to the feet; once fully off it disappears.
+ */
+export function peel(g: Garment, t: number) {
+  const pos = g.mesh.geometry.attributes.position as THREE.BufferAttribute
+  const cut = g.off === 'up' ? g.lo + (g.hi - g.lo) * t : g.hi - (g.hi - g.lo) * t
+  const arr = pos.array as Float32Array
+  for (let i = 0; i < pos.count; i++) {
+    const y = g.rest[i * 3 + 1]
+    const ax = Math.abs(g.rest[i * 3])
+    let ny = y
+    if (g.off === 'up' && (ax < 0.2 || !g.shell)) ny = Math.max(y, cut)
+    if (g.off === 'down') ny = Math.min(y, cut)
+    // a tube gathers in toward the middle as it is lifted
+    const k = g.shell ? 1 : 1 - 0.5 * ss(0, 0.3, ny - y)
+    arr[i * 3] = g.rest[i * 3] * k
+    arr[i * 3 + 1] = ny
+    arr[i * 3 + 2] = g.rest[i * 3 + 2] * k
+  }
+  pos.needsUpdate = true
+  g.mesh.visible = t < 0.98
+}

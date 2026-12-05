@@ -1,0 +1,935 @@
+import { useEffect, useMemo } from 'react'
+import * as THREE from 'three'
+import { PROP_AT } from './Human'
+import { animateHuman, PROP_OF, type AnimState, type HumanRefs } from './humanAnim'
+import { humanMaterial, propParts, type PropName } from './humanModel'
+import { type BodyRig, dress, ONE_PIECE, type Dressed, type Garment, type Outfit, peel, towel, type Tube, wrapTowel } from './baseOutfits'
+import MESH from './baseMesh.json'
+
+/*
+ * Experimental base character (developer lab only, #characters?base): the PolyOne "Free Pack - Female Base Mesh"
+ * (CC BY 4.0, see THIRD_PARTY_NOTICES.md) skinned to the same group skeleton as scene/Human.tsx, so humanAnim drives it.
+ * Bound in the mesh's T-pose (arms rotated out), then the arms are reset so rotation 0 hangs them down.
+ * Weights: smooth blend zones centered on each joint (wide at the hips and shoulders), then smoothed over the mesh.
+ * Hands: humanAnim's activity arm angles were made for the stylized skeleton (shorter torso, longer arms), so
+ * animateBase also poses an invisible copy of that skeleton and bends her arms (two bone IK) to put her hands where
+ * its hands are: the same world spot for work (lap, counter, keyboard), the same spot relative to the face near it.
+ * Hair (shoulder length, raycast over the scalp) and eyebrows (ribbons on the brow) follow the head bone.
+ */
+
+/** Leg lengths for humanAnim (AnimState.leg): hip joint height, thigh, knee to sole */
+export const BASE_LEG = { hip: 0.95, thigh: 0.47, sole: 0.48 }
+
+const HIP = BASE_LEG.hip
+const SPINE_Y = 0.1
+const CHEST_Y = 0.17
+const NECK_Y = 0.2
+const HEAD: V3 = [0, 0.07, 0.01]
+const ARM: V3 = [0.165, 0.115, -0.01]
+const UPPER = 0.24
+const FORE = 0.195
+const THIGH_AT: V3 = [0.085, 0, 0]
+const KNEE: V3 = [-0.01, -0.47, -0.03]
+const FOOT: V3 = [-0.025, -0.39, -0.015]
+/** Palm center in the hand's frame (the point the IK places) */
+const GRIP = new THREE.Vector3(0, -0.07, 0.015)
+
+type V3 = [number, number, number]
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
+/** Smoothstep from a to b (a > b runs downward) */
+const ss = (a: number, b: number, x: number) => {
+  const t = clamp01((x - a) / (b - a))
+  return t * t * (3 - 2 * t)
+}
+
+function decode(m: { p: number[]; i: number[] }) {
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(m.p.map((v) => v * MESH.scale), 3))
+  g.setIndex(m.i)
+  g.computeVertexNormals()
+  return g
+}
+
+/* ---------- skin weights ---------- */
+
+/** Weights along a chain: f[k] is how far past joint k the vertex is (0-1) */
+function chain(f: number[]) {
+  const w: number[] = []
+  let carry = 1
+  for (const x of f) {
+    w.push(carry * (1 - x))
+    carry *= x
+  }
+  w.push(carry)
+  return w
+}
+
+/**
+ * Bone order: hips, spine, chest, neck, head, then per side (right x < 0, left): thigh, knee, foot, arm, elbow, hand;
+ * then per side: fingers (knuckle), fingers (middle joint), thumb.
+ */
+function skinWeights(geo: THREE.BufferGeometry) {
+  const pos = geo.attributes.position
+  const n = pos.count
+  const B = 23
+  const w = new Float32Array(n * B)
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    const ax = Math.abs(x)
+    const side = 5 + (x < 0 ? 0 : 6)
+    const digits = 17 + (x < 0 ? 0 : 3)
+    // shoulder: the arm takes over from 10 to 20 cm out, only above the armpit
+    const armF = ss(0.1, 0.205, ax) * ss(1.2, 1.29, y)
+    // hip: the thigh takes over from 1 m down to 86 cm (above the joint at 95 the belly follows a little)
+    const legF = ss(1.0, 0.85, y) * (1 - armF)
+    const torso = 1 - armF - legF
+    const tw = chain([ss(1.02, 1.1, y), ss(1.16, 1.26, y), ss(1.4, 1.45, y), ss(1.445, 1.462, y + 0.45 * (z - 0.03))])
+    tw.forEach((v, b) => (w[i * B + b] += torso * v))
+    const lw = chain([ss(0.53, 0.43, y), ss(0.14, 0.07, y)])
+    lw.forEach((v, b) => (w[i * B + side + b] += legF * v))
+    const aw = chain([ss(0.38, 0.43, ax), ss(0.58, 0.62, ax)])
+    aw.forEach((v, b) => (w[i * B + side + 3 + b] += armF * v))
+    // the hand splits into the palm, the thumb (forward of the palm, before the fingers) and the fingers (two joints)
+    const hand = armF * aw[2]
+    if (hand > 0) {
+      w[i * B + side + 5] -= hand
+      const thumb = ax < 0.715 ? ss(0.025, 0.045, z) * ss(0.615, 0.64, ax) : 0
+      w[i * B + digits + 2] += hand * thumb
+      const fw = chain([ss(0.688, 0.704, ax), ss(0.724, 0.738, ax)])
+      w[i * B + side + 5] += hand * (1 - thumb) * fw[0]
+      w[i * B + digits] += hand * (1 - thumb) * fw[1]
+      w[i * B + digits + 1] += hand * (1 - thumb) * fw[2]
+    }
+  }
+  // a little smoothing over the mesh's edges (the mesh is welded: one vertex per position)
+  const idx = geo.index!.array
+  const nb: number[][] = Array.from({ length: n }, () => [])
+  for (let t = 0; t < idx.length; t += 3) {
+    for (let k = 0; k < 3; k++) {
+      const a = idx[t + k]
+      const b = idx[t + ((k + 1) % 3)]
+      nb[a].push(b)
+      nb[b].push(a)
+    }
+  }
+  for (let it = 0; it < 2; it++) {
+    const next = new Float32Array(w)
+    for (let i = 0; i < n; i++) {
+      if (!nb[i].length) continue
+      for (let b = 0; b < B; b++) {
+        let s = 0
+        for (const j of nb[i]) s += w[j * B + b]
+        next[i * B + b] = 0.5 * w[i * B + b] + (0.5 * s) / nb[i].length
+      }
+    }
+    w.set(next)
+  }
+  const si = new Uint16Array(n * 4)
+  const sw = new Float32Array(n * 4)
+  for (let i = 0; i < n; i++) {
+    const order = [...Array(B).keys()].sort((a, b) => w[i * B + b] - w[i * B + a]).slice(0, 4)
+    let sum = 0
+    order.forEach((b) => (sum += w[i * B + b]))
+    order.forEach((b, k) => {
+      si[i * 4 + k] = b
+      sw[i * 4 + k] = w[i * B + b] / (sum || 1)
+    })
+  }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4))
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4))
+}
+
+/* ---------- face: small reshaping and skin tones (bind pose, before skinning) ---------- */
+
+/** Softer features: the nose tip pulled back a little, the pointed ear tips rounded */
+function sculpt(geo: THREE.BufferGeometry) {
+  const pos = geo.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    const z = pos.getZ(i)
+    const ax = Math.abs(x)
+    const nose = ss(0.02, 0.008, ax) * ss(1.498, 1.508, y) * ss(1.545, 1.53, y)
+    if (nose > 0 && z > 0.113) pos.setZ(i, z - 0.3 * nose * (z - 0.113))
+    const ear = ss(1.53, 1.565, y) * ss(1.62, 1.6, y)
+    if (ear > 0 && ax > 0.066 && z < 0.04) pos.setX(i, Math.sign(x) * (0.066 + (ax - 0.066) * (1 - 0.6 * ear)))
+  }
+  geo.computeVertexNormals()
+}
+
+/* ---------- eyes, hair, eyebrows (bind pose world coordinates, moved into the head's frame) ---------- */
+
+/** Eyes: white, a brown iris and a dark pupil toward +z (vertex colors) */
+function eye(g: THREE.BufferGeometry) {
+  g.computeBoundingBox()
+  const bb = g.boundingBox!
+  const c = bb.getCenter(new THREE.Vector3())
+  const r = (bb.max.z - bb.min.z) / 2
+  const pos = g.attributes.position
+  const col = new Float32Array(pos.count * 3)
+  const v = new THREE.Vector3()
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i)
+    const f = (v.z - c.z) / r
+    col.set(f > 0.95 ? [0.03, 0.02, 0.02] : f > 0.8 ? [0.33, 0.2, 0.12] : [0.93, 0.92, 0.9], i * 3)
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+  return g
+}
+
+/** The head's triangles as a raycast target */
+function headTarget(body: THREE.BufferGeometry) {
+  const pos = body.attributes.position
+  const idx = body.index!.array
+  const keep: number[] = []
+  for (let t = 0; t < idx.length; t += 3) if ([0, 1, 2].every((k) => pos.getY(idx[t + k]) > 1.42)) keep.push(idx[t], idx[t + 1], idx[t + 2])
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', pos)
+  g.setIndex(keep)
+  g.computeBoundingSphere()
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+  m.updateMatrixWorld(true)
+  return m
+}
+
+/** Strand texture: fine light and dark streaks along v */
+function strandTexture() {
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 64
+  const x = c.getContext('2d')!
+  x.fillStyle = '#808080'
+  x.fillRect(0, 0, 256, 64)
+  let seed = 7
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  for (let i = 0; i < 520; i++) {
+    const v = 90 + rnd() * 110
+    x.fillStyle = `rgb(${v},${v},${v})`
+    x.fillRect(rnd() * 256, 0, 0.6 + rnd() * 1.4, 64)
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+const HAIR_END = 1.415
+/**
+ * Shoulder length hair: a cap over the scalp (rays from inside the head, the outermost hit plus volume), a face
+ * opening below the hairline, and a curtain at the sides and back falling straight down to just above the shoulders.
+ */
+function hair(head: THREE.Mesh) {
+  const C = new THREE.Vector3(0, 1.565, 0.012)
+  const ray = new THREE.Raycaster()
+  const COLS = 72
+  const CAP = 26
+  const DROP = 10
+  const PHI_MAX = 1.95
+  const dir = (th: number, ph: number) => new THREE.Vector3(Math.sin(ph) * Math.sin(th), Math.cos(ph), Math.sin(ph) * Math.cos(th))
+  // per column: how far down the cap reaches (the hairline in front, below the ears at the sides and back) and how much
+  // of the curtain hangs from it (none over the face)
+  const thOf = (c: number) => (c / COLS) * Math.PI * 2
+  const frontOf = (c: number) => Math.abs(Math.atan2(Math.sin(thOf(c)), Math.cos(thOf(c))))
+  const phEnd = (c: number) => 1.08 + (PHI_MAX - 1.08) * ss(0.7, 1.25, frontOf(c))
+  const hang = (c: number) => ss(1.0, 1.35, frontOf(c))
+  const r: number[][] = []
+  for (let j = 0; j <= CAP; j++) {
+    const row: number[] = []
+    for (let c = 0; c < COLS; c++) {
+      ray.set(C, dir(thOf(c), (j / CAP) * phEnd(c)))
+      const hits = ray.intersectObject(head)
+      row.push(hits.length ? hits[hits.length - 1].distance : 0.08)
+    }
+    r.push(row)
+  }
+  // smooth around (ears and the jaw make bumps), never inside the scalp
+  for (let j = 0; j <= CAP; j++) {
+    const row = r[j]
+    const wide = j / CAP > 0.45
+    for (let it = 0; it < (wide ? 6 : 2); it++) {
+      const s = row.map((_, c) => (row[(c + COLS - 1) % COLS] + 2 * row[c] + row[(c + 1) % COLS]) / 4)
+      for (let c = 0; c < COLS; c++) row[c] = wide ? Math.max(s[c], row[c] * 0.97) : s[c]
+    }
+  }
+  const pts: THREE.Vector3[][] = []
+  for (let j = 0; j <= CAP; j++) {
+    pts.push(
+      r[j].map((rad, c) => {
+        const ph = (j / CAP) * phEnd(c)
+        // volume grows down the head; thin at the hairline so the edge sits on the skin
+        const vol = (0.01 + 0.011 * ss(0.4, 1.3, ph)) * (1 - 0.6 * (1 - hang(c)) * ss(0.7, 1, j / CAP))
+        return C.clone().addScaledVector(dir(thOf(c), ph), rad + vol)
+      }),
+    )
+  }
+  // the curtain falls from the lowest ring
+  const last = pts[CAP]
+  for (let k = 1; k <= DROP; k++) {
+    const f = k / DROP
+    pts.push(
+      last.map((p, c) => {
+        const h = hang(c)
+        const out = new THREE.Vector3(Math.sin(thOf(c)), 0, Math.cos(thOf(c)))
+        const q = new THREE.Vector3(p.x, p.y + (HAIR_END - p.y) * f * h, p.z)
+        // a slight flare toward the ends, the tips turn in
+        return q.addScaledVector(out, (0.012 * f - 0.01 * ss(0.85, 1, f)) * h)
+      }),
+    )
+  }
+  const rows = pts.length
+  const P: number[] = []
+  const UV: number[] = []
+  for (let j = 0; j < rows; j++) {
+    for (let c = 0; c <= COLS; c++) {
+      const p = pts[j][c % COLS]
+      P.push(p.x, p.y, p.z)
+      UV.push((c / COLS) * 5, j / rows)
+    }
+  }
+  const I: number[] = []
+  const at = (j: number, c: number) => j * (COLS + 1) + c
+  for (let j = 0; j < rows - 1; j++) {
+    for (let c = 0; c < COLS; c++) I.push(at(j, c), at(j + 1, c), at(j, c + 1), at(j, c + 1), at(j + 1, c), at(j + 1, c + 1))
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2))
+  g.setIndex(I)
+  g.computeVertexNormals()
+  return g
+}
+
+/** Eyebrows: a tapered arch above each eye, laid on the brow 1.5 mm off the skin */
+function brows(head: THREE.Mesh, eyes: THREE.Vector3[]) {
+  const ray = new THREE.Raycaster()
+  const P: number[] = []
+  const I: number[] = []
+  const N = 12
+  for (const e of eyes) {
+    const s = Math.sign(e.x)
+    for (let k = 0; k <= N; k++) {
+      const t = k / N
+      const x = e.x + s * (-0.017 + 0.045 * t)
+      const y = e.y + 0.017 + 0.0065 * Math.sin(Math.PI * Math.min(1, t * 1.25)) - 0.004 * t
+      const half = 0.0022 * (1 - 0.65 * t) + 0.0006
+      for (const dy of [half, -half]) {
+        ray.set(new THREE.Vector3(x, y + dy, 0.4), new THREE.Vector3(0, 0, -1))
+        const hit = ray.intersectObject(head)[0]
+        const p = hit ? hit.point.clone().addScaledVector(hit.face!.normal, 0.0015) : new THREE.Vector3(x, y + dy, e.z + 0.01)
+        P.push(p.x, p.y, p.z)
+      }
+      if (k < N) {
+        const b = P.length / 3 - 2
+        I.push(b, b + 1, b + 2, b + 2, b + 1, b + 3)
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  g.setIndex(I)
+  g.computeVertexNormals()
+  return g
+}
+
+/**
+ * Upper lashes: for each column across the eye, rays from the front find where the lid ends and the eyeball shows;
+ * a dark band sits on the lid edge and its lashes stand out forward and up, longer toward the outer corner.
+ */
+function lashes(head: THREE.Mesh, eyes: THREE.Mesh[], centers: THREE.Vector3[]) {
+  const ray = new THREE.Raycaster()
+  const P: number[] = []
+  const I: number[] = []
+  const N = 14
+  eyes.forEach((eyeMesh, k) => {
+    const e = centers[k]
+    const s = Math.sign(e.x)
+    let started = false
+    for (let j = 0; j <= N; j++) {
+      const u = j / N
+      const x = e.x + s * (-0.015 + 0.031 * u)
+      // walk down until the eyeball is in front of the skin
+      let edge: THREE.Vector3 | null = null
+      let n: THREE.Vector3 | null = null
+      for (let y = e.y + 0.016; y > e.y - 0.006; y -= 0.0004) {
+        ray.set(new THREE.Vector3(x, y, 0.4), new THREE.Vector3(0, 0, -1))
+        const skin = ray.intersectObject(head)[0]
+        const ball = ray.intersectObject(eyeMesh)[0]
+        if (ball && (!skin || ball.distance < skin.distance - 0.0003)) break
+        if (skin) {
+          edge = skin.point.clone()
+          n = skin.face!.normal.clone()
+        }
+      }
+      if (!edge || !n) continue
+      const base = edge.clone().addScaledVector(n, 0.0007)
+      const len = 0.0022 + 0.0022 * u
+      const tip = edge.clone().add(new THREE.Vector3(s * 0.0008 * u, len * 0.75, len))
+      P.push(base.x, base.y - 0.0005, base.z, tip.x, tip.y, tip.z)
+      if (started) {
+        const b = P.length / 3 - 4
+        I.push(b, b + 1, b + 2, b + 2, b + 1, b + 3)
+      }
+      started = true
+    }
+  })
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  g.setIndex(I)
+  g.computeVertexNormals()
+  return g
+}
+
+/**
+ * Skin, with lipstick drawn per pixel from the bind pose position (attribute rest): the lip outline follows the mesh's
+ * vermilion border (cupid's bow at the top, corners at 2.37 cm), a satin finish and a slightly darker line where the
+ * lips meet. Per pixel so its edge stays crisp on a low poly face (vertex colors smeared into a blotch).
+ */
+const SKIN = new THREE.MeshStandardMaterial({ color: '#d7a27f', roughness: 0.62 })
+SKIN.onBeforeCompile = function (sh, renderer) {
+  // room lights first (scene/roomLights.ts patches every standard material through the prototype), the lipstick on top
+  THREE.MeshStandardMaterial.prototype.onBeforeCompile.call(this, sh, renderer)
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute vec3 rest;\nvarying vec3 vRest;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = rest;')
+  sh.fragmentShader = sh.fragmentShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+varying vec3 vRest;
+float lipMask(out float seam) {
+  float ax = abs(vRest.x);
+  float y = vRest.y;
+  float u = clamp(ax / 0.0237, 0.0, 1.0);
+  float mid = 1.4888;
+  float top = mid + 0.0078 * pow(max(1.0 - u * u, 0.0), 0.7) + 0.0013 * exp(-pow((ax - 0.0068) / 0.0042, 2.0)) - 0.0016 * exp(-pow(ax / 0.0026, 2.0));
+  // lower lip: fuller in the middle, slimming quickly toward the corners, its edge rising a little at the center
+  float bot = mid - 0.0118 * pow(max(1.0 - u * u, 0.0), 0.85) * (1.0 - 0.06 * exp(-pow(ax / 0.004, 2.0)));
+  float d = max(min(top - y, y - mid), min(y - bot, mid - y));
+  d = max(d, min(top - y, y - bot));
+  float aa = fwidth(y) * 1.2 + 1e-5;
+  float front = smoothstep(0.086, 0.091, vRest.z);
+  seam = (1.0 - smoothstep(0.0003, 0.0009 + aa, abs(y - mid))) * step(ax, 0.0235) * front;
+  return smoothstep(-aa, aa, d) * smoothstep(0.0243, 0.0225, ax) * front;
+}`,
+    )
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+float lipSeam;
+float lip = lipMask(lipSeam);
+vec3 lipstick = vec3(0.46, 0.12, 0.14);
+lipstick *= 0.85 + 0.3 * smoothstep(1.4888, 1.4848, vRest.y) * smoothstep(1.4772, 1.4805, vRest.y);
+diffuseColor.rgb = mix(diffuseColor.rgb, lipstick, lip * 0.85);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.03, 0.04), lipSeam * 0.75);`,
+    )
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.34, lip);')
+}
+const EYE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2 })
+const BROW = new THREE.MeshStandardMaterial({ color: '#2e1f17', roughness: 0.9, side: THREE.DoubleSide })
+const LASH = new THREE.MeshStandardMaterial({ color: '#1a1210', roughness: 0.8, side: THREE.DoubleSide })
+const SHADOW = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.18, depthWrite: false })
+let hairMat: THREE.MeshStandardMaterial | null = null
+
+/* ---------- skeletons ---------- */
+
+const G = () => new THREE.Group()
+type Pair = [THREE.Group, THREE.Group]
+const pair = () => [G(), G()] as Pair
+
+interface Dims {
+  hip: number
+  hipAt: V3
+  knee: V3
+  foot: V3
+  spineY: number
+  chestY: number
+  neckY: number
+  head: V3
+  headScale: number
+  arm: V3
+  upper: number
+  fore: number
+}
+
+const BASE_DIMS: Dims = { hip: HIP, hipAt: THIGH_AT, knee: KNEE, foot: FOOT, spineY: SPINE_Y, chestY: CHEST_Y, neckY: NECK_Y, head: HEAD, headScale: 1, arm: ARM, upper: UPPER, fore: FORE }
+/** The stylized people's skeleton (scene/Human.tsx, build 1): the reference for the hand targets */
+const OLD_DIMS: Dims = { hip: 0.82, hipAt: [0.095, -0.02, 0], knee: [0, -0.37, 0], foot: [0, -0.37, 0], spineY: 0.06, chestY: 0.18, neckY: 0.2, head: [0, 0.07, 0.005], headScale: 1.1, arm: [0.2, 0.13, 0], upper: 0.27, fore: 0.235 }
+
+function skeleton(d: Dims): HumanRefs {
+  const root = G()
+  const body = G()
+  const hips = G()
+  const spine = G()
+  const chest = G()
+  const neck = G()
+  const head = G()
+  const tail = G()
+  const thigh = pair()
+  const knee = pair()
+  const foot = pair()
+  const arm = pair()
+  const elbow = pair()
+  const hand = pair()
+  const lids = pair()
+  root.add(body)
+  body.add(hips)
+  hips.position.y = d.hip
+  hips.add(spine)
+  spine.position.y = d.spineY
+  spine.add(chest)
+  chest.position.y = d.chestY
+  chest.add(neck)
+  neck.position.y = d.neckY
+  neck.add(head)
+  head.position.set(...d.head)
+  head.scale.setScalar(d.headScale)
+  head.add(tail)
+  ;[-1, 1].forEach((s, i) => {
+    hips.add(thigh[i])
+    thigh[i].position.set(s * d.hipAt[0], d.hipAt[1], d.hipAt[2])
+    thigh[i].add(knee[i])
+    knee[i].position.set(s * d.knee[0], d.knee[1], d.knee[2])
+    knee[i].add(foot[i])
+    foot[i].position.set(s * d.foot[0], d.foot[1], d.foot[2])
+    chest.add(arm[i])
+    arm[i].position.set(s * d.arm[0], d.arm[1], d.arm[2])
+    arm[i].add(elbow[i])
+    elbow[i].position.y = -d.upper
+    elbow[i].add(hand[i])
+    hand[i].position.y = -d.fore
+    head.add(lids[i])
+  })
+  const props = Object.fromEntries(Object.keys(PROP_AT).map((k) => [k, G()])) as unknown as Record<PropName, THREE.Object3D>
+  return { root, body, hips, spine, chest, neck, head, tail, thigh, knee, foot, arm, elbow, hand, lids, props, blanket: G(), zzz: G(), shadow: G() }
+}
+
+interface Base {
+  refs: HumanRefs
+  old: HumanRefs
+  /** Face point in the head's frame (between the eyes, a little lower) */
+  face: THREE.Vector3
+  /** Per side: fingers at the knuckles, fingers at the middle joint, thumb */
+  digits: [THREE.Group, THREE.Group, THREE.Group][]
+  rig: BodyRig
+  /** All body triangles (some are hidden under worn clothes) */
+  bodyIndex: number[]
+  bodyKey: string
+  outfit: Outfit | null
+  dressed: Dressed | null
+  towel: Tube
+  /** Last applied peel / wrap amounts (geometry is only rewritten on change) */
+  state: Map<object, number>
+}
+
+function build(): Base {
+  const refs = skeleton(BASE_DIMS)
+  const { root, hips, spine, chest, neck, head, thigh, knee, foot, arm, elbow, hand } = refs
+  // bind pose: the mesh's T-pose
+  arm[0].rotation.z = -Math.PI / 2
+  arm[1].rotation.z = Math.PI / 2
+  root.updateMatrixWorld(true)
+  // finger joints (bind pose world points, mirrored for the right hand)
+  const digits = [0, 1].map((i) => {
+    const s = i ? 1 : -1
+    const f1 = G()
+    const f2 = G()
+    const thumb = G()
+    hand[i].add(f1, thumb)
+    f1.add(f2)
+    f1.position.copy(hand[i].worldToLocal(new THREE.Vector3(s * 0.7, 1.33, 0)))
+    thumb.position.copy(hand[i].worldToLocal(new THREE.Vector3(s * 0.625, 1.325, 0.025)))
+    f1.updateMatrixWorld(true)
+    f2.position.copy(f1.worldToLocal(new THREE.Vector3(s * 0.732, 1.332, 0)))
+    return [f1, f2, thumb] as [THREE.Group, THREE.Group, THREE.Group]
+  })
+  root.updateMatrixWorld(true)
+  const bones: THREE.Object3D[] = [hips, spine, chest, neck, head]
+  ;[0, 1].forEach((i) => bones.push(thigh[i], knee[i], foot[i], arm[i], elbow[i], hand[i]))
+  digits.forEach((d) => bones.push(...d))
+  const geo = decode(MESH.Body)
+  sculpt(geo)
+  skinWeights(geo)
+  geo.setAttribute('rest', geo.attributes.position.clone())
+  const mesh = new THREE.SkinnedMesh(geo, SKIN)
+  mesh.castShadow = true
+  mesh.frustumCulled = false
+  root.add(mesh)
+  mesh.bind(new THREE.Skeleton(bones as THREE.Bone[])) // groups serve as bones: Skeleton only reads matrixWorld
+
+  // rigid head parts, built in bind world coordinates and moved into the head's frame
+  const toHead = new THREE.Matrix4().copy(head.matrixWorld).invert()
+  const target = headTarget(geo)
+  const eyes = [MESH.Eye_L, MESH.Eye_R].map((m) => eye(decode(m)))
+  const centers = eyes.map((g) => g.boundingBox!.getCenter(new THREE.Vector3()))
+  hairMat ??= new THREE.MeshStandardMaterial({ color: '#7a5640', map: strandTexture(), roughness: 0.48, side: THREE.DoubleSide })
+  const lash = lashes(
+    target,
+    eyes.map((g) => new THREE.Mesh(g, EYE)),
+    centers,
+  )
+  const parts: [THREE.BufferGeometry, THREE.Material][] = [
+    ...eyes.map((g) => [g, EYE] as [THREE.BufferGeometry, THREE.Material]),
+    [brows(target, centers), BROW],
+    [lash, LASH],
+    [hair(target), hairMat],
+  ]
+  for (const [g, m] of parts) {
+    g.applyMatrix4(toHead)
+    const o = new THREE.Mesh(g, m)
+    o.castShadow = m !== EYE
+    head.add(o)
+  }
+  const face = centers[0].clone().add(centers[1]).multiplyScalar(0.5).add(new THREE.Vector3(0, -0.025, 0.02)).applyMatrix4(toHead)
+  arm[0].rotation.z = arm[1].rotation.z = 0
+
+  // held props in the right hand (the stylized people's props and grips)
+  const geoms = propParts()
+  for (const k of Object.keys(PROP_AT) as PropName[]) {
+    const m = new THREE.Mesh(geoms[k], humanMaterial)
+    m.position.set(...PROP_AT[k].p)
+    // her fist closes lower in the hand and over the palm, not in front of it
+    if (k !== 'book') m.position.add(PROP_SHIFT)
+    m.rotation.set(...PROP_AT[k].r)
+    m.visible = false
+    hand[0].add(m)
+    refs.props[k] = m
+  }
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.28, 32), SHADOW)
+  shadow.rotation.x = -Math.PI / 2
+  shadow.position.y = 0.004
+  root.add(shadow)
+  refs.shadow = shadow
+  root.add(refs.blanket, refs.zzz)
+  const rig: BodyRig = { geo, skeleton: mesh.skeleton, bindMatrix: mesh.bindMatrix }
+  const tw = towel(rig)
+  root.add(tw.mesh)
+  wrapTowel(tw, 0)
+  return { refs, old: skeleton(OLD_DIMS), face, digits, rig, bodyIndex: Array.from(geo.index!.array), bodyKey: '', outfit: null, dressed: null, towel: tw, state: new Map() }
+}
+
+/** Prop offset from the stylized hand's grip to hers (right hand: the palm faces +x) */
+const PROP_SHIFT = new THREE.Vector3(0.01, -0.027, -0.03)
+
+/* ---------- hands: two bone IK toward the stylized skeleton's hand ---------- */
+
+const OLD_GRIP = new THREE.Vector3(0.01, -0.065, 0.03)
+const OLD_FACE = new THREE.Vector3(0, 0.09, 0.115)
+const bases = new WeakMap<HumanRefs, Base>()
+const v1 = new THREE.Vector3()
+const v2 = new THREE.Vector3()
+const v3 = new THREE.Vector3()
+const mA = new THREE.Matrix4()
+const mB = new THREE.Matrix4()
+const qIK = new THREE.Quaternion()
+
+function wrap(a: number) {
+  return Math.atan2(Math.sin(a), Math.cos(a))
+}
+
+/** Activities where the eyes are on the held thing: the hand stays this far from the face (the stylized pose holds it 14 cm away) */
+const VIEW: Partial<Record<string, number>> = { phone: 0.3, read: 0.34 }
+
+/**
+ * Two bone IK: turns the arm and bends the elbow so the palm reaches `target` (world), the elbow toward `pole` (chest
+ * frame, from the shoulder); `w` blends from the current pose.
+ */
+function solveArm(r: HumanRefs, i: number, target: THREE.Vector3, pole: THREE.Vector3, w: number) {
+  const T = r.chest.worldToLocal(target.clone()).sub(r.arm[i].position)
+  // elbow angle so that shoulder to palm is |T| (the palm in the elbow's frame with the current hand rotation)
+  const ge = GRIP.clone().applyQuaternion(r.hand[i].quaternion).add(r.hand[i].position)
+  const rho = Math.hypot(ge.y, ge.z)
+  const phi = Math.atan2(ge.z, ge.y)
+  const D = Math.min(T.length(), UPPER + rho - 0.002)
+  const c = Math.max(-1, Math.min(1, (ge.x * ge.x + UPPER * UPPER + rho * rho - D * D) / (2 * UPPER) / rho))
+  const cur = r.elbow[i].rotation.x
+  const e1 = wrap(Math.acos(c) - phi)
+  const e2 = wrap(-Math.acos(c) - phi)
+  const e = e1 <= 0 && (e2 > 0 || Math.abs(e1 - cur) < Math.abs(e2 - cur)) ? e1 : e2
+  const elbowE = cur + (e - cur) * w
+  r.elbow[i].rotation.x = e
+  r.elbow[i].updateMatrix()
+  // turn the arm so the palm points at the target with the elbow toward the pole
+  const P = ge.clone().applyMatrix4(r.elbow[i].matrix)
+  const a1 = P.clone().normalize()
+  const a2 = new THREE.Vector3(0, -UPPER, 0).addScaledVector(a1, UPPER * a1.y).normalize()
+  const b1 = T.clone().normalize()
+  const b2 = pole.clone().addScaledVector(b1, -pole.dot(b1)).normalize()
+  mA.makeBasis(a1, a2, a1.clone().cross(a2))
+  mB.makeBasis(b1, b2, b1.clone().cross(b2))
+  qIK.setFromRotationMatrix(mB.multiply(mA.transpose()))
+  r.arm[i].quaternion.slerp(qIK, w)
+  r.elbow[i].rotation.x = elbowE
+}
+
+/** Activity poses made for the stylized skeleton: her hand goes where its hand is (near the face: relative to the face) */
+function reachArm(b: Base, i: number, w: number, activity: string) {
+  const { refs: r, old: o } = b
+  const s = i ? -1 : 1
+  const og = o.hand[i].localToWorld(v1.set(OLD_GRIP.x * s, OLD_GRIP.y, OLD_GRIP.z))
+  const of = o.head.localToWorld(v2.copy(OLD_FACE))
+  const near = ss(0.42, 0.22, og.distanceTo(of))
+  const nf = r.head.localToWorld(v3.copy(b.face))
+  const off = og.clone().sub(of)
+  const view = VIEW[activity]
+  if (view) off.setLength(Math.max(off.length(), view))
+  const target = og.clone().lerp(nf.add(off), near)
+  const pole = o.chest.worldToLocal(o.elbow[i].getWorldPosition(new THREE.Vector3())).sub(o.arm[i].position)
+  solveArm(r, i, target, pole, w)
+}
+
+/** Finger curl per grip: knuckles, middle joints, thumb (radians) */
+type Curl = [number, number, number]
+const RELAXED: Curl = [0.2, 0.3, 0.1]
+const GRIPS: Partial<Record<PropName, Curl>> = {
+  knife: [1.35, 1.45, 0.9],
+  brush: [1.3, 1.4, 0.8],
+  mug: [0.95, 1.05, 0.6],
+  glass: [0.85, 0.95, 0.65],
+  phone: [0.85, 1.05, 0.5],
+  book: [0.4, 0.55, 0.5],
+  bowl: [0.35, 0.4, 0.25],
+}
+/** The other hand: supporting the phone, the other side of the book, holding food on the board */
+const OTHER: Partial<Record<string, Curl>> = { phone: [0.8, 1.0, 0.4], read: [0.4, 0.55, 0.5], cook: [0.7, 0.9, 0.4], fridge: [0.9, 1.0, 0.5], fold: [0.5, 0.6, 0.3] }
+
+function curl(b: Base, s: AnimState) {
+  const k = s.act * (1 - s.walk)
+  const prop = PROP_OF[s.activity]
+  ;[0, 1].forEach((i) => {
+    const want = (i === 0 ? prop && GRIPS[prop] : OTHER[s.activity]) ?? RELAXED
+    const sg = i ? 1 : -1
+    const [f1, f2, thumb] = b.digits[i]
+    const v = want.map((x, j) => RELAXED[j] + (x - RELAXED[j]) * k)
+    // the curl axis is the hand's z (across the knuckles); toward the palm is -x on the left hand, +x on the right
+    f1.rotation.z = -sg * v[0]
+    f2.rotation.z = -sg * v[1]
+    thumb.rotation.y = -sg * v[2]
+  })
+}
+
+/* ---------- the bathroom routine: undressing, the towel, showering, soaking ---------- */
+
+/** What she has on outside the routine */
+export type Wear = 'clothes' | 'towel' | 'none'
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+/** 0-1 over [a, b] */
+const span = (t: number, a: number, b: number) => ss(a, b, t)
+
+/** Seconds the undressing takes: the top over the head, the trousers down (if separate), then the towel wrapped on */
+export function undressTime(outfit: Outfit | null) {
+  return outfit && ONE_PIECE.includes(outfit) ? 5.4 : 8.2
+}
+/** Seconds to wrap the towel on after the shower or bath (the end of undressing) */
+export const TOWEL_ON_TIME = 2.5
+/** Seconds to unwrap the towel and hang it up */
+export const TOWEL_OFF_TIME = 2.6
+
+interface Look {
+  /** per garment: 0 worn, 1 off */
+  peel: Map<Garment, number>
+  towel: number
+}
+
+/** A hand target in her own frame (x right, y up, z forward) */
+function handTo(b: Base, i: number, x: number, y: number, z: number, pole: [number, number, number], w: number) {
+  if (w < 0.01) return
+  const s = i ? 1 : -1
+  b.refs.root.updateMatrixWorld(true)
+  solveArm(b.refs, i, b.refs.root.localToWorld(new THREE.Vector3(s * x, y, z)), new THREE.Vector3(s * pole[0], pole[1], pole[2]), w)
+}
+
+function bend(r: HumanRefs, lean: number, crouch: number) {
+  r.spine.rotation.x += lean * 0.6
+  r.chest.rotation.x += lean * 0.4
+  r.hips.position.z -= lean * 0.06
+  r.hips.position.y -= 0.095 * crouch
+  for (const i of [0, 1]) {
+    r.thigh[i].rotation.x -= 0.45 * crouch
+    r.knee[i].rotation.x += 0.9 * crouch
+    r.foot[i].rotation.x -= 0.45 * crouch
+  }
+  r.head.rotation.x += lean * 0.3
+}
+
+/** Undressing: poses and what comes off when (t in seconds from the start) */
+function undress(b: Base, t: number, look: Look) {
+  const r = b.refs
+  const gs = b.dressed?.garments ?? []
+  const tops = gs.filter((g) => g.off === 'up')
+  const bottoms = gs.filter((g) => g.off === 'down')
+  const hem = tops.length ? Math.min(...tops.map((g) => g.lo)) : 1.1
+  // the top: arms cross down to the hem, lift it over the head, come down
+  const grab = span(t, 0, 0.7) * (1 - span(t, 2.3, 2.9))
+  const lift = span(t, 0.75, 2.2)
+  for (const i of [0, 1]) {
+    const y = lerp(Math.max(hem, 0.92) + 0.02, 1.84, lift)
+    handTo(b, i, lerp(-0.07, 0.06, lift), y, lerp(0.13, 0.03, lift), lift > 0.5 ? [0.7, 0.3, 0] : [0.4, -0.6, -0.2], grab)
+  }
+  r.head.rotation.x += 0.25 * grab * (1 - lift) - 0.1 * lift * grab
+  const topOff = span(t, 0.8, 2.25)
+  for (const g of tops) look.peel.set(g, topOff)
+  let t2 = t - 2.9
+  if (bottoms.length) {
+    // the trousers: hands at the waist, bend down pushing them to the ankles, step out and stand up
+    const hold = span(t2, 0, 0.6) * (1 - span(t2, 2.2, 2.8))
+    const down = span(t2, 0.6, 2.0)
+    const lean = Math.min(1, down * 1.3) * (1 - span(t2, 2.0, 2.7))
+    bend(r, 0.95 * lean, 0.6 * lean)
+    for (const i of [0, 1]) handTo(b, i, 0.16 - 0.03 * down, lerp(1.02, 0.32, down), lerp(0.02, 0.14, down), [0.5, -0.2, -0.4], hold)
+    for (const g of bottoms) look.peel.set(g, span(t2, 0.65, 2.05))
+    t2 -= 2.8
+  }
+  // the towel: opened behind the back, wrapped around to the front, the end tucked in at the chest
+  const open = span(t2, 0, 0.5) * (1 - span(t2, 2.0, 2.5))
+  const wrapT = span(t2, 0.45, 1.75)
+  look.towel = t2 < 0 ? 0 : 0.12 * span(t2, 0, 0.45) + 0.88 * wrapT
+  for (const i of [0, 1]) {
+    const tuck = span(t2, 1.75, 2.0) * (i === 0 ? 1 : 0)
+    const x = lerp(0.42, 0.02, wrapT) + (i === 0 ? -0.02 : 0.05) * tuck
+    const y = lerp(1.22, 1.28, wrapT)
+    const z = lerp(-0.08, 0.16, Math.sqrt(wrapT))
+    handTo(b, i, x, y, z, [0.6, -0.5, -0.3], open)
+  }
+}
+
+/** Unwrapping the towel: hands to the tuck, opened out wide, then hung up to the right */
+function towelOff(b: Base, t: number, look: Look) {
+  const reach = span(t, 0, 0.5) * (1 - span(t, 2.0, 2.6))
+  const open = span(t, 0.6, 1.5)
+  look.towel = 1 - open
+  for (const i of [0, 1]) {
+    const hang = i === 1 ? span(t, 1.5, 2.0) : 0
+    handTo(b, i, lerp(0.03, 0.42, open) + 0.08 * hang, lerp(1.27, 1.2, open) + 0.35 * hang, lerp(0.15, -0.04, open), [0.6, -0.5, -0.3], reach)
+  }
+}
+
+/** Showering: hands working shampoo into the hair, now and then rinsing with the head tipped back */
+function shower(b: Base, t: number) {
+  const r = b.refs
+  const rinse = span(Math.sin(t * 0.35), 0.55, 0.85)
+  r.head.rotation.x -= 0.35 * rinse
+  for (const i of [0, 1]) {
+    const a = t * 3.2 + i * Math.PI
+    const y = lerp(1.66, 1.6, rinse) + 0.012 * Math.sin(a)
+    handTo(b, i, lerp(0.075, 0.05, rinse) + 0.01 * Math.cos(a), y, lerp(0.0, 0.03, rinse) + 0.012 * Math.cos(a), [0.8, 0.1, -0.1], 1)
+  }
+}
+
+/** Soaking in the tub: leaning back against the end, legs out under the water, arms resting on the rim */
+function soak(b: Base, seat: number, t: number) {
+  const r = b.refs
+  r.spine.rotation.x = -0.72
+  r.chest.rotation.x = -0.08 + 0.015 * Math.sin(t * 1.3)
+  r.head.rotation.x = 0.42
+  r.neck.rotation.x = 0.15
+  for (const i of [0, 1]) {
+    r.thigh[i].rotation.x = -1.32
+    r.thigh[i].rotation.z = (i ? 1 : -1) * 0.04
+    r.knee[i].rotation.x = 0.38
+    r.foot[i].rotation.x = 0.2
+    handTo(b, i, 0.33, seat + 0.43, -0.14, [0.6, -0.4, -0.5], 1)
+  }
+}
+
+function applyLook(b: Base, look: Look) {
+  const covered: number[] = []
+  for (const g of b.dressed?.garments ?? []) {
+    const t = look.peel.get(g) ?? 0
+    if (b.state.get(g) !== t) {
+      peel(g, t)
+      b.state.set(g, t)
+    }
+    if (t === 0) covered.push(...g.covers)
+  }
+  if (b.state.get(b.towel) !== look.towel) {
+    wrapTowel(b.towel, look.towel)
+    b.state.set(b.towel, look.towel)
+  }
+  // body triangles under worn clothes are not drawn
+  const key = `${b.outfit}:${covered.length}`
+  if (key !== b.bodyKey) {
+    b.bodyKey = key
+    const hide = new Set(covered)
+    const idx: number[] = []
+    for (let t = 0; t < b.bodyIndex.length / 3; t++) if (!hide.has(t)) idx.push(b.bodyIndex[t * 3], b.bodyIndex[t * 3 + 1], b.bodyIndex[t * 3 + 2])
+    b.rig.geo.setIndex(idx)
+  }
+}
+
+/** Puts on an outfit (null: none); the clothes are built once per outfit */
+export function setOutfit(r: HumanRefs, outfit: Outfit | null) {
+  const b = bases.get(r)
+  if (!b || b.outfit === outfit) return
+  for (const g of b.dressed?.garments ?? []) {
+    g.mesh.removeFromParent()
+    g.mesh.geometry.dispose()
+  }
+  b.outfit = outfit
+  // garments count body triangles in the full index (the last outfit may have left some out)
+  b.rig.geo.setIndex(Array.from(b.bodyIndex))
+  b.dressed = outfit ? dress(b.rig, outfit) : null
+  for (const g of b.dressed?.garments ?? []) b.refs.root.add(g.mesh)
+  b.state.clear()
+  b.bodyKey = ''
+}
+
+/**
+ * humanAnim for the base character: the pose, the hands moved to where the stylized skeleton's hands are, fingers
+ * curled to the grip; the bathroom routine's own poses; what she wears (`wear` outside the routine).
+ */
+export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes') {
+  animateHuman(r, s)
+  const b = bases.get(r)
+  if (!b) return
+  curl(b, s)
+  const look: Look = { peel: new Map(), towel: 0 }
+  const all = (v: number) => b.dressed?.garments.forEach((g) => look.peel.set(g, v))
+  const routine = s.activity === 'undress' || s.activity === 'dressOn' || s.activity === 'towelOff' || s.activity === 'towelOn' || s.activity === 'shower' || s.activity === 'soak'
+  if (routine && s.walk < 0.5) {
+    r.root.updateMatrixWorld(true)
+    if (s.activity === 'undress') undress(b, s.actAge, look)
+    // dressing: the undressing backwards (the towel unwraps, then the clothes go on)
+    if (s.activity === 'dressOn') undress(b, Math.max(0, undressTime(b.outfit) - s.actAge), look)
+    if (s.activity === 'towelOn') undress(b, undressTime(b.outfit) - TOWEL_ON_TIME + Math.min(s.actAge, TOWEL_ON_TIME), look)
+    if (s.activity === 'towelOff') {
+      all(1)
+      towelOff(b, s.actAge, look)
+    }
+    if (s.activity === 'shower') {
+      all(1)
+      shower(b, s.t)
+    }
+    if (s.activity === 'soak') {
+      all(1)
+      soak(b, s.seatY, s.t)
+    }
+  } else {
+    all(wear === 'clothes' ? 0 : 1)
+    look.towel = wear === 'towel' ? 1 : 0
+    const w = (1 - s.walk) * (1 - s.lie) * Math.max(s.sit, s.act)
+    if (w > 0.01) {
+      animateHuman(b.old, { ...s, leg: undefined })
+      b.old.root.position.copy(r.root.position)
+      b.old.root.quaternion.copy(r.root.quaternion)
+      b.old.root.updateMatrixWorld(true)
+      r.root.updateMatrixWorld(true)
+      reachArm(b, 0, w, s.activity)
+      reachArm(b, 1, w, s.activity)
+    }
+  }
+  applyLook(b, look)
+}
+
+export function BaseHuman({ register, outfit = 'crop' }: { register: (r: HumanRefs | null) => void; outfit?: Outfit | null }) {
+  const base = useMemo(() => build(), [])
+  useEffect(() => {
+    bases.set(base.refs, base)
+    register(base.refs)
+    return () => register(null)
+  }, [base, register])
+  useEffect(() => setOutfit(base.refs, outfit), [base, outfit])
+  return <primitive object={base.refs.root} />
+}

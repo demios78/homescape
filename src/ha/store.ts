@@ -4,7 +4,7 @@ import { t } from '@/i18n'
 import { createDemoSource, hasDemoExtras, isDemoExtra, onDemoExtras } from './demoSource'
 import { servedByHomeAssistant } from './embed'
 import { clearSavedTokens, connectEmbedded, connectLive, hasSavedTokens, isAuthCallback } from './liveSource'
-import type { Entities, HaRegistry, HaSource } from './types'
+import type { Entities, HaRegistry, HaSource, HassEntity } from './types'
 
 export type ConnStatus = 'idle' | 'connecting' | 'connected' | 'error'
 
@@ -78,6 +78,13 @@ let mainEntities: Entities = {}
 /** Is it a locally simulated entity of the sample home (demo or live connection)? In view mode a click toggles it directly */
 export function isSimulated(entityId: string) {
   return isDemoExtra(entityId) && (useHa.getState().source?.kind === 'demo' || Boolean(overlay?.entities[entityId]))
+}
+
+/** Test: writes an entity into the sample home's local simulation layer on a live connection (never reaches Home Assistant) */
+export function injectSimulated(e: HassEntity) {
+  if (!overlay?.source.inject) return false
+  overlay.source.inject(e)
+  return true
 }
 
 function errorText(err: unknown) {

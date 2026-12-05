@@ -2,12 +2,13 @@ import { ArrowDown, Group, Trash2 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { openDemoHome } from '@/demo/demoHomes'
 import { startPlanSync, withoutEdit } from '@/ha/planSync'
-import { useHa } from '@/ha/store'
+import { injectSimulated, useHa } from '@/ha/store'
 import { t, tn } from '@/i18n'
 import { groupFamily, HEATING, heatingSummary } from '@/model/groups'
 import { moveWithContents } from '@/model/containers'
 import { rotateRoom } from '@/ui/rotateRoom'
 import type { Item } from '@/model/types'
+import type { HassEntity } from '@/ha/types'
 import { AlarmBanner } from '@/ui/AlarmBanner'
 import { generateLayout } from '@/model/generate'
 import { activeLevel, useLayout } from '@/model/layoutStore'
@@ -47,6 +48,9 @@ import { isWallMounted } from '@/model/rules'
 import { wallKey, wallRuns } from '@/model/geometry'
 
 const Scene = lazy(() => import('@/scene/Scene'))
+/** Development: #tour walks the realistic woman through her routines (src/dev/Tour.tsx) */
+const TOUR = import.meta.env.DEV && location.hash.startsWith('#tour')
+const Tour = lazy(() => import('@/dev/Tour'))
 /** In the home screen app the connection dialog opened once by itself (once closed, it does not open again) */
 const STANDALONE_ASKED = 'homescape-standalone-asked'
 function askStandalone() {
@@ -555,10 +559,11 @@ export default function App() {
         }),
       entity: (id) => useHa.getState().entities[id] ?? null,
       entityIds: () => Object.keys(useHa.getState().entities),
-      // Test: writes an entity state locally in demo mode (never touches a real home; does nothing in live mode).
+      // Test: writes an entity state locally in demo mode, or on a live connection into the sample home's simulation layer
+      // while that home is open (never touches a real home; otherwise does nothing in live mode).
       setEntity: (e) => {
         const src = useHa.getState().source
-        if (src?.kind !== 'demo' || !src.inject) return false
+        if (src?.kind !== 'demo' || !src.inject) return injectSimulated({ last_changed: new Date().toISOString(), ...e } as HassEntity)
         src.inject({ last_changed: new Date().toISOString(), ...e })
         return true
       },
@@ -622,6 +627,11 @@ export default function App() {
       <PlanHistory />
       <HomeScreenGuide />
       <Toast />
+      {TOUR && (
+        <Suspense>
+          <Tour />
+        </Suspense>
+      )}
       {SITE && <SiteIntro />}
       {connectOpen && (
         <ConnectDialog

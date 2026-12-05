@@ -30,8 +30,14 @@ synthesized in the browser at run time (`src/audio/`).
 
 ## 3D models
 
-There are no 3D model files (GLB, glTF or any other format) and no external models: every object in the scene is generated
-in code (`src/scene/kit/`), and that code was written by AI.
+Every object in the scene is generated in code (`src/scene/kit/`), and that code was written by AI, with one exception:
+
+| Model | Author | License | Used in |
+| --- | --- | --- | --- |
+| [Free Pack - Female Base Mesh](https://sketchfab.com/3d-models/free-pack-female-base-mesh-9f531dd8102c4fb195e4310f21557c1a) | PolyOne | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | `src/scene/baseMesh.json`, the body and eyes of the base character (`src/scene/BaseHuman.tsx`) |
+
+Changes: converted from the original FBX to positions and triangle indices only (welded, scaled to 1.66 m, rescaled to
+meters, normals recomputed), and skinned to Homescape's character skeleton in code. No textures from the pack are used.
 
 ## Development tools
 

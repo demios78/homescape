@@ -58,6 +58,8 @@ export interface AnimState {
   sit: number
   lie: number
   seatY: number
+  /** Leg lengths of a skeleton other than the default one (humanModel > LEG) */
+  leg?: { hip: number; thigh: number; sole: number }
   lean: number
   /** Activity and its blend (1 once settled); time since the activity started (s) */
   activity: Activity
@@ -100,7 +102,7 @@ function stand(s: AnimState): Pose {
   const p = zero()
   const t = s.t
   const shift = Math.sin(t * 0.33 + s.seed)
-  p.hipY = HIP_Y - 0.004 - 0.006 * Math.abs(shift)
+  p.hipY = (s.leg?.hip ?? HIP_Y) - 0.004 - 0.006 * Math.abs(shift)
   p.hipX = 0.018 * shift
   p.hipRZ = 0.035 * shift
   p.spZ = -0.03 * shift
@@ -148,7 +150,7 @@ function walk(s: AnimState): Pose {
   p.ftN = foot(p.thNX, p.knN, smooth(pos(Math.cos(a + 0.4))))
   p.ftP = foot(p.thPX, p.knP, smooth(pos(Math.cos(a + Math.PI + 0.4))))
   // hips: highest when the legs are vertical, rotate toward the forward leg, shift over the stance leg
-  p.hipY = HIP_Y - 0.03 * amp + 0.032 * amp * Math.abs(cs)
+  p.hipY = (s.leg?.hip ?? HIP_Y) - 0.03 * amp + 0.032 * amp * Math.abs(cs)
   p.hipRY = 0.12 * sn * amp
   p.hipX = 0.02 * cs
   p.hipRZ = 0.045 * cs
@@ -181,8 +183,10 @@ function sit(s: AnimState): Pose {
   p.hipY = s.seatY + 0.075
   p.hipZ = -0.06
   const knee = s.seatY + 0.05
-  const tilt = knee > SOLE ? Math.asin(Math.min((knee - SOLE) / THIGH, 0.6)) : 0
-  const reach = knee < SOLE ? Math.acos(Math.max(0, knee / SOLE)) : 0
+  const sole = s.leg?.sole ?? SOLE
+  const thigh = s.leg?.thigh ?? THIGH
+  const tilt = knee > sole ? Math.asin(Math.min((knee - sole) / thigh, 0.6)) : 0
+  const reach = knee < sole ? Math.acos(Math.max(0, knee / sole)) : 0
   p.thNX = p.thPX = -Math.PI / 2 + tilt
   p.thNZ = -0.06
   p.thPZ = 0.06
@@ -207,7 +211,7 @@ function lie(s: AnimState): Pose {
   p.bdX = -Math.PI / 2
   p.bdY = s.seatY + 0.11
   p.bdZ = 0.82
-  p.hipY = HIP_Y
+  p.hipY = s.leg?.hip ?? HIP_Y
   p.arNZ = -0.14
   p.arPZ = 0.14
   p.elN = p.elP = -0.12

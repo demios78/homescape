@@ -19,6 +19,15 @@ import type { Item, ItemKind, Level, Room } from './types'
 export type Pose = 'stand' | 'sit' | 'lie'
 /** What the person is doing: chosen by their spot (activityFor), drawn by scene/humanAnim.ts. */
 export type Activity = 'idle' | 'tv' | 'snack' | 'drink' | 'phone' | 'read' | 'type' | 'eat' | 'cook' | 'stir' | 'wash' | 'brush' | 'fridge' | 'fold' | 'sleep' | 'press' | 'browse' | 'gaze'
+  // the bathroom routine (the base character, scene/BaseHuman.tsx): undressing into a towel, unwrapping it, showering, soaking
+  | 'undress'
+  // the undressing played backwards: the towel comes off and the next outfit goes on
+  | 'dressOn'
+  | 'towelOff'
+  // out of the shower or tub: the towel wrapped on again
+  | 'towelOn'
+  | 'shower'
+  | 'soak'
 export interface Spot {
   x: number
   z: number
@@ -623,6 +632,123 @@ export function dishSpot(level: Level): Spot | null {
     if (s) return s
   }
   return null
+}
+
+/** Every faucet on the floor to wash hands at: kitchen sinks (sink items and counters' built-in sinks) and washbasins */
+export function faucetSpots(level: Level): Spot[] {
+  return level.rooms.filter((r) => !isOutdoor(r)).flatMap((r) => workSpots(level, r).filter((w) => w.use === 'sink' || w.use === 'washbasin'))
+}
+
+/**
+ * A shower cabin or bathtub and the bathroom routine's spots there: where she undresses (in front of it, facing the room),
+ * where she drops the towel (at the shower door, beside the tub) and where she bathes (inside the cabin standing, or sitting
+ * in the tub at its end away from the faucet, facing it).
+ */
+export interface Bath {
+  kind: 'shower' | 'tub'
+  item: Item
+  change: Spot
+  towel: Spot
+  bathe: Spot
+}
+export function bathSpots(level: Level): Bath[] {
+  const out: Bath[] = []
+  for (const it of level.items) {
+    if (it.kind !== 'shower' && it.kind !== 'bathtub') continue
+    const roomId = roomAt(level.rooms, it.x, it.z)?.id ?? null
+    const [w, d] = sizeOf(it.kind, it.len)
+    const stand = (lx: number, lz: number, rot: number): Spot => ({ ...local(it, lx, lz), y: 0, rot, pose: 'stand', roomId, use: it.kind })
+    if (it.kind === 'shower') {
+      out.push({ kind: 'shower', item: it, change: stand(0, d / 2 + 0.6, it.rot), towel: stand(0, d / 2 + 0.3, it.rot + Math.PI), bathe: { ...stand(0, 0, it.rot), activity: 'shower' } })
+    } else {
+      const sx = w / 2 - 0.38
+      out.push({
+        kind: 'tub',
+        item: it,
+        change: stand(0, d / 2 + 0.6, it.rot),
+        towel: stand(sx - 0.1, d / 2 + 0.3, it.rot + Math.PI),
+        bathe: { ...local(it, sx, 0), y: 0.12, rot: it.rot - Math.PI / 2, pose: 'sit', roomId, use: 'bathtub', activity: 'soak' },
+      })
+    }
+  }
+  return out
+}
+
+/**
+ * Where she changes before bed and after getting up: in front of a wardrobe or dresser in the bed's room (else the
+ * nearest one within 6 m, else the middle of the bed's room), facing the room.
+ */
+/** A bed to sleep in (the routine tour): the first place in the first bed. */
+export function tourBed(level: Level): Spot | null {
+  const s = bedSpots(level)[0]
+  return s ? { ...s, activity: 'sleep' } : null
+}
+
+/** A seat to read in (the routine tour): an armchair first, then a sofa, then any chair not at a desk or table. */
+export function readSeat(level: Level): Spot | null {
+  const all = level.rooms.flatMap((r) => seats(level, r))
+  const s = all.find((x) => x.use === 'armchair') ?? all.find((x) => x.use === 'sofa') ?? all.find((x) => x.use === 'chair')
+  return s ? { ...s, activity: 'read' } : null
+}
+
+/**
+ * Where she changes into a towel on the way to the shower or tub (and back into her clothes after): the first wardrobe or
+ * dresser along her route (within 1.2 m of it; a walk-in closet next to the bathroom counts), else just inside the
+ * bathroom door she comes through, facing into the bathroom, else in front of the shower or tub.
+ */
+export function dressingSpot(level: Level, from: { x: number; z: number }, bath: Bath): Spot {
+  const path = [{ x: from.x, z: from.z }, ...route(level, from, bath.change)]
+  // distance along the path to the point nearest p, and how far p is from the path
+  const along = (p: { x: number; z: number }) => {
+    let best = { off: Infinity, at: 0 }
+    let run = 0
+    for (let k = 1; k < path.length; k++) {
+      const a = path[k - 1]
+      const b = path[k]
+      const len = Math.hypot(b.x - a.x, b.z - a.z)
+      const u = len ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / (len * len))) : 0
+      const off = Math.hypot(a.x + (b.x - a.x) * u - p.x, a.z + (b.z - a.z) * u - p.z)
+      if (off < best.off) best = { off, at: run + len * u }
+      run += len
+    }
+    return best
+  }
+  const KINDS: ItemKind[] = ['wardrobe', 'wardrobeSingle', 'dresser']
+  const closets = level.items
+    .filter((i) => KINDS.includes(i.kind))
+    .map((it): Spot => ({ ...local(it, 0, sizeOf(it.kind, it.len)[1] / 2 + 0.45), y: 0, rot: it.rot, pose: 'stand', roomId: roomAt(level.rooms, it.x, it.z)?.id ?? null, use: it.kind }))
+    .map((s) => ({ s, ...along(s) }))
+    .filter((c) => c.off < 1.2)
+    .sort((a, b) => a.at - b.at)
+  if (closets.length) return closets[0].s
+  // the bathroom door on her way in
+  const room = bath.change.roomId
+  const doors = level.items
+    .filter((i) => i.kind === 'door')
+    .map((it) => {
+      const { front, back } = doorSides(it, level.rooms)
+      const side = front?.id === room ? 1 : back?.id === room ? -1 : 0
+      return { it, side }
+    })
+    .filter((d) => d.side)
+    .map(({ it, side }) => {
+      const p = besideDoor(it, side, 0.75)
+      const door = besideDoor(it, side, 0)
+      return { s: { ...p, y: 0, rot: Math.atan2(p.x - door.x, p.z - door.z), pose: 'stand' as const, roomId: room }, ...along(door) }
+    })
+    .sort((a, b) => a.off - b.off)
+  return doors[0]?.s ?? bath.change
+}
+
+export function changeSpot(level: Level, bed: Spot): Spot {
+  const KINDS: ItemKind[] = ['wardrobe', 'wardrobeSingle', 'dresser']
+  const room = level.rooms.find((r) => r.id === bed.roomId) ?? roomAt(level.rooms, bed.x, bed.z)
+  const all = level.items.filter((i) => KINDS.includes(i.kind))
+  const mine = room ? all.filter((i) => roomAt(level.rooms, i.x, i.z)?.id === room.id) : []
+  const d = (i: Item) => Math.hypot(i.x - bed.x, i.z - bed.z)
+  const it = [...(mine.length ? mine : all.filter((i) => d(i) < 6))].sort((a, b) => d(a) - d(b))[0]
+  if (it) return { ...local(it, 0, sizeOf(it.kind, it.len)[1] / 2 + 0.45), y: 0, rot: it.rot, pose: 'stand', roomId: roomAt(level.rooms, it.x, it.z)?.id ?? null, use: it.kind }
+  return room ? centre(room) : { x: bed.x, z: bed.z + 1, y: 0, rot: 0, pose: 'stand', roomId: bed.roomId }
 }
 
 /** Plan of the people: mode, how many, who is where. */
