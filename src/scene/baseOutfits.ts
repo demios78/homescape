@@ -1415,6 +1415,60 @@ function underbust(rig: BodyRig): Dressed {
   return { garments: [tube, corset, trousers] }
 }
 
+/** Trim that bends with her like the skin beneath it: each vertex takes the skin weights of the nearest body vertex at least `below` lower (a hem riding on the legs) */
+function followBody(rig: BodyRig, geo0: THREE.BufferGeometry, color: (p: V, k: number) => string, rough: number, metal: number, off: Garment['off'], lo: number, hi: number, below: (p: V) => number = () => 0): Garment {
+  const g = geo0.index ? geo0.toNonIndexed() : geo0
+  const pos = g.attributes.position
+  const bp = rig.geo.attributes.position
+  const bi = rig.geo.attributes.skinIndex
+  const bw = rig.geo.attributes.skinWeight
+  // body vertices near the trim's heights
+  let y0 = Infinity
+  let y1 = -Infinity
+  for (let k = 0; k < pos.count; k++) {
+    y0 = Math.min(y0, pos.getY(k))
+    y1 = Math.max(y1, pos.getY(k))
+  }
+  const near: number[] = []
+  for (let i = 0; i < bp.count; i++) if (bp.getY(i) > y0 - 0.15 && bp.getY(i) < y1 + 0.04) near.push(i)
+  const P = new Float32Array(pos.count * 3)
+  const C = new Float32Array(pos.count * 3)
+  const SI = new Uint16Array(pos.count * 4)
+  const SW = new Float32Array(pos.count * 4)
+  const col = new THREE.Color()
+  const v = new THREE.Vector3()
+  for (let k = 0; k < pos.count; k++) {
+    v.fromBufferAttribute(pos, k)
+    let best = near[0]
+    const drop = below(v)
+    let bd = Infinity
+    for (const i of near) {
+      if (bp.getY(i) > v.y - drop) continue
+      const d = (bp.getX(i) - v.x) ** 2 + (bp.getY(i) - v.y) ** 2 + (bp.getZ(i) - v.z) ** 2
+      if (d < bd) {
+        bd = d
+        best = i
+      }
+    }
+    P.set([v.x, v.y, v.z], k * 3)
+    col.set(color(v, k))
+    C.set([col.r, col.g, col.b], k * 3)
+    for (let j = 0; j < 4; j++) {
+      SI[k * 4 + j] = bi.getComponent(best, j)
+      SW[k * 4 + j] = bw.getComponent(best, j)
+    }
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3))
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4))
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4))
+  geo.computeVertexNormals()
+  const mat = material(rough)
+  mat.metalness = metal
+  return { mesh: skinned(geo, mat, rig), rest: P.slice(), off, lo, hi, covers: [], shell: true }
+}
+
 /* ---------- the reindeer sweater ---------- */
 
 let cableTex: THREE.Texture | null = null
@@ -1653,8 +1707,9 @@ function reindeer(rig: BodyRig): Dressed {
   // the largest of each angle and its neighbors, then an average: no dips between the legs
   const wide = rad.map((_, k) => Math.max(rad[(k + N - 1) % N], rad[k], rad[(k + 1) % N]))
   const hemRing = wide.map((_, k) => {
-    const r = (wide[(k + N - 1) % N] + wide[k] * 2 + wide[(k + 1) % N]) / 4 + 0.022
     const a = (k / N) * Math.PI * 2
+    // further out at the front, so it stays on top of the lap where her thighs fold up when she sits
+    const r = (wide[(k + N - 1) % N] + wide[k] * 2 + wide[(k + 1) % N]) / 4 + 0.022 + 0.016 * Math.max(0, Math.sin(a))
     return new THREE.Vector3(cx + Math.cos(a) * r, 0.905, cz + Math.sin(a) * r)
   })
   const hemTube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hemRing, true), 220, 0.019, 10, true)
@@ -1674,7 +1729,6 @@ function reindeer(rig: BodyRig): Dressed {
       ...pupils.map((geo) => ({ geo, color: () => '#111111', bone: 2 })),
       ...antlers.map((geo) => ({ geo, color: () => '#6b3f22', bone: 2 })),
       ...yarn.map((y) => ({ geo: y.g, color: () => y.c, bone: 2 })),
-      { geo: hemTube, color: green, bone: 0 },
     ],
     'up',
     0.9,
@@ -1696,7 +1750,7 @@ function reindeer(rig: BodyRig): Dressed {
     map: glitter(),
     uvScale: 40,
   })
-  return { garments: [sweater, deco, pants] }
+  return { garments: [sweater, deco, followBody(rig, hemTube, green, 0.45, 0.25, 'up', 0.85, 0.96, (p) => 0.03 + 0.07 * ss(0.03, 0.09, p.z)), pants] }
 }
 
 /* ---------- summer outfits ---------- */
@@ -2030,7 +2084,7 @@ function offShoulder(rig: BodyRig): Dressed {
   return { garments: [shirt, skirtGarment(skirt, 'down', 0.7, 1.07, legCovers(rig, 0.74, 0.99)), buckle], skirt }
 }
 
-/** White boho set: an off the shoulder puff sleeve crop top, a low slung tiered maxi skirt with embroidery and crochet lace bands, a drawstring tie and a gold chain belt */
+/** White boho set: an off the shoulder puff sleeve crop top, a tiered maxi skirt from the hips with embroidery and crochet lace bands, a drawstring tie and a gold chain belt */
 function bohoSet(rig: BodyRig): Dressed {
   const top = shell(rig, {
     field: (p) => {
@@ -2059,7 +2113,7 @@ function bohoSet(rig: BodyRig): Dressed {
   const lace = (y: number) => (y < 0.79 && y > 0.745) || (y < 0.69 && y > 0.668) || (y < 0.23 && y > 0.205)
   const skirt = tubeMesh(
     rig,
-    rowsDown(0.93, 0.035, 26),
+    rowsDown(0.995, 0.035, 28),
     // flaring from the hips to the floor, a ruffle at each tier
     (y, k, r) => {
       const tier = 0.012 * (ss(0.64, 0.6, y) + ss(0.33, 0.29, y))
@@ -2071,22 +2125,22 @@ function bohoSet(rig: BodyRig): Dressed {
     material(0.9, repeated(eyelet(), 4, 4)),
     112,
   )
-  // the drawstring tied at the front waist, and a thin gold chain low on the hips
-  const z = frontZ(rig, 0.915) + 0.016
+  // the drawstring tied at the front waist, and a thin gold chain over the waistband
+  const z = frontZ(rig, 0.98) + 0.016
   const ties: THREE.BufferGeometry[] = []
   for (const s of [-1, 1]) {
     const g = new THREE.CylinderGeometry(0.0022, 0.0022, 0.16, 5)
     g.translate(0, -0.08, 0)
     g.rotateZ(s * 0.06)
-    g.translate(s * 0.006, 0.915, z)
+    g.translate(s * 0.006, 0.98, z)
     ties.push(g)
   }
   const knot = new THREE.SphereGeometry(0.006, 8, 6)
-  knot.translate(0, 0.915, z)
+  knot.translate(0, 0.98, z)
   ties.push(knot)
-  const tie = trims(rig, ties.map((geo) => ({ geo, color: () => '#f4f2ec', bone: 0 })), 'down', 0.7, 0.93, 0.9)
-  const chain = trims(rig, [{ geo: hipRing(rig, 0.945, 0.003, 0.0025), color: (_: V, k: number) => (k % 6 < 3 ? '#f0cf78' : '#d9b25a'), bone: 0 }], 'down', 0.9, 0.96, 0.35, 0.35)
-  return { garments: [top, skirtGarment(skirt, 'down', 0, 0.95, legCovers(rig, -1, 0.92)), tie, chain], skirt }
+  const tie = trims(rig, ties.map((geo) => ({ geo, color: () => '#f4f2ec', bone: 0 })), 'down', 0.78, 1.0, 0.9)
+  const chain = trims(rig, [{ geo: hipRing(rig, 1.0, 0.012, 0.0025), color: (_: V, k: number) => (k % 6 < 3 ? '#f0cf78' : '#d9b25a'), bone: 0 }], 'down', 0.95, 1.02, 0.35, 0.35)
+  return { garments: [top, skirtGarment(skirt, 'down', 0, 1.01, legCovers(rig, -1, 0.98)), tie, chain], skirt }
 }
 
 let camiTex: THREE.Texture | null = null
