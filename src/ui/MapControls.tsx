@@ -112,6 +112,7 @@ const WOMAN: [PersonOutfit, string, string][] = [
   ['w-pebbleDress', t('Pebble halter dress'), t('Woman: butter yellow plunging halter dress with a bubble skirt and gold pebble buttons')],
   ['w-tropicalDress', t('Tropical sundress'), t('Woman: ivory square neck midi sundress with a blue tropical print and a ruffle hem')],
   ['w-roseGown', t('Rose corset gown'), t('Woman: black strapless corset with ivory rosettes over a floor length ivory pleated skirt')],
+  ['w-blueBallGown', t('Blue ball gown'), t('Woman: strapless royal blue ball gown with golden roses on the bodice')],
   ['w-stripeTop', t('Striped lace top'), t('Woman: cropped multicolor striped rib knit with brown lace trim, a drawstring tie and blue jeans')],
   ['w-satinLace', t('Satin and lace set'), t('Woman: black satin long sleeve peplum blouse and mermaid maxi skirt edged in white lace')],
   ['w-plaidCami', t('Plaid cami and pencil skirt'), t('Woman: fitted brown plaid camisole with gold buttons and a black pencil skirt')],
