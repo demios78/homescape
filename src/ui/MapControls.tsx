@@ -89,6 +89,11 @@ const WOMAN: [PersonOutfit, string, string][] = [
   ['w-bustier', t('Bustier'), t('Woman: white bustier and beige trousers')],
   ['w-underbust', t('Underbust'), t('Woman: tube top, red underbust corset and black trousers')],
   ['w-reindeer', t('Reindeer'), t('Woman: reindeer Christmas sweater and gold glitter pajama pants')],
+  ['w-romper', t('Romper'), t('Woman: paisley romper with a tie belt and balloon sleeves')],
+  ['w-paisleyHalter', t('Paisley halter'), t('Woman: pink paisley halter mini dress with a ruffled skirt')],
+  ['w-offShoulder', t('Off shoulder'), t('Woman: off-shoulder striped shirt and denim mini skirt')],
+  ['w-bohoSet', t('Boho set'), t('Woman: white boho crop top and embroidered maxi skirt')],
+  ['w-camiShorts', t('Cami and shorts'), t('Woman: embroidered white cami and denim shorts')],
 ]
 
 const STREET_ROWS: [keyof StreetKinds, string][] = [
