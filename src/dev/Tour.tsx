@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { openDemoHome } from '@/demo/demoHomes'
 import { useLayout } from '@/model/layoutStore'
@@ -32,6 +33,7 @@ const HOLD: Record<TourStep, number> = { sleep: 12, wake: 2, tub: 12, shower: 12
 const MAX_STEP = 100
 const FOLLOW_KEY = 'homescape-tour-follow'
 const WALLS_KEY = 'homescape-tour-walls'
+const MIN_KEY = 'homescape-tour-min'
 /** Camera distance while following her: she fills a third to a half of the screen's height */
 const CLOSE = 4.6
 
@@ -51,9 +53,17 @@ export default function Tour() {
   const [queue, setQueue] = useState<{ steps: TourStep[]; at: number; all: boolean; run: number }>({ steps: ALL, at: 0, all: true, run: 0 })
   const [outfit, setOutfit] = useState(outfitOf)
   const [follow, setFollow] = useState(() => localStorage.getItem(FOLLOW_KEY) !== '0')
+  // minimized to its title row (starts that way on phones)
+  const [min, setMin] = useState(() => {
+    const v = localStorage.getItem(MIN_KEY)
+    return v ? v === '1' : window.innerWidth < 640
+  })
+  useEffect(() => localStorage.setItem(MIN_KEY, min ? '1' : '0'), [min])
   const setStep = useTour((s) => s.setStep)
   const night = useTour((s) => s.night)
   const setNight = useTour((s) => s.setNight)
+  const slippers = useTour((s) => s.slippers)
+  const setSlippers = useTour((s) => s.setSlippers)
 
   // the sample home upstairs (bedrooms and bathrooms), her alone, view mode
   useEffect(() => {
@@ -158,17 +168,35 @@ export default function Tour() {
     bathe: '',
     dry: 'towel on',
     bathDress: 'getting dressed',
+    bedSlippers: 'slippers off',
+    bedSit: 'into bed',
+    bedLie: 'into bed',
     wash: '',
   }
   const btn = (on: boolean) => `min-h-8 truncate rounded-lg px-2 text-[12px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
   return (
-    <div className="glass fixed bottom-20 left-3 z-40 grid w-[300px] gap-2.5 rounded-2xl p-3" id="tour-panel">
+    <div className={`glass fixed bottom-20 left-3 z-40 grid max-h-[calc(100dvh-7rem)] w-[300px] max-w-[calc(100vw-1.5rem)] gap-2.5 overflow-y-auto rounded-2xl ${min ? 'p-1.5' : 'p-3'}`} id="tour-panel">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-semibold text-ink">Routine tour</span>
-        <button type="button" className={btn(queue.all)} onClick={() => play(ALL, true)} id="tour-all" title="Every routine in turn">
-          Play all
+        <button
+          type="button"
+          id="tour-min"
+          aria-expanded={!min}
+          title={min ? 'Show the tour panel' : 'Minimize the tour panel'}
+          aria-label={min ? 'Show the tour panel' : 'Minimize the tour panel'}
+          onClick={() => setMin(!min)}
+          className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1.5 text-left text-[13px] font-semibold text-ink"
+        >
+          {min ? <ChevronUp className="size-4 shrink-0" /> : <ChevronDown className="size-4 shrink-0" />}
+          <span className="truncate">{min ? `Tour: ${ROUTINES.find((r) => r.step === current)?.label ?? 'idle'}` : 'Routine tour'}</span>
         </button>
+        {!min && (
+          <button type="button" className={btn(queue.all)} onClick={() => play(ALL, true)} id="tour-all" title="Every routine in turn">
+            Play all
+          </button>
+        )}
       </div>
+      {!min && (
+        <>
       <div className="grid gap-1">
         {ROUTINES.map((r) => {
           const on = current === r.step
@@ -209,9 +237,15 @@ export default function Tour() {
         </div>
       </div>
       <label className="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg bg-surface-2 px-2.5 text-[12.5px] font-semibold text-ink-2">
+        Slippers with nightwear
+        <input type="checkbox" id="tour-slippers" checked={slippers} onChange={(e) => setSlippers(e.target.checked)} className="size-4 accent-[var(--color-brand,#3346c4)]" />
+      </label>
+      <label className="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg bg-surface-2 px-2.5 text-[12.5px] font-semibold text-ink-2">
         Keep her centered
         <input type="checkbox" id="tour-follow" checked={follow} onChange={(e) => setFollow(e.target.checked)} className="size-4 accent-[var(--color-brand,#3346c4)]" />
       </label>
+        </>
+      )}
     </div>
   )
 }

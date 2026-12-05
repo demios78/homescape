@@ -444,8 +444,8 @@ export interface Dressed {
 
 /* ---------- high heels ---------- */
 
-/** Pumps, pumps with an ankle strap, ankle booties (block heel) */
-type ShoeStyle = 'pump' | 'strap' | 'bootie'
+/** Pumps, pumps with an ankle strap, ankle booties (block heel); fluffy slippers with her nightwear (open heel, a soft wedge) */
+type ShoeStyle = 'pump' | 'strap' | 'bootie' | 'slipper'
 export interface Shoes {
   meshes: THREE.SkinnedMesh[]
   /** Body triangles hidden while they are on */
@@ -466,6 +466,9 @@ const SHOES: Partial<Record<Outfit, { style: ShoeStyle; color: string; sole?: st
   cottonCorset: { style: 'strap', color: '#f0ede7' },
   bustier: { style: 'pump', color: '#d4bd9c' },
   underbust: { style: 'strap', color: '#121012', sole: '#8e1420' },
+  chemise: { style: 'slipper', color: '#d9a3ad', sole: '#efe3e1' },
+  nightgown: { style: 'slipper', color: '#efe7dc', sole: '#d9cfc2' },
+  pajamas: { style: 'slipper', color: '#b7a3d3', sole: '#ece7f2' },
 }
 /** Foot bones in BaseHuman's skeleton order (right x < 0, left) */
 const FOOT_BONE = [7, 13]
@@ -481,15 +484,15 @@ function pumpTop(z: number) {
  * The toe box: each cross section in front of the ball of the foot is set onto an ellipse (keeping the vertex's angle
  * around it), so the toes do not show through; it narrows to a point ahead of her toes, the sole flat on the floor.
  */
-function toeBox(p: V) {
+function toeBox(p: V, round = false) {
   const t = ss(0.015, 0.045, p.z)
   if (!t) return
   const s = Math.sign(p.x) || 1
-  // stretched forward to a point a little ahead of the toes (the tip at about 13.5 cm)
-  const z = p.z + 0.028 * ss(0.05, 0.11, p.z)
-  const u = ss(0.03, 0.14, z)
-  const w = 0.038 * (1 - u) ** 0.8 + 0.003
-  const h = 0.031 * (1 - u) ** 1.2 + 0.004
+  // stretched forward to a point a little ahead of the toes (the tip at about 13.5 cm); a slipper's toe is round and plump
+  const z = p.z + (round ? 0.012 : 0.028) * ss(0.05, 0.11, p.z)
+  const u = ss(0.03, round ? 0.125 : 0.14, z)
+  const w = round ? 0.043 * Math.sqrt(1 - u * u) + 0.002 : 0.038 * (1 - u) ** 0.8 + 0.003
+  const h = round ? 0.036 * Math.sqrt(1 - u ** 3) + 0.004 : 0.031 * (1 - u) ** 1.2 + 0.004
   const mid = s * (0.048 - 0.01 * u)
   const a = Math.atan2((p.y - h) / h, (Math.abs(p.x) - Math.abs(mid)) / w)
   const ex = Math.abs(mid) + Math.cos(a) * w
@@ -506,25 +509,27 @@ function shoes(rig: BodyRig, outfit: Outfit): Shoes | undefined {
   const sole = spec.sole ?? '#1d1918'
   const field = (p: V) => {
     if (style === 'bootie') return 0.165 - p.y
+    // an open heel mule: the toes and the front of the foot up the instep
+    if (style === 'slipper') return Math.min(0.112 - p.y, p.z + 0.028)
     const pump = Math.min(0.125 - p.y, pumpTop(p.z) - p.y)
     // the ankle strap: a band around the ankle above the heel counter
     return style === 'strap' ? Math.max(pump, Math.min(0.006 - Math.abs(p.y - 0.117), 0.15 - p.y)) : pump
   }
   const body = shell(rig, {
     field,
-    offset: (p) => (p.y < 0.012 ? 0.003 : 0.0035),
-    color: (p) => (p.y < 0.004 ? sole : color),
-    rough: style === 'bootie' ? 0.55 : 0.28,
+    offset: (p) => (style === 'slipper' ? (p.y < 0.012 ? 0.009 : 0.008) : p.y < 0.012 ? 0.003 : 0.0035),
+    color: (p) => (p.y < (style === 'slipper' ? 0.0 : 0.004) ? sole : color),
+    rough: style === 'slipper' ? 0.97 : style === 'bootie' ? 0.55 : 0.28,
     off: 'down',
     lo: 0,
     hi: 0.17,
-    shape: toeBox,
+    shape: (p) => toeBox(p, style === 'slipper'),
   })
   // the heels: a stiletto (block heel on booties) from under the heel cup to the floor, tilted slightly forward
   const meshes = [body.mesh]
-  const top = style === 'bootie' ? 0.017 : 0.011
-  const bottom = style === 'bootie' ? 0.013 : 0.0042
-  const mat = material(0.3)
+  const top = style === 'slipper' ? 0.03 : style === 'bootie' ? 0.017 : 0.011
+  const bottom = style === 'slipper' ? 0.034 : style === 'bootie' ? 0.013 : 0.0042
+  const mat = material(style === 'slipper' ? 0.97 : 0.3)
   for (const i of [0, 1]) {
     const s = i ? 1 : -1
     const g = new THREE.CylinderGeometry(top, bottom, HEEL_AT.y + 0.004, 12, 3).toNonIndexed()
@@ -535,7 +540,8 @@ function shoes(rig: BodyRig, outfit: Outfit): Shoes | undefined {
       const y = pos.getY(k) + (HEEL_AT.y + 0.004) / 2
       // rear heel lean: the bottom sits further forward; a dark cap at the tip
       pos.setXYZ(k, s * HEEL_AT.x + pos.getX(k), y, HEEL_AT.z + pos.getZ(k) + 0.012 * (1 - y / HEEL_AT.y))
-      col.set(y < 0.006 ? '#1d1918' : color)
+      // a slipper's wedge is its soft sole color; heels have a dark tip
+      col.set(style === 'slipper' ? sole : y < 0.006 ? '#1d1918' : color)
       C.set([col.r, col.g, col.b], k * 3)
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3))
@@ -1404,8 +1410,9 @@ function underbust(rig: BodyRig): Dressed {
 }
 
 const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust }
-export function dress(rig: BodyRig, outfit: Outfit): Dressed {
-  return { ...MAKE[outfit](rig), shoes: shoes(rig, outfit) }
+/** Her clothes for an outfit; `slippers` false leaves her barefoot in nightwear */
+export function dress(rig: BodyRig, outfit: Outfit, slippers = true): Dressed {
+  return { ...MAKE[outfit](rig), shoes: slippers || !SLEEPWEAR.includes(outfit) ? shoes(rig, outfit) : undefined }
 }
 
 /**

@@ -5,6 +5,8 @@ import { animateHuman, PROP_OF, type AnimState, type HumanRefs } from './humanAn
 import { humanMaterial, propParts, type PropName } from './humanModel'
 import { type BodyRig, dress, ONE_PIECE, type Dressed, type Garment, type Outfit, peel, towel, type Tube, wrapTowel } from './baseOutfits'
 import MESH from './baseMesh.json'
+import { BED_FLORAL } from '@/model/catalog'
+import { floralTexture } from './kit/textures'
 
 /*
  * Experimental base character (developer lab only, #characters?base): the PolyOne "Free Pack - Female Base Mesh"
@@ -521,6 +523,14 @@ interface Base {
   towel: Tube
   /** Last applied peel / wrap amounts (geometry is only rewritten on change) */
   state: Map<object, number>
+  /** With nightwear: slippers (else barefoot) */
+  slippers: boolean
+  /** Whether her shoes were on last frame, and shoes left on the floor per outfit */
+  shoesOn: boolean
+  parked: Map<Outfit, THREE.Group>
+  /** The blanket in bed and the pull it was last draped for */
+  blanket: THREE.Mesh
+  drape: string
 }
 
 function build(): Base {
@@ -602,11 +612,13 @@ function build(): Base {
   root.add(shadow)
   refs.shadow = shadow
   root.add(refs.blanket, refs.zzz)
+  const blanket = blanketMesh()
+  refs.blanket.add(blanket)
   const rig: BodyRig = { geo, skeleton: mesh.skeleton, bindMatrix: mesh.bindMatrix }
   const tw = towel(rig)
   root.add(tw.mesh)
   wrapTowel(tw, 0)
-  return { refs, old: skeleton(OLD_DIMS), face, digits, rig, bodyIndex: Array.from(geo.index!.array), bodyKey: '', outfit: null, dressed: null, towel: tw, state: new Map() }
+  return { refs, old: skeleton(OLD_DIMS), face, digits, rig, bodyIndex: Array.from(geo.index!.array), bodyKey: '', outfit: null, dressed: null, towel: tw, state: new Map(), slippers: true, shoesOn: false, parked: new Map(), blanket, drape: '' }
 }
 
 /** Prop offset from the stylized hand's grip to hers (right hand: the palm faces +x) */
@@ -711,8 +723,8 @@ function curl(b: Base, s: AnimState) {
 
 /* ---------- the bathroom routine: undressing, the towel, showering, soaking ---------- */
 
-/** What she has on outside the routine */
-export type Wear = 'clothes' | 'towel' | 'none'
+/** What she has on outside the routine ('barefoot': her clothes, her shoes or slippers left on the floor) */
+export type Wear = 'clothes' | 'barefoot' | 'towel' | 'none'
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 /** 0-1 over [a, b] */
@@ -722,6 +734,10 @@ const span = (t: number, a: number, b: number) => ss(a, b, t)
 export function undressTime(outfit: Outfit | null) {
   return outfit && ONE_PIECE.includes(outfit) ? 5.4 : 8.2
 }
+/** Seconds to bend down, step out of her slippers beside the bed and stand up again */
+export const SLIPPERS_OFF_TIME = 2.4
+/** Seconds to pull the blanket up to her waist once she lies in bed */
+const BLANKET_PULL = [0.4, 2.2]
 /** Seconds to wrap the towel on after the shower or bath (the end of undressing) */
 export const TOWEL_ON_TIME = 2.5
 /** Seconds to unwrap the towel and hang it up */
@@ -798,6 +814,106 @@ function undress(b: Base, t: number, look: Look) {
   }
 }
 
+/** Out of the slippers: bends down, a hand to each heel, slips them off, stands up again */
+function slippersOff(b: Base, t: number, look: Look) {
+  const down = span(t, 0, 0.75) * (1 - span(t, 1.6, 2.35))
+  bend(b.refs, 0.95 * down, 0.5 * down)
+  for (const i of [0, 1]) handTo(b, i, 0.07, lerp(0.95, 0.13, down), lerp(0.08, 0.02, down), [0.5, -0.2, -0.4], down)
+  look.shoes = t < 1.15 ? 1 : 0
+}
+
+/**
+ * The blanket over her in bed, in her own frame while lying (feet toward +z, head toward -z): from below her feet up to
+ * `edge`, draped over her legs and hips and falling to the mattress at the sides; the leading edge folded over.
+ */
+const DRAPE = { cols: 18, rows: 26, half: 0.46, foot: 1.02, waist: -0.2 }
+function drapeBlanket(g: THREE.BufferGeometry, seatY: number, pull: number) {
+  const { cols, rows, half, foot, waist } = DRAPE
+  const edge = foot - 0.1 + (waist - foot + 0.1) * pull
+  // her height above the mattress along her body (toes up, shins, knees, thighs, hips)
+  const body = (z: number) => {
+    const k = [[1.0, 0.04], [0.88, 0.1], [0.74, 0.075], [0.5, 0.1], [0.32, 0.115], [0.08, 0.14], [-0.1, 0.17], [-0.3, 0.15]]
+    for (let i = 1; i < k.length; i++) if (z >= k[i][0]) return k[i][1] + ((k[i - 1][1] - k[i][1]) * (z - k[i][0])) / (k[i - 1][0] - k[i][0])
+    return 0.15
+  }
+  const pos = g.attributes.position as THREE.BufferAttribute
+  for (let r = 0; r <= rows; r++) {
+    const v = r / rows
+    const z = foot + (edge - foot) * v
+    const top = body(z)
+    for (let c = 0; c <= cols; c++) {
+      const x = -half + (2 * half * c) / cols
+      const fall = ss(0.42, 0.16, Math.abs(x))
+      // a rolled fold along the leading edge
+      const fold = r === rows ? 0.018 : r === rows - 1 ? 0.012 : 0
+      pos.setXYZ(r * (cols + 1) + c, x, seatY + 0.028 + top * fall + 0.012 * (1 - fall) + fold, z)
+    }
+  }
+  pos.needsUpdate = true
+  g.computeVertexNormals()
+  g.computeBoundingSphere()
+}
+function blanketMesh() {
+  const { cols, rows } = DRAPE
+  const g = new THREE.PlaneGeometry(1, 1, cols, rows)
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#8f9ef0', roughness: 0.95, side: THREE.DoubleSide }))
+  m.castShadow = true
+  m.receiveShadow = true
+  m.raycast = () => {}
+  return m
+}
+
+/** The blanket's color: the duvet of the bed she sleeps in (a texture for patterned bedding) */
+let floral: THREE.Texture | null = null
+export function setBlanket(r: HumanRefs, color: string) {
+  const b = bases.get(r)
+  if (!b) return
+  if (color === BED_FLORAL && !floral) {
+    floral = floralTexture().clone()
+    floral.repeat.set(1.5, 2)
+    floral.needsUpdate = true
+  }
+  const map = color === BED_FLORAL ? floral : null
+  const m = b.blanket.material as THREE.MeshStandardMaterial
+  if (m.map === map && m.color.getHexString() === new THREE.Color(map ? '#ffffff' : color).getHexString()) return
+  m.color.set(map ? '#ffffff' : color)
+  m.map = map
+  m.needsUpdate = true
+}
+
+/** Shoes she stepped out of stay on the floor where she took them off, until she puts the same pair on again */
+function park(b: Base) {
+  const shoes = b.dressed?.shoes
+  const parent = b.refs.root.parent
+  if (!shoes || !parent || !b.outfit) return
+  unpark(b, b.outfit)
+  const g = new THREE.Group()
+  for (const m of shoes.meshes) {
+    const c = new THREE.Mesh(m.geometry.clone(), m.material)
+    c.castShadow = true
+    c.raycast = () => {}
+    g.add(c)
+  }
+  b.refs.root.updateMatrixWorld(true)
+  parent.updateMatrixWorld(true)
+  new THREE.Matrix4().copy(parent.matrixWorld).invert().multiply(b.refs.root.matrixWorld).decompose(g.position, g.quaternion, g.scale)
+  parent.add(g)
+  b.parked.set(b.outfit, g)
+}
+function unpark(b: Base, outfit: Outfit) {
+  const g = b.parked.get(outfit)
+  if (!g) return
+  g.removeFromParent()
+  g.children.forEach((c) => (c as THREE.Mesh).geometry.dispose())
+  b.parked.delete(outfit)
+}
+/** Takes away shoes left on the floor except those of these outfits (her day outfit changed) */
+export function keepParked(r: HumanRefs, keep: Outfit[]) {
+  const b = bases.get(r)
+  if (!b) return
+  for (const o of [...b.parked.keys()]) if (!keep.includes(o)) unpark(b, o)
+}
+
 /** Unwrapping the towel: hands to the tuck, opened out wide, then hung up to the right */
 function towelOff(b: Base, t: number, look: Look) {
   const reach = span(t, 0, 0.5) * (1 - span(t, 2.0, 2.6))
@@ -868,9 +984,10 @@ function applyLook(b: Base, look: Look) {
 }
 
 /** Puts on an outfit (null: none); the clothes are built once per outfit */
-export function setOutfit(r: HumanRefs, outfit: Outfit | null) {
+export function setOutfit(r: HumanRefs, outfit: Outfit | null, slippers = true) {
   const b = bases.get(r)
-  if (!b || b.outfit === outfit) return
+  if (!b || (b.outfit === outfit && b.slippers === slippers)) return
+  b.slippers = slippers
   for (const g of b.dressed?.garments ?? []) {
     g.mesh.removeFromParent()
     g.mesh.geometry.dispose()
@@ -882,7 +999,8 @@ export function setOutfit(r: HumanRefs, outfit: Outfit | null) {
   b.outfit = outfit
   // garments count body triangles in the full index (the last outfit may have left some out)
   b.rig.geo.setIndex(Array.from(b.bodyIndex))
-  b.dressed = outfit ? dress(b.rig, outfit) : null
+  b.dressed = outfit ? dress(b.rig, outfit, slippers) : null
+  b.shoesOn = false
   for (const g of b.dressed?.garments ?? []) b.refs.root.add(g.mesh)
   for (const m of b.dressed?.shoes?.meshes ?? []) b.refs.root.add(m)
   b.state.clear()
@@ -900,7 +1018,7 @@ export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes') 
   curl(b, s)
   const look: Look = { peel: new Map(), towel: 0, shoes: 0 }
   const all = (v: number) => b.dressed?.garments.forEach((g) => look.peel.set(g, v))
-  const routine = s.activity === 'undress' || s.activity === 'dressOn' || s.activity === 'towelOff' || s.activity === 'towelOn' || s.activity === 'shower' || s.activity === 'soak'
+  const routine = s.activity === 'undress' || s.activity === 'dressOn' || s.activity === 'towelOff' || s.activity === 'towelOn' || s.activity === 'shower' || s.activity === 'soak' || s.activity === 'slippersOff'
   if (routine && s.walk < 0.5) {
     r.root.updateMatrixWorld(true)
     if (s.activity === 'undress') undress(b, s.actAge, look)
@@ -919,10 +1037,12 @@ export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes') 
       all(1)
       soak(b, s.seatY, s.t)
     }
+    if (s.activity === 'slippersOff') slippersOff(b, s.actAge, look)
   } else {
-    all(wear === 'clothes' ? 0 : 1)
+    all(wear === 'clothes' || wear === 'barefoot' ? 0 : 1)
     look.towel = wear === 'towel' ? 1 : 0
-    look.shoes = wear === 'clothes' ? 1 : 0
+    // no shoes in bed
+    look.shoes = wear === 'clothes' && s.lie < 0.5 ? 1 : 0
     const w = (1 - s.walk) * (1 - s.lie) * Math.max(s.sit, s.act)
     if (w > 0.01) {
       animateHuman(b.old, { ...s, leg: undefined })
@@ -934,16 +1054,42 @@ export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes') 
       reachArm(b, 1, w, s.activity)
     }
   }
+  // in bed: the blanket comes up from her feet to her waist, her hands drawing its edge up
+  r.blanket.position.set(0, 0, 0)
+  r.blanket.scale.set(1, 1, 1)
+  if (r.blanket.visible) {
+    const age = s.activity === 'sleep' ? s.actAge * Math.min(1, s.act * 2) : 0
+    const pull = s.activity === 'sleep' ? span(age, BLANKET_PULL[0], BLANKET_PULL[1]) : 0.08
+    const key = `${s.seatY.toFixed(3)}:${pull.toFixed(3)}`
+    if (key !== b.drape) {
+      b.drape = key
+      drapeBlanket(b.blanket.geometry, s.seatY, pull)
+    }
+    const grip = s.lie * span(age, 0.1, BLANKET_PULL[0]) * (1 - span(age, BLANKET_PULL[1], BLANKET_PULL[1] + 0.6))
+    if (grip > 0.01) {
+      r.root.updateMatrixWorld(true)
+      const z = DRAPE.foot - 0.1 + (DRAPE.waist - DRAPE.foot + 0.1) * pull
+      for (const i of [0, 1]) handTo(b, i, 0.17, s.seatY + 0.16, z, [0.6, 0.4, -0.2], grip)
+    }
+  }
   applyLook(b, look)
+  // stepping out of her shoes leaves them on the floor; putting the same pair on picks them up
+  const on = look.shoes > 0.5 && Boolean(b.dressed?.shoes)
+  if (b.shoesOn && !on && s.walk < 0.3 && s.lie < 0.1) park(b)
+  if (on && !b.shoesOn && b.outfit) unpark(b, b.outfit)
+  b.shoesOn = on
 }
 
-export function BaseHuman({ register, outfit = 'crop' }: { register: (r: HumanRefs | null) => void; outfit?: Outfit | null }) {
+export function BaseHuman({ register, outfit = 'crop', slippers = true }: { register: (r: HumanRefs | null) => void; outfit?: Outfit | null; slippers?: boolean }) {
   const base = useMemo(() => build(), [])
   useEffect(() => {
     bases.set(base.refs, base)
     register(base.refs)
-    return () => register(null)
+    return () => {
+      register(null)
+      for (const o of [...base.parked.keys()]) unpark(base, o)
+    }
   }, [base, register])
-  useEffect(() => setOutfit(base.refs, outfit), [base, outfit])
+  useEffect(() => setOutfit(base.refs, outfit, slippers), [base, outfit, slippers])
   return <primitive object={base.refs.root} />
 }

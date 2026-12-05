@@ -26,6 +26,8 @@ export type Activity = 'idle' | 'tv' | 'snack' | 'drink' | 'phone' | 'read' | 't
   | 'towelOff'
   // out of the shower or tub: the towel wrapped on again
   | 'towelOn'
+  // beside the bed: bending down to step out of her slippers
+  | 'slippersOff'
   | 'shower'
   | 'soak'
 export interface Spot {

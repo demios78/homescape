@@ -63,6 +63,8 @@ interface Walker {
   seed: number
   /** Index of the last step (footstep sound: one per half of the walk cycle) */
   foot: number
+  /** Sitting on the edge of the bed to lying in it: progress, and where she sat */
+  swing?: { k: number; x: number; z: number; y: number; heading: number }
 }
 
 /** Test and debug (window.__homescape.people()): the last plan and each person's position, pose and activity. */
@@ -87,6 +89,9 @@ function approach(s: Spot, from: { x: number; z: number }) {
   }
   return { x: s.x, z: s.z }
 }
+
+/** Seconds to swing the legs up and lie back from sitting on the edge of the bed */
+const SWING_TIME = 1.9
 
 /** Shortest angle difference from a to b */
 const angDiff = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
@@ -140,6 +145,27 @@ function newWalker(s: Spot, start: { x: number; z: number }, seated: boolean, i:
 /** One person's motion for this frame; true while moving or transitioning. */
 function step(w: Walker, dt: number, t: number): boolean {
   const T = w.target
+  // sitting on the edge of a bed and told to lie in it: the legs swing up and she lies back where she sits, without standing
+  if (T.pose === 'lie' && !w.path.length && w.seat && (w.swing || (w.sit > 0.99 && Math.hypot(w.seat.x - T.x, w.seat.z - T.z) < 1.2))) {
+    const s = (w.swing ??= { k: 0, x: w.x, z: w.z, y: w.seat.y, heading: w.heading })
+    s.k = Math.min(1, s.k + dt / SWING_TIME)
+    const e = ease(s.k)
+    w.lie = e
+    w.sit = 1 - e
+    w.x = s.x + (T.x - s.x) * e
+    w.z = s.z + (T.z - s.z) * e
+    w.heading = s.heading + angDiff(s.heading, T.rot) * e
+    w.seat.y = s.y + (T.y - s.y) * e
+    w.walk = 0
+    w.act = Math.max(0, w.act - dt * 4)
+    if (s.k >= 1) {
+      // getting up later starts beside the bed on the side she came from
+      w.from = approach(T, w.from ?? s)
+      w.seat = { x: T.x, z: T.z, y: T.y, lean: T.lean ?? 0 }
+      w.sit = 0
+      w.swing = undefined
+    } else return true
+  }
   const seated = w.sit > 0.001 || w.lie > 0.001
   const leaving = seated && (w.path.length > 0 || !w.seat || Math.abs(w.seat.x - T.x) > 0.01 || Math.abs(w.seat.z - T.z) > 0.01)
   let busy = false
@@ -260,7 +286,7 @@ function useBaseModule(need: boolean) {
   }, [need, m])
   return m
 }
-type Stage = 'wash' | 'change' | 'towel' | 'bathe' | 'dry' | 'bathDress' | 'bedChange' | 'bedDress' | 'wakeChange' | 'wakeDress'
+type Stage = 'wash' | 'change' | 'towel' | 'bathe' | 'dry' | 'bathDress' | 'bedChange' | 'bedDress' | 'bedSlippers' | 'bedSit' | 'bedLie' | 'wakeChange' | 'wakeDress'
 interface Routine {
   stage: Stage
   bath: Bath | null
@@ -273,7 +299,7 @@ interface Routine {
 }
 /** Seconds she stays in her towel at the bath after wrapping it on, before walking off to dress */
 const DRY_TIME = 4
-const WEAR: Record<Stage, 'clothes' | 'towel' | 'none'> = {
+const WEAR: Record<Stage, 'clothes' | 'barefoot' | 'towel' | 'none'> = {
   wash: 'clothes',
   change: 'clothes',
   towel: 'towel',
@@ -283,6 +309,10 @@ const WEAR: Record<Stage, 'clothes' | 'towel' | 'none'> = {
   bathDress: 'towel',
   bedChange: 'clothes',
   bedDress: 'clothes',
+  // into bed: out of the slippers beside it, sits on the edge, lies down, the blanket up to her waist
+  bedSlippers: 'clothes',
+  bedSit: 'barefoot',
+  bedLie: 'barefoot',
   wakeChange: 'clothes',
   wakeDress: 'clothes',
 }
@@ -292,6 +322,22 @@ const garment = (o: PersonOutfit) => (o.startsWith('w-') ? o.slice(2) : 'crop') 
 const doing = (w: Walker, a: Activity, t: number) => (w.activity === a && w.act > 0.99 && w.target.activity === a ? t - w.actSince : 0)
 /** Her nightwear, one after another (baseOutfits.ts > SLEEPWEAR; not imported here: that module loads with her) */
 const NIGHTWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas']
+/** Seconds she sits on the edge of the bed before lying down */
+const BED_SIT = 1.4
+/** The duvet color of the bed at a spot (furniture.tsx > Bed) */
+function duvetAt(level: Level, s: { x: number; z: number }) {
+  let best: { top?: string } | null = null
+  let bd = 1.6
+  for (const it of level.items) {
+    if (it.kind !== 'bed') continue
+    const d = Math.hypot(it.x - s.x, it.z - s.z)
+    if (d < bd) {
+      bd = d
+      best = it
+    }
+  }
+  return best?.top ?? '#8f9ef0'
+}
 const WATER = new THREE.MeshStandardMaterial({ color: '#9cc9df', transparent: true, opacity: 0.78, roughness: 0.08 })
 
 function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
@@ -300,6 +346,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   const base = useBaseModule(wi >= 0)
   const tour = useTour((s) => s.step)
   const tourNight = useTour((s) => s.night)
+  const slippers = useTour((s) => s.slippers)
   const flow = useWaterRunning()
   // the routine tour runs the water itself (dev/Tour.tsx)
   const water = tour === 'tub' || tour === 'shower' ? 'shower' : tour === 'wash' ? 'sink' : tour ? 'none' : flow
@@ -420,6 +467,18 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     // out of the water: the towel on beside the shower or tub, then back to the dressing spot to dress
     const dry = (bath: Bath) => go('dry', bath, { ...bath.towel, activity: 'towelOn' })
     const dressUp = (bath: Bath) => go('bathDress', bath, { ...(R?.dress ?? bath.change), activity: 'dressOn' })
+    // into bed: beside it on her side, facing out; slippers off there (when she wears them), then she sits on the edge
+    const toBed = (bedSpot: Spot) => {
+      const ax = Math.cos(bedSpot.rot)
+      const az = -Math.sin(bedSpot.rot)
+      const side = (w!.x - bedSpot.x) * ax + (w!.z - bedSpot.z) * az >= 0 ? 1 : -1
+      const rot = Math.atan2(side * ax, side * az)
+      const at = (d: number) => ({ x: bedSpot.x + ax * side * d, z: bedSpot.z + az * side * d })
+      const sit: Spot = { ...bedSpot, ...at(0.3), y: 0.5, rot, pose: 'sit', lean: 0, activity: 'idle' }
+      if (slippers && NIGHTWEAR.includes(worn.current)) go('bedSlippers', null, { ...bedSpot, ...at(0.72), y: 0, rot, pose: 'stand', activity: 'slippersOff' }, undefined, bedSpot)
+      else go('bedSit', null, sit, undefined, bedSpot)
+      routine.current!.dress = sit
+    }
     // also at night (like washing dishes); not while everyone is away
     if (!w || plan.mode === 'away' || !base) {
       if (R) end()
@@ -427,6 +486,12 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     }
     // the tour moved on: a change for bed (or out of bed) not wanted any more stops before she swaps clothes
     if (R && ((tour && tour !== 'sleep' && R.stage === 'bedChange') || (tour === 'sleep' && R.stage === 'wakeChange'))) {
+      end()
+      return
+    }
+    // getting into bed when the bed is no longer her spot (morning, the tour moved on): the plan takes her from there
+    const intoBed = R?.stage === 'bedSlippers' || R?.stage === 'bedSit' || R?.stage === 'bedLie'
+    if (intoBed && (!R.keep || (tour && tour !== 'sleep') || !plan.spots.some((s) => same(s, R.keep!)))) {
       end()
       return
     }
@@ -438,7 +503,8 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       else if ((!nightwear || (tourNight && nightwear !== tourNight)) && w.target.pose === 'lie') {
         bed.current = w.target
         go('bedChange', null, { ...changeSpot(level, w.target), activity: 'undress' }, undefined, w.target)
-      } else if (nightwear && w.target.pose !== 'lie')
+      } else if (nightwear && w.target.pose === 'lie' && w.lie < 0.5 && w.sit < 0.5 && !w.swing) toBed(w.target)
+      else if (nightwear && w.target.pose !== 'lie')
         go('wakeChange', null, { ...changeSpot(level, bed.current ?? w.target), activity: 'undress' }, undefined, w.target)
       if (routine.current) assign.current()
       return
@@ -456,8 +522,19 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         }
         break
       case 'bedDress':
+        if (changed('dressOn')) toBed(R.keep ?? w.target)
+        break
       case 'wakeDress':
         if (changed('dressOn')) end()
+        break
+      case 'bedSlippers':
+        if (doing(w, 'slippersOff', t) > base.SLIPPERS_OFF_TIME + 0.2) go('bedSit', null, R.dress!, [])
+        break
+      case 'bedSit':
+        if (doing(w, 'idle', t) > BED_SIT) go('bedLie', null, { ...R.keep!, activity: 'sleep' }, [])
+        break
+      case 'bedLie':
+        if (w.lie >= 1 && doing(w, 'sleep', t) > 3) end()
         break
       case 'wash':
         if (water === 'shower' && baths.length) toBath()
@@ -542,7 +619,11 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         blink: t < w.blink.until,
         seed: w.seed,
       }
-      if (woman) base.animateBase(r, { ...anim, leg: base.BASE_LEG }, R ? WEAR[R.stage] : 'clothes')
+      if (woman) {
+        // the blanket is the duvet of the bed she lies in
+        if (w.lie > 0.5) base.setBlanket(r, duvetAt(level, w))
+        base.animateBase(r, { ...anim, leg: base.BASE_LEG }, R ? WEAR[R.stage] : 'clothes')
+      }
       else animateHuman(r, anim)
     })
     // A person reaching a closed door opens it (scene/doorTraffic.ts), checked five times per second
@@ -577,7 +658,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     <>
       {LOOKS.slice(0, MAX).map((look, i) =>
         i === wi && base ? (
-          <base.BaseHuman key={`w${i}`} register={registers[i]} outfit={wearing} />
+          <base.BaseHuman key={`w${i}`} register={registers[i]} outfit={wearing} slippers={slippers} />
         ) : (
           <Human key={i} look={outfits[i] === 'gown' ? GOWN_LOOK : outfits[i] === 'suit' ? SUIT_LOOK : look} register={registers[i]} />
         ),
