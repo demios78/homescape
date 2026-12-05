@@ -1,4 +1,4 @@
-import { Box, BrickWall, CircleHelp, Hand, House, Map, Minus, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, Tag, Users, Warehouse, X } from 'lucide-react'
+import { Box, BrickWall, CircleHelp, Hand, House, Map, Minus, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, ScanEye, Tag, Users, Warehouse, X } from 'lucide-react'
 import { useState } from 'react'
 import { cameraApi, type PersonOutfit, type StreetKinds, toggleRoof, useView } from '@/scene/camera'
 import { usePeoplePlan } from '@/scene/People'
@@ -214,6 +214,7 @@ export default function MapControls() {
   const innerWalls = useView((s) => s.innerWalls)
   const roof = useView((s) => s.roof)
   const labels = useView((s) => s.labels)
+  const autoCamera = useView((s) => s.autoCamera)
   const setInnerWalls = useView((s) => s.setInnerWalls)
   const setLeftDrag = useView((s) => s.setLeftDrag)
   const panelOpen = usePanel((s) => s.open)
@@ -293,6 +294,17 @@ export default function MapControls() {
           aria-pressed={labels}
         >
           <Tag size={16} />
+        </button>
+        {/* Auto camera (ui/autoCamera.ts): flies to whatever changes (remembered) */}
+        <button
+          type="button"
+          id="auto-camera-toggle"
+          className={`${btn} ${autoCamera ? 'text-brand' : 'text-ink-3'}`}
+          onClick={() => useView.getState().setAutoCamera(!autoCamera)}
+          title={autoCamera ? t('Auto camera is on: the view moves to whatever changes. Click to turn it off') : t('Auto camera: move the view to whatever changes (lights, doors, water, vacuum...)')}
+          aria-pressed={autoCamera}
+        >
+          <ScanEye size={16} />
         </button>
         <div className="mx-2 h-px bg-line [@media(max-height:820px)]:hidden" />
         <button type="button" className={`${btn} ${people ? 'text-brand' : ''}`} onClick={() => (setPeople((v) => !v), setHelp(false))} title={t('People: at home and outside (cars, pedestrians)')} aria-pressed={people}>

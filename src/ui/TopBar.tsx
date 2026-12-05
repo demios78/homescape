@@ -1,4 +1,4 @@
-import { CloudSun, Code, Download, EllipsisVertical, Eye, Feather, House, Languages, LayoutDashboard, Maximize, Minimize, Moon, Pencil, PersonStanding, Search, Sun, SunMoon, Tag, Wifi, WifiOff } from 'lucide-react'
+import { CloudSun, Code, Download, EllipsisVertical, Eye, Feather, House, Languages, LayoutDashboard, Maximize, Minimize, Moon, Pencil, PersonStanding, ScanEye, Search, Sun, SunMoon, Tag, Wifi, WifiOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useHa } from '@/ha/store'
 import { useLayout, type Theme } from '@/model/layoutStore'
@@ -100,6 +100,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
   const row = 'flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-[13px] text-ink hover:bg-surface-2'
   const fullscreen = useFullscreen()
   const labels = useView((s) => s.labels)
+  const autoCamera = useView((s) => s.autoCamera)
   return (
     <div ref={ref} className="relative lg:hidden">
       <button
@@ -151,6 +152,10 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
           <button type="button" id="labels-toggle-mobile" className={row} aria-pressed={labels} onClick={() => useView.getState().setLabels(!labels)}>
             <Tag size={16} className={labels ? 'text-brand' : 'text-ink-3'} />
             {labels ? t('Hide room names') : t('Show room names')}
+          </button>
+          <button type="button" id="auto-camera-toggle-mobile" className={row} aria-pressed={autoCamera} onClick={() => useView.getState().setAutoCamera(!autoCamera)}>
+            <ScanEye size={16} className={autoCamera ? 'text-brand' : 'text-ink-3'} />
+            {autoCamera ? t('Turn off auto camera') : t('Auto camera: follow changes')}
           </button>
           {/* On phones the fullscreen button lives here: the top bar has no room for it under 640 px */}
           {!isStandalone() && (

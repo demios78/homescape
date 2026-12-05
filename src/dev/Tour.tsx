@@ -105,19 +105,30 @@ export default function Tour() {
       if (!localStorage.getItem(WALLS_KEY)) localStorage.setItem(WALLS_KEY, useView.getState().innerWalls)
       useView.getState().setInnerWalls('low')
     }
-    const id = window.setInterval(() => {
+    // following: the close-up eases in first, then the target sticks to her every frame (no lag while she walks)
+    let raf = 0
+    let settle = 0
+    const track = () => {
+      raf = requestAnimationFrame(track)
       const me = peopleDebug.persons[0]
       if (!me) return
-      if (follow && !close) {
+      if (!close) {
         close = true
+        settle = performance.now() + 900
         cameraApi.closeUp(me.x, 0.85, me.z, CLOSE, 0.4)
-      } else if (follow) cameraApi.follow(me.x, 0.9, me.z)
-      else if (me.roomId && me.roomId !== room.current) {
-        room.current = me.roomId
-        hook()?.focusRoom(me.roomId)
-      }
-    }, follow ? 120 : 500)
+      } else if (performance.now() > settle) cameraApi.follow(me.x, 0.9, me.z, false)
+    }
+    const id = follow
+      ? (track(), 0)
+      : window.setInterval(() => {
+          const me = peopleDebug.persons[0]
+          if (me?.roomId && me.roomId !== room.current) {
+            room.current = me.roomId
+            hook()?.focusRoom(me.roomId)
+          }
+        }, 500)
     return () => {
+      cancelAnimationFrame(raf)
       window.clearInterval(id)
       const was = localStorage.getItem(WALLS_KEY)
       if (follow && was) {

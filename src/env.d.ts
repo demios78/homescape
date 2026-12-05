@@ -55,6 +55,8 @@ interface Window {
     itemObject: (id: string) => Promise<{ uuid: string; y: number; visible: boolean; size: [number, number, number] } | null>
     /** Open state of cabinets (scene/bins.ts): cabinet id -> open */
     bins: () => Promise<Record<string, boolean>>
+    /** Auto camera (ui/autoCamera.ts): moves made, the last one (item or room, floor, the change behind it), why the latest wait */
+    autoCamera: () => { moves: number; last: null | { kind: string; id: string; levelId: string; why: string; at: number }; skipped: string }
     /** Flight between homes (scene/HomeFlight.tsx): stage, number of finished flights, measurements of the last one */
     homeFlight: () => Promise<{
       stage: 'idle' | 'out' | 'cruise' | 'in'

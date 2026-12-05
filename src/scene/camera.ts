@@ -37,6 +37,7 @@ const INNER_KEY = 'homescape-inner-walls'
 const PEOPLE_KEY = 'homescape-people'
 const STREET_KEY = 'homescape-street'
 const LABELS_KEY = 'homescape-labels'
+const AUTO_KEY = 'homescape-auto-camera'
 
 export interface StreetKinds {
   cars: boolean
@@ -136,6 +137,8 @@ interface ViewState {
   lowerFloors: boolean
   /** Room names on the 3D view in view mode (remembered); edit mode always shows them with their size */
   labels: boolean
+  /** The camera flies to whatever changes (a light, a door, the faucet, the vacuum...; ui/autoCamera.ts). Remembered. */
+  autoCamera: boolean
   /** Roof display (scene/Roofs.tsx). Remembered. */
   roof: RoofMode
   /** Roof type of the homes (by home id; tile when missing). Remembered. */
@@ -159,6 +162,7 @@ interface ViewState {
   setOutfit: (slot: number, outfit: PersonOutfit) => void
   setLowerFloors: (on: boolean) => void
   setLabels: (on: boolean) => void
+  setAutoCamera: (on: boolean) => void
   setRoof: (mode: RoofMode) => void
   setRoofStyle: (homeId: string, style: RoofStyle) => void
   setFps: (on: boolean) => void
@@ -179,6 +183,7 @@ export const useView = create<ViewState>()((set, get) => ({
   outfits: readOutfits(),
   lowerFloors: readPref(LOWER_KEY) !== '0',
   labels: readPref(LABELS_KEY) !== '0',
+  autoCamera: readPref(AUTO_KEY) === '1',
   roof: (['auto', 'on', 'off'] as const).find((m) => m === readPref(ROOF_KEY)) ?? 'auto',
   roofStyle: readRoofStyle(),
   fps: false,
@@ -221,6 +226,10 @@ export const useView = create<ViewState>()((set, get) => ({
   setLowerFloors: (lowerFloors) => {
     writePref(LOWER_KEY, lowerFloors ? '1' : '0')
     set({ lowerFloors })
+  },
+  setAutoCamera: (autoCamera) => {
+    writePref(AUTO_KEY, autoCamera ? '1' : '0')
+    set({ autoCamera })
   },
   setLabels: (labels) => {
     writePref(LABELS_KEY, labels ? '1' : '0')
@@ -445,9 +454,20 @@ export const cameraApi = {
     controls.setLookAt(x + Math.sin(az) * h, y + Math.cos(polar) * d, z + Math.cos(az) * h, x, y, z, true)
     controls.setFocalOffset(...panelOffset(d), true)
   },
+  /** Turns, pans and zooms to a point seen from a compass angle (ui/autoCamera.ts: from in front of what changed); the shorter way round */
+  aim: (x: number, y: number, z: number, d: number, azimuth: number, polar: number) => {
+    if (!controls || useView.getState().plan) return
+    const az = controls.azimuthAngle + Math.atan2(Math.sin(azimuth - controls.azimuthAngle), Math.cos(azimuth - controls.azimuthAngle))
+    void controls.rotateTo(az, polar, true)
+    void controls.moveTo(x, y, z, true)
+    void controls.dollyTo(d, true)
+    controls.setFocalOffset(...panelOffset(d), true)
+  },
+  /** Current target and azimuth (ui/autoCamera.ts) */
+  view: () => (controls ? { azimuth: controls.azimuthAngle, distance: controls.distance } : null),
   /** Keeps the view centered on a point (the routine tour following her), keeping the angle and distance. */
-  follow: (x: number, y: number, z: number) => {
-    if (controls && !useView.getState().plan) void controls.moveTo(x, y, z, true)
+  follow: (x: number, y: number, z: number, smooth = true) => {
+    if (controls && !useView.getState().plan) void controls.moveTo(x, y, z, smooth)
   },
   /** Close-up of an item (or, nearer, of a person: the routine tour). */
   focusPoint: (x: number, y: number, z: number, d = 9) => {
