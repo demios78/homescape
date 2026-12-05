@@ -24,6 +24,7 @@ interface Slot {
   walk: boolean
   seatY: number
   lean: number
+  lie?: number
   outfit?: Outfit
   /** Seconds before the activity starts again */
   cycle?: number
@@ -65,7 +66,7 @@ function Person({ i, slot }: { i: number; slot: Slot }) {
       phase: t * 6,
       pace: 1,
       sit: slot.sit,
-      lie: 0,
+      lie: slot.lie ?? 0,
       seatY: slot.seatY,
       lean: slot.lean,
       activity: slot.activity,
@@ -85,9 +86,9 @@ function Person({ i, slot }: { i: number; slot: Slot }) {
     <>
       {BASE ? <BaseHuman register={register} outfit={OUTFIT === 'none' ? null : ((OUTFIT as Outfit | null) ?? slot.outfit ?? OUTFITS[i % OUTFITS.length])} /> : <Human look={location.hash.includes('gown') ? GOWN_LOOK : location.hash.includes('suit') ? SUIT_LOOK : LOOKS[i % LOOKS.length]} register={register} />}
       {slot.tub && <Tub x={(i - 1.5) * 1.1} />}
-      {slot.sit > 0 && !slot.tub && (
-        <mesh position={[(i - 1.5) * 1.1, slot.seatY / 2, -0.12]} castShadow receiveShadow>
-          <boxGeometry args={[0.55, slot.seatY, 0.5]} />
+      {(slot.sit > 0 || (slot.lie ?? 0) > 0) && !slot.tub && (
+        <mesh position={[(i - 1.5) * 1.1, slot.seatY / 2, slot.lie ? 0 : -0.12]} castShadow receiveShadow>
+          <boxGeometry args={[0.55, slot.seatY, slot.lie ? 1.9 : 0.5]} />
           <meshStandardMaterial color="#c9cde0" />
         </mesh>
       )}
@@ -125,7 +126,11 @@ export default function HumanLab() {
   const q = new URLSearchParams(location.hash.split('?')[1] ?? '')
   const all = q.get('is') as Activity | null
   const walkAll = q.has('walk')
-  const slots = (q.has('routine') ? ROUTINE : SLOTS).map((s) => (walkAll ? { ...s, walk: true, sit: 0 } : all ? { ...s, activity: all, walk: false } : s))
+  // ?stand: everyone standing; ?lie=0.6: everyone lying on a 42 cm bench, propped up by that much (radians)
+  const lieLean = q.has('lie') ? Number(q.get('lie') || 0) : null
+  const slots = (q.has('routine') ? ROUTINE : SLOTS)
+    .map((s) => (walkAll ? { ...s, walk: true, sit: 0 } : all ? { ...s, activity: all, walk: false } : s))
+    .map((s) => (q.has('stand') ? { ...s, sit: 0, seatY: 0 } : lieLean != null ? { ...s, sit: 0, lie: 1, seatY: 0.42, lean: lieLean } : s))
   const close = q.get('close')
   const cx = close ? (Number(close) - 1.5) * 1.1 : 0
   const side = q.has('side')
@@ -150,6 +155,44 @@ export default function HumanLab() {
         ))}
         <OrbitControls target={target} />
       </Canvas>
+      {BASE && <OutfitBar />}
+    </div>
+  )
+}
+
+/** The base lab's outfits as a row of buttons along the top: a click switches everyone to that outfit (the hash is read once, so it reloads) */
+function OutfitBar() {
+  const pick = (o: string | null) => {
+    const q = new URLSearchParams(location.hash.split('?')[1] ?? '')
+    if (o) q.set('outfit', o)
+    else q.delete('outfit')
+    history.replaceState(null, '', `${location.hash.split('?')[0]}?${q.toString().replace(/=(&|$)/g, '$1')}`)
+    location.reload()
+  }
+  const button = (o: string | null, label: string) => (
+    <button
+      key={label}
+      onClick={() => pick(o)}
+      ref={OUTFIT === o ? (el) => el?.scrollIntoView({ inline: 'center' }) : undefined}
+      style={{
+        flex: 'none',
+        padding: '6px 12px',
+        borderRadius: 999,
+        border: '1px solid #c3c8e0',
+        background: OUTFIT === o ? '#3346c4' : '#ffffff',
+        color: OUTFIT === o ? '#ffffff' : '#262b45',
+        font: '500 13px system-ui, sans-serif',
+        cursor: 'pointer',
+      }}
+    >
+      {label}
+    </button>
+  )
+  return (
+    <div style={{ position: 'fixed', top: 0, left: 0, right: 0, display: 'flex', gap: 6, padding: 8, overflowX: 'auto', background: 'rgba(233, 235, 243, 0.85)', backdropFilter: 'blur(6px)' }}>
+      {button(null, 'Mixed')}
+      {button('none', 'None')}
+      {OUTFITS.map((o) => button(o, o))}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import type { Entities, HaRegistry, HassEntity } from '@/ha/types'
-import { bindingsOf, itemLightIds } from './bindings'
+import { bindingsOf, headboardSource, itemLightIds } from './bindings'
 import { isActive } from '@/ha/derive'
 import { CATALOG, sizeOf } from './catalog'
 import { counterSink } from './counter'
@@ -30,6 +30,20 @@ export type Activity = 'idle' | 'tv' | 'snack' | 'drink' | 'phone' | 'read' | 't
   | 'slippersOff'
   | 'shower'
   | 'soak'
+  // her routines (the routine tour, and life triggers): coffee at the machine, loading a machine, feeding pets, gardening,
+  // watering plants, makeup at the mirror, choosing a dress, waving at the door, a phone call, making the bed, yoga, lounging
+  | 'coffee'
+  | 'load'
+  | 'feed'
+  | 'garden'
+  | 'water'
+  | 'makeup'
+  | 'choose'
+  | 'wave'
+  | 'call'
+  | 'makeBed'
+  | 'yoga'
+  | 'lounge'
 export interface Spot {
   x: number
   z: number
@@ -409,7 +423,13 @@ const TOUCH: Partial<Record<ItemKind, number>> = {
   wallSwitch: 1.2,
   wallLight: 1.4,
   mirrorLight: 1.2,
+  petFeeder: 0.2,
+  sprinkler: 0.2,
+  doorbell: 1.2,
 }
+/** What some devices get someone to do instead of a plain press: coffee from the machine, loading the dishwasher or
+ * washer, feeding the pets at the feeder, gardening by the sprinkler (the doorbell sends someone to the front door) */
+const TOUCH_DOING: Partial<Record<ItemKind, Activity>> = { coffeeMachine: 'coffee', dishwasher: 'load', washer: 'load', petFeeder: 'feed', sprinkler: 'garden' }
 const CEILING_LIGHTS: ItemKind[] = ['pendant', 'downlight', 'ceilingStrip', 'beamLights', 'ceilingLight', 'ceilingFan', 'trackLight']
 
 /**
@@ -434,12 +454,20 @@ export function touchSpots(level: Level, entities: Entities, now: number): Spot[
     if (!it.entityId || (TOUCH[it.kind] == null && !CEILING_LIGHTS.includes(it.kind))) continue
     const e = entities[it.entityId]
     const at = Date.parse(e?.last_changed ?? '') || 0
-    if (!e || !at || now - at > TOUCH_MS || !isActive(e)) continue
+    // a doorbell counts when it rings (its sensor on, or a new event)
+    const rang = it.kind === 'doorbell' && (e?.state === 'on' || it.entityId.startsWith('event.'))
+    if (!e || !at || now - at > TOUCH_MS || !(isActive(e) || rang)) continue
     events.push({ it, at })
   }
   const out: Spot[] = []
   for (const { it } of events.sort((a, b) => b.at - a.at)) {
     if (out.length >= 2) break
+    // the doorbell: someone opens the front door and waves
+    if (it.kind === 'doorbell') {
+      const s = routineSpot(level, 'door')
+      if (s && !out.some((o) => key(o) === key(s))) out.push(s)
+      continue
+    }
     const room = roomAt(level.rooms, it.x, it.z)
     if (!room) continue
     // Ceiling light: the room's wall switch
@@ -449,7 +477,7 @@ export function touchSpots(level: Level, entities: Entities, now: number): Spot[
     const reach = Math.max(0.45, Math.min(1.55, target.y ? target.y + (TOUCH[target.kind] ?? 0.2) : (TOUCH[target.kind] ?? 0.9)))
     const at = standNear(level, room, target, d)
     if (!at) continue
-    const s: Spot = { ...at, y: 0, pose: 'stand', roomId: room.id, use: target.kind, activity: 'press', reach }
+    const s: Spot = { ...at, y: 0, pose: 'stand', roomId: room.id, use: target.kind, activity: TOUCH_DOING[target.kind] ?? 'press', reach }
     if (!out.some((o) => key(o) === key(s))) out.push(s)
   }
   return out
@@ -699,6 +727,161 @@ export function readSeat(level: Level): Spot | null {
   return s ? { ...s, activity: 'read' } : null
 }
 
+
+/**
+ * Her routines for the routine tour (dev/Tour.tsx): where each one happens on this floor, with the activity she does there,
+ * or null when the floor has nothing for it. `now` alternates the two ends of a phone call (every 15 s).
+ */
+export type RoutineKind =
+  | 'brush' | 'makeup' | 'choose' | 'coffee' | 'cook' | 'stir' | 'dishes' | 'eat' | 'drink' | 'load' | 'tv' | 'snack' | 'door' | 'call'
+  | 'laundry' | 'fold' | 'water' | 'feed' | 'makeBed' | 'desk' | 'yoga' | 'readBed' | 'garden' | 'lounge' | 'browse' | 'gaze' | 'toilet' | 'press'
+export function routineSpot(level: Level, kind: RoutineKind, now = 0): Spot | null {
+  const rooms = level.rooms
+  const roomOf = (it: Item) => roomAt(rooms, it.x, it.z)
+  const of = (...kinds: ItemKind[]) => kinds.flatMap((k) => level.items.filter((i) => i.kind === k && roomOf(i)))
+  // standing in front of an item (or beside it when the front is blocked), facing it
+  const before = (it: Item, activity: Activity, extra = 0.38, reach?: number): Spot | null => {
+    const room = roomOf(it)!
+    const at = standNear(level, room, it, sizeOf(it.kind, it.len)[1] / 2 + extra)
+    return at ? { ...at, y: 0, pose: 'stand', roomId: room.id, use: it.kind, activity, reach } : null
+  }
+  const first = (list: Item[], f: (it: Item) => Spot | null) => {
+    for (const it of list) {
+      const s = f(it)
+      if (s) return s
+    }
+    return null
+  }
+  const work = (use: ItemKind | 'sink', activity: Activity) => {
+    const s = rooms.flatMap((r) => workSpots(level, r)).find((w) => w.use === use)
+    return s ? { ...s, activity } : null
+  }
+  const allSeats = () => rooms.flatMap((r) => seats(level, r).map((s) => ({ s, r })))
+  const near = (s: Spot, kinds: ItemKind[], d: number) => level.items.some((i) => kinds.includes(i.kind) && Math.hypot(i.x - s.x, i.z - s.z) < d)
+  // a seat facing a TV (on or off), nearest first
+  const tvSeat = (activity: Activity) => {
+    for (const tv of of('tv')) {
+      const room = roomOf(tv)!
+      const s = seats(level, room)
+        .filter((c) => c.use === 'sofa' || c.use === 'armchair')
+        .map((c) => ({ c, d: Math.hypot(tv.x - c.x, tv.z - c.z), f: Math.sin(c.rot) * (tv.x - c.x) + Math.cos(c.rot) * (tv.z - c.z) }))
+        .filter((c) => c.d < 6.5 && c.f / c.d > 0.5)
+        .sort((a, b) => a.d - b.d)[0]
+      if (s) return { ...s.c, activity }
+    }
+    return null
+  }
+  switch (kind) {
+    case 'brush':
+      return work('washbasin', 'brush') ?? work('mirrorCabinet', 'brush')
+    case 'makeup':
+      return first(of('dresser'), (it) => before(it, 'makeup'))
+    case 'choose':
+      return first(of('wardrobe', 'wardrobeSingle'), (it) => before(it, 'choose', 0.45))
+    case 'coffee':
+      return first(of('coffeeMachine'), (it) => before(it, 'coffee', 0.62, 1.0))
+    case 'cook':
+      return work('kitchenCounter', 'cook')
+    case 'stir':
+      return work('stove', 'stir')
+    case 'dishes':
+      return work('sink', 'wash')
+    case 'drink':
+      return work('fridge', 'drink')
+    case 'eat': {
+      const s = allSeats().find(({ s }) => s.use === 'chair' && near(s, ['diningTable', 'roundTable'], 1.3))
+      return s ? { ...s.s, activity: 'eat' } : null
+    }
+    case 'desk': {
+      const s = allSeats().find(({ s }) => (s.use === 'chair' || s.use === 'gamingChair') && near(s, ['computer', 'monitor', 'monitorV', 'keyboard', 'desk'], 1.4))
+      return s ? { ...s.s, activity: 'type' } : null
+    }
+    case 'tv':
+      return tvSeat('tv')
+    case 'snack':
+      return tvSeat('snack')
+    case 'load':
+      return first(of('dishwasher', 'washer'), (it) => before(it, 'load', 0.5))
+    case 'laundry':
+      return first(of('dryer', 'washer'), (it) => before(it, 'fold', 0.42))
+    case 'fold':
+      return work('dresser', 'fold')
+    case 'water': {
+      // an indoor plant first
+      const plants = of('plant').sort((a, b) => Number(isOutdoor(roomOf(a)!)) - Number(isOutdoor(roomOf(b)!)))
+      return first(plants, (it) => before(it, 'water', 0.42))
+    }
+    case 'feed':
+      return first(of('petFeeder', 'petBowl'), (it) => before(it, 'feed', 0.4))
+    case 'garden':
+      return first([...of('flowerBed'), ...of('sprinkler')], (it) => before(it, 'garden', 0.35))
+    case 'makeBed': {
+      // beside the bed, near its foot, facing it
+      for (const bed of of('bed')) {
+        const room = roomOf(bed)!
+        const [w] = sizeOf('bed', bed.len)
+        for (const sx of [1, -1]) {
+          const p = local(bed, sx * (w / 2 + 0.36), 0.35)
+          if (inRoom(room, p.x, p.z) && isFree(personGrid(level), p.x, p.z, true)) return { ...p, y: 0, rot: bed.rot - (sx * Math.PI) / 2, pose: 'stand', roomId: room.id, use: 'bed', activity: 'makeBed' }
+        }
+      }
+      return null
+    }
+    case 'readBed': {
+      const s = bedSpots(level)[0]
+      return s ? { ...s, lean: 0.9, activity: 'read' } : null
+    }
+    case 'lounge': {
+      // on her back on the sun lounger, the backrest (local -z) propping her up
+      const it = of('lounger')[0]
+      return it ? { ...local(it, 0, 0), y: 0.42, lean: 0.6, rot: it.rot, pose: 'lie', roomId: roomOf(it)!.id, use: 'lounger', activity: 'lounge' } : null
+    }
+    case 'yoga': {
+      // on a rug with room around her, else the free floor nearest to its middle
+      const g = personGrid(level)
+      for (const it of of('rug')) {
+        const room = roomOf(it)!
+        if (isOutdoor(room)) continue
+        const p = isFree(g, it.x, it.z, true) ? { x: it.x, z: it.z } : nearestFree(g, it.x, it.z, { room: gridRoom(g, it.x, it.z), max: 1 })
+        if (p && inRoom(room, p.x, p.z)) return { ...p, y: 0, rot: it.rot, pose: 'stand', roomId: room.id, use: 'rug', activity: 'yoga' }
+      }
+      return null
+    }
+    case 'door': {
+      // just inside the front door, facing it (she opens it and waves)
+      const f = frontDoor(level.items, rooms)
+      if (!f) return null
+      const p = besideDoor(f.door, f.side, 0.75)
+      const room = roomAt(rooms, p.x, p.z)
+      return room ? { ...p, y: 0, rot: f.door.rot + (f.side > 0 ? Math.PI : 0), pose: 'stand', roomId: room.id, use: 'door', activity: 'wave' } : null
+    }
+    case 'call': {
+      // pacing in the living room (the room with a TV, else the largest indoor room): two points 1.8 m apart, 15 s each
+      const tv = of('tv')[0]
+      const room = (tv && roomOf(tv)) || [...rooms].filter((r) => !isOutdoor(r)).sort((a, b) => b.w * b.d - a.w * a.d)[0]
+      if (!room) return null
+      const c = centre(room)
+      const g = personGrid(level)
+      const turn = Math.floor(now / 15_000) % 2
+      const ends = [-0.9, 0.9].map((dx) => nearestFree(g, c.x + dx, c.z, { room: gridRoom(g, c.x, c.z), max: 1.2 }))
+      const p = ends[turn] ?? ends[1 - turn]
+      return p ? { ...p, y: 0, rot: turn ? -Math.PI / 2 : Math.PI / 2, pose: 'stand', roomId: room.id, activity: 'call' } : null
+    }
+    case 'browse':
+    case 'gaze': {
+      const want: ItemKind[] = kind === 'browse' ? ['bookshelf'] : ['window', 'aquarium']
+      const s = rooms.flatMap((r) => browseSpots(level, r)).find((b) => want.includes(b.use as ItemKind))
+      return s ? { ...s, activity: kind } : null
+    }
+    case 'toilet': {
+      const s = rooms.flatMap((r) => toiletSpots(level, r))[0]
+      return s ? { ...s, activity: 'phone' } : null
+    }
+    case 'press':
+      return first(of('tv'), (it) => before(it, 'press', 0.42, 0.7))
+  }
+}
+
 /**
  * Where she changes into a towel on the way to the shower or tub (and back into her clothes after): the first wardrobe or
  * dresser along her route (within 1.2 m of it; a walk-in closet next to the bathroom counts), else just inside the
@@ -831,7 +1014,13 @@ export function planPeople({ level, entities, registry, alarm, now, residents, f
       take(s)
     }
   }
-  const rest = mode === 'sleep' ? [...bedSpots(level), ...idleSpots(level)] : idleSpots(level)
+  // at night a bed whose headboard light is on: reading in bed, propped up against the headboard
+  const reading = (s: Spot): Spot => {
+    const bed = level.items.filter((i) => i.kind === 'bed').sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0]
+    const id = bed && headboardSource(bed)
+    return id && isActive(entities[id]) ? { ...s, lean: 0.9, activity: 'read' } : s
+  }
+  const rest = mode === 'sleep' ? [...bedSpots(level).map(reading), ...idleSpots(level)] : idleSpots(level)
   for (const s of rest) {
     if (spots.length >= count) break
     if (!used.has(key(s))) take(s)

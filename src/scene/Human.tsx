@@ -49,6 +49,9 @@ export const PROP_AT: Record<PropName, { p: [number, number, number]; r: [number
   mug: { p: [0.035, -0.055, 0.03], r: [0, 0, 0] },
   bowl: { p: [0.03, -0.07, 0.035], r: [0, 0, 0] },
   glass: { p: [0.03, -0.055, 0.03], r: [0, 0, 0] },
+  can: { p: [0.02, -0.02, 0.03], r: [0, 0, 0] },
+  // hangs down from the hook while the arm holds it up in front
+  dress: { p: [0, -0.02, 0.03], r: [0, 0, 0] },
 }
 
 export function Human({ look, register }: { look: Look; register: (r: HumanRefs | null) => void }) {

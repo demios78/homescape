@@ -208,10 +208,14 @@ function sit(s: AnimState): Pose {
 /** Lying: on the back, head toward local -z (headboard), arms at the sides */
 function lie(s: AnimState): Pose {
   const p = zero()
-  p.bdX = -Math.PI / 2
-  p.bdY = s.seatY + 0.11
-  p.bdZ = 0.82
-  p.hipY = s.leg?.hip ?? HIP_Y
+  // propped up (a lounger's back, pillows against the headboard): the torso rises about the hips, the legs stay flat
+  const L = s.lean
+  const h = s.leg?.hip ?? HIP_Y
+  p.bdX = -Math.PI / 2 + L
+  p.bdY = s.seatY + 0.11 - h * Math.sin(L)
+  p.bdZ = 0.82 - h * (1 - Math.cos(L))
+  p.thNX = p.thPX = -L
+  p.hipY = h
   p.arNZ = -0.14
   p.arPZ = 0.14
   p.elN = p.elP = -0.12
@@ -224,7 +228,7 @@ function lie(s: AnimState): Pose {
 /* ---------- activities: move the arms, head and torso into the activity pose ---------- */
 
 /** Prop held for the activity (in the right hand) */
-export const PROP_OF: Partial<Record<Activity, PropName>> = { phone: 'phone', read: 'book', cook: 'knife', stir: 'knife', brush: 'brush', tv: 'mug', snack: 'bowl', drink: 'glass' }
+export const PROP_OF: Partial<Record<Activity, PropName>> = { phone: 'phone', read: 'book', cook: 'knife', stir: 'knife', brush: 'brush', tv: 'mug', snack: 'bowl', drink: 'glass', coffee: 'mug', call: 'phone', water: 'can', choose: 'dress', makeup: 'brush' }
 
 /**
  * Activity poses. Arm angles were computed from where the hand must end up (a search over the shoulder, elbow and wrist
@@ -272,6 +276,19 @@ function work(p: Pose, s: AnimState) {
   }
   const mixArm = (a: Arm, b: Arm, k: number): Arm => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k), lerp(a[3], b[3], k)]
   const seated = s.sit > 0.5
+  // squatting: thighs forward by a, knees bent by k; the soles stay flat where they stood (the hips drop and move back)
+  const crouch = (a: number, k: number) => {
+    const thigh = s.leg?.thigh ?? THIGH
+    const sole = s.leg?.sole ?? SOLE
+    set('hipY', p.hipY - (thigh + sole - thigh * Math.cos(a) - sole * Math.cos(k - a)))
+    set('hipZ', -(thigh * Math.sin(a) - sole * Math.sin(k - a)))
+    set('thNX', -a)
+    set('thPX', -a)
+    set('knN', k)
+    set('knP', k)
+    set('ftN', a - k)
+    set('ftP', a - k)
+  }
   switch (s.activity) {
     case 'phone': {
       // the right hand holds the phone in front of the chest, the left supports it from below; head down; the thumb taps now and then
@@ -447,6 +464,123 @@ function work(p: Pose, s: AnimState) {
       set('hdX', 0.4)
       break
     }
+    case 'coffee': {
+      // presses the machine's button, waits, then sips from the mug
+      const r = reachPose(1.0)
+      const k = 1 - smooth(Math.min(1, Math.max(0, (s.actAge - 3) / 0.8)))
+      const sip = smooth(pos(Math.sin(t * 0.55 + s.seed) - 0.55) / 0.45) * (1 - k)
+      const tap = s.actAge < 3 ? pos(Math.sin(s.actAge * 6)) : 0
+      const hold = mixArm([0.05, 0.25, -0.1, -1.45], [-1.25, 0.6, 0.2, -1.95], sip)
+      armN(mixArm(hold, [r.arm[0], r.arm[1], r.arm[2], r.arm[3] + 0.15 * tap], k))
+      armP([0.05, 0.05, -0.1, -0.2])
+      set('spX', r.lean * k)
+      set('hdX', 0.2 * k + (0.05 - 0.2 * sip) * (1 - k))
+      break
+    }
+    case 'load': {
+      // crouched at the open machine, the hands put things in by turns
+      const r = Math.sin(t * 1.4 + s.seed)
+      crouch(0.9, 1.6)
+      set('spX', 0.4)
+      armN([-1.05 + 0.15 * r, 0, 0.12, -0.25 - 0.2 * r])
+      armP([-1.05 - 0.15 * r, 0, 0.12, -0.25 + 0.2 * r])
+      set('hdX', 0.3)
+      break
+    }
+    case 'feed': {
+      // squats at the bowl and pours the food in; the other hand on her knee
+      const pour = smooth(pos(Math.sin(t * 0.7 + s.seed)))
+      crouch(1.2, 2.2)
+      set('spX', 0.35)
+      armN([-0.95, 0.1, 0.15, -0.2])
+      set('hnNZ', 0.5 * pour)
+      armP([-0.55, 0, 0.1, -0.9])
+      set('hdX', 0.45)
+      break
+    }
+    case 'garden': {
+      // squats at the bed, both hands working the soil by turns
+      const r = Math.sin(t * 1.8 + s.seed)
+      crouch(1.2, 2.2)
+      set('spX', 0.45)
+      armN([-1.0 + 0.2 * r, 0, 0.15, -0.3])
+      armP([-1.0 - 0.2 * r, 0, 0.15, -0.3])
+      set('hdX', 0.45)
+      break
+    }
+    case 'water': {
+      // the watering can held out in front, tipped to pour now and then
+      const pour = smooth(pos(Math.sin(t * 0.5 + s.seed) - 0.2) / 0.8)
+      set('spX', 0.12)
+      armN([-0.75, 0.1, 0.05, -0.25])
+      set('hnNX', 0.15 + 0.55 * pour)
+      set('hdX', 0.35)
+      break
+    }
+    case 'makeup': {
+      // at the mirror: a brush at her cheek in small circles, a compact in the other hand
+      armN([-1.35, 0.55 + 0.08 * Math.sin(t * 4 + s.seed), 0.2, -1.95])
+      armP([-0.9, 0.45, 0.1, -1.75])
+      set('hdX', -0.02)
+      set('hdY', 0.1 * Math.sin(t * 0.3 + s.seed))
+      break
+    }
+    case 'choose': {
+      // holds a dress up in front of her on its hanger, looks at it, lowers it, then holds it up again
+      const show = 0.55 + 0.45 * Math.sin(t * 0.6 + s.seed)
+      armN(mixArm([-0.55, 0.2, -0.05, -0.2], [-1.0, 0.15, 0.05, 0.6], show))
+      armP(mixArm([0.05, 0.05, -0.1, -0.2], [-0.8, 0.3, 0.05, -0.9], show))
+      set('hdX', 0.1 - 0.15 * show)
+      break
+    }
+    case 'wave': {
+      // at the open front door: the right hand up beside her head, waving
+      armN([-0.35, 0, -2.5, -0.55 + 0.35 * Math.sin(t * 8)])
+      set('hnNZ', 0.2 * Math.sin(t * 8))
+      set('hdX', -0.05)
+      break
+    }
+    case 'call': {
+      // on the phone: the phone at her ear, the other hand on her hip; the head turns as she talks
+      armN([-1.4, 0.8, 0.1, -2.05])
+      set('hnNY', 0.6)
+      armP([0.2, 0.3, -0.45, -1.7])
+      set('hdY', 0.25 * Math.sin(t * 0.25 + s.seed))
+      set('hdX', 0.1)
+      break
+    }
+    case 'makeBed': {
+      // bent over the bed, smoothing the duvet with sweeps of both arms
+      const sweep = Math.sin(t * 1.2 + s.seed)
+      set('spX', 0.75)
+      set('hipZ', -0.08)
+      armN([-1.35 + 0.1 * sweep, 0.25 * sweep, 0.1, -0.15])
+      armP([-1.35 - 0.1 * sweep, -0.25 * sweep, 0.1, -0.15])
+      set('hdX', 0.2)
+      break
+    }
+    case 'yoga': {
+      // a slow sun salutation: arms overhead, then folding forward with the hands toward the floor, and up again
+      const u = ((s.t + s.seed * 3) % 10) / 10
+      const fold = smooth(Math.min(1, Math.max(0, (u - 0.4) / 0.12))) * (1 - smooth(Math.min(1, Math.max(0, (u - 0.88) / 0.12))))
+      const up = 1 - fold
+      armN(mixArm([-0.25, 0, 0.05, -0.05], [-2.95, 0, 0.1, -0.05], up))
+      armP(mixArm([-0.25, 0, 0.05, -0.05], [-2.95, 0, 0.1, -0.05], up))
+      set('spX', 1.35 * fold - 0.08 * up)
+      set('hipZ', -0.07 * fold)
+      set('hdX', 0.3 * fold - 0.15 * up)
+      break
+    }
+    case 'lounge': {
+      // stretched out on the lounger: the right hand behind her head; now and then the left knee comes up
+      const kk = smooth(pos(Math.sin(t * 0.12 + s.seed) - 0.2) / 0.8)
+      armN([-2.7, 0.2, -0.5, -2.3])
+      set('thPX', p.thPX - 0.8 * kk)
+      set('knP', 1.5 * kk)
+      set('ftP', 0.4 - 0.6 * kk)
+      set('hdX', -0.1)
+      break
+    }
     default:
       break
   }
@@ -499,7 +633,8 @@ export function animateHuman(r: HumanRefs, s: AnimState) {
   // held prop; blanket and "z z" while sleeping; no shadow while lying
   const prop = s.act > 0.5 && s.walk < 0.2 ? PROP_OF[s.activity] : undefined
   for (const [name, o] of Object.entries(r.props)) o.visible = name === prop
-  r.blanket.visible = s.lie > 0.6
+  // no blanket on a lounger
+  r.blanket.visible = s.lie > 0.6 && s.activity !== 'lounge'
   r.zzz.visible = s.lie > 0.9 && s.activity === 'sleep'
   r.shadow.visible = s.lie < 0.5
   if (r.blanket.visible) {

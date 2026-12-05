@@ -1,26 +1,92 @@
-import { ChevronDown, ChevronUp } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { openDemoHome } from '@/demo/demoHomes'
+import { useHa } from '@/ha/store'
+import { bindingsOf } from '@/model/bindings'
+import { frontDoor, roomAt } from '@/model/geometry'
 import { useLayout } from '@/model/layoutStore'
-import type { Outfit } from '@/scene/baseOutfits'
+import { bathSpots, faucetSpots, readSeat, routineSpot, type Activity, type RoutineKind } from '@/model/people'
+import type { Item, ItemKind, Level } from '@/model/types'
+import { ONE_PIECE, type Outfit } from '@/scene/baseOutfits'
 import { cameraApi, WOMAN_OUTFITS, useView, type WomanOutfit } from '@/scene/camera'
 import { peopleDebug } from '@/scene/People'
-import { useTour, type TourStep } from '@/scene/tour'
+import { isRoutine, useTour, type TourStep } from '@/scene/tour'
 
 /**
- * Routine tour (development): #tour?outfit=<id> in the address bar opens the sample home upstairs with the realistic
- * woman alone. A click on a routine plays it (she gets up and dresses first when needed) and she keeps at it; "Play all"
- * runs every routine in turn. The panel also picks her day outfit and nightwear and can keep her centered on screen.
- * People.tsx reads the step (scene/tour.ts) instead of HA.
+ * Routine tour (development): #tour?outfit=<id> in the address bar opens the sample home with the realistic woman alone. A
+ * click on a routine plays it (she gets up and dresses first when needed, the tour switches to the floor it happens on) and
+ * she keeps at it; "Play all" runs every routine in turn. The panel also picks her day outfit and nightwear and can keep
+ * her centered on screen. People.tsx reads the step (scene/tour.ts) instead of HA; the devices a routine needs (the TV, the
+ * coffee machine, the front door...) are switched in the sample home's demo layer only.
  */
 type Routine = Exclude<TourStep, 'wake'>
-const ROUTINES: { step: Routine; label: string }[] = [
-  { step: 'sleep', label: 'Sleeping in bed' },
-  { step: 'tub', label: 'Bath' },
-  { step: 'shower', label: 'Shower' },
-  { step: 'wash', label: 'Washing hands' },
-  { step: 'read', label: 'Sitting and reading' },
+const GROUPS: { name: string; items: { step: Routine; label: string }[] }[] = [
+  {
+    name: 'Morning and evening',
+    items: [
+      { step: 'brush', label: 'Teeth and skincare' },
+      { step: 'makeup', label: 'Hair and makeup' },
+      { step: 'choose', label: 'Choosing an outfit' },
+      { step: 'wash', label: 'Washing hands' },
+      { step: 'sleep', label: 'Sleeping in bed' },
+    ],
+  },
+  {
+    name: 'Kitchen',
+    items: [
+      { step: 'coffee', label: 'Making coffee' },
+      { step: 'cook', label: 'Cooking: chopping' },
+      { step: 'stir', label: 'Cooking: stirring' },
+      { step: 'eat', label: 'Eating at the table' },
+      { step: 'load', label: 'Loading the dishwasher' },
+      { step: 'dishes', label: 'Washing dishes' },
+      { step: 'drink', label: 'A drink at the fridge' },
+    ],
+  },
+  {
+    name: 'Living room',
+    items: [
+      { step: 'tv', label: 'Watching TV' },
+      { step: 'snack', label: 'TV with snacks' },
+      { step: 'press', label: 'Turning on the TV' },
+      { step: 'door', label: 'Answering the door' },
+      { step: 'call', label: 'On the phone, pacing' },
+      { step: 'read', label: 'Sitting and reading' },
+      { step: 'browse', label: 'At the bookshelf' },
+      { step: 'gaze', label: 'Looking out the window' },
+    ],
+  },
+  {
+    name: 'Chores',
+    items: [
+      { step: 'laundry', label: 'Folding laundry at the dryer' },
+      { step: 'fold', label: 'Folding at the dresser' },
+      { step: 'water', label: 'Watering plants' },
+      { step: 'feed', label: 'Feeding the pets' },
+      { step: 'makeBed', label: 'Making the bed' },
+    ],
+  },
+  {
+    name: 'Personal',
+    items: [
+      { step: 'desk', label: 'Working at the desk' },
+      { step: 'yoga', label: 'Yoga' },
+      { step: 'readBed', label: 'Reading in bed' },
+      { step: 'soak', label: 'A long soak with candles' },
+      { step: 'tub', label: 'Bath' },
+      { step: 'shower', label: 'Shower' },
+      { step: 'toilet', label: 'Toilet' },
+    ],
+  },
+  {
+    name: 'Outside',
+    items: [
+      { step: 'garden', label: 'Gardening' },
+      { step: 'lounge', label: 'On the sun lounger' },
+    ],
+  },
 ]
+const ROUTINES = GROUPS.flatMap((g) => g.items)
 const NIGHTWEAR: { k: Outfit | null; label: string }[] = [
   { k: null, label: 'Each night' },
   { k: 'chemise', label: 'Chemise' },
@@ -28,25 +94,126 @@ const NIGHTWEAR: { k: Outfit | null; label: string }[] = [
   { k: 'pajamas', label: 'Pajamas' },
 ]
 const NIGHT = ['chemise', 'nightgown', 'pajamas']
+/** Her outfits by kind (the tour's outfit picker) */
+const EXERCISE: WomanOutfit[] = ['w-sportBrown', 'w-tennisDress', 'w-yogaBlue']
+const DRESSES = WOMAN_OUTFITS.filter((o) => (ONE_PIECE.includes(o.slice(2) as Outfit) || o === 'w-bodycon' || o === 'w-denimDress') && !EXERCISE.includes(o))
+const OUTFIT_GROUPS: { name: string; list: WomanOutfit[] }[] = [
+  { name: 'Everyday', list: WOMAN_OUTFITS.filter((o) => !DRESSES.includes(o) && !EXERCISE.includes(o)) },
+  { name: 'Dresses', list: DRESSES },
+  { name: 'Exercise', list: EXERCISE },
+]
 /** How long each routine shows in "Play all" once she is at it (s), and the most a step may take */
-const HOLD: Record<TourStep, number> = { sleep: 12, wake: 2, tub: 12, shower: 12, wash: 10, read: 12 }
+const HOLD = (s: TourStep) => (s === 'wake' ? 2 : s === 'sleep' || s === 'readBed' || s === 'tub' || s === 'soak' || s === 'shower' || s === 'read' ? 12 : 10)
 const MAX_STEP = 100
 const FOLLOW_KEY = 'homescape-tour-follow'
 const WALLS_KEY = 'homescape-tour-walls'
 const MIN_KEY = 'homescape-tour-min'
+const OPEN_KEY = 'homescape-tour-groups'
 /** Camera distance while following her: she fills a third to a half of the screen's height */
 const CLOSE = 4.6
 
 /** The steps to play a routine: up and dressed first, except for going to bed */
-const stepsFor = (r: Routine): TourStep[] => (r === 'sleep' ? ['sleep'] : ['wake', r])
+const stepsFor = (r: Routine): TourStep[] => (r === 'sleep' || r === 'readBed' ? [r] : ['wake', r])
 const ALL: TourStep[] = ROUTINES.flatMap((r) => stepsFor(r.step))
+
+/** What she does once she is at a routine's spot (the tour moves on after she has been at it for a while) */
+const DOING: Record<RoutineKind, Activity> = {
+  brush: 'brush', makeup: 'makeup', choose: 'choose', coffee: 'coffee', cook: 'cook', stir: 'stir', dishes: 'wash', drink: 'drink', eat: 'eat',
+  load: 'load', tv: 'tv', snack: 'snack', door: 'wave', call: 'call', laundry: 'fold', fold: 'fold', water: 'water', feed: 'feed',
+  makeBed: 'makeBed', desk: 'type', yoga: 'yoga', readBed: 'read', garden: 'garden', lounge: 'lounge', browse: 'browse', gaze: 'gaze',
+  toilet: 'phone', press: 'press',
+}
+
+/** Whether this floor has what the step needs */
+function hasStep(level: Level, step: TourStep): boolean {
+  if (step === 'wake') return true
+  if (isRoutine(step)) return routineSpot(level, step) != null
+  if (step === 'sleep') return routineSpot(level, 'readBed') != null
+  if (step === 'read') return readSeat(level) != null
+  if (step === 'wash') return faucetSpots(level).length > 0
+  const kind = step === 'shower' ? 'shower' : 'tub'
+  return bathSpots(level).some((b) => b.kind === kind)
+}
+
+/** The floor a step happens on: the open one when it has what the step needs, else the first that does */
+function levelFor(step: TourStep): string | null {
+  const { layout, levelId } = useLayout.getState()
+  const levels = layout?.levels ?? []
+  const open = levels.find((l) => l.id === levelId)
+  if (open && hasStep(open, step)) return open.id
+  return levels.find((l) => hasStep(l, step))?.id ?? null
+}
+
+/** The sample home's devices a routine switches (demo layer only): what to turn on while she is at it */
+const DEVICE: Partial<Record<RoutineKind, ItemKind[]>> = {
+  tv: ['tv'],
+  snack: ['tv'],
+  coffee: ['coffeeMachine'],
+  load: ['dishwasher', 'washer'],
+  laundry: ['dryer'],
+  garden: ['sprinkler'],
+}
 
 const outfitOf = (): WomanOutfit => {
   const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('outfit')
   const o = `w-${id}` as WomanOutfit
   return WOMAN_OUTFITS.includes(o) ? o : 'w-faire'
 }
-const hook = () => (window as unknown as { __homescape?: { setMode: (m: string) => void; focusRoom: (id: string) => void; select: (s: null) => void } }).__homescape
+interface Hook {
+  setMode: (m: string) => void
+  focusRoom: (id: string) => void
+  select: (s: null) => void
+  call: (domain: string, service: string, data: Record<string, unknown>) => Promise<boolean>
+  setEntity: (e: Record<string, unknown>) => unknown
+}
+const hook = () => (window as unknown as { __homescape?: Hook }).__homescape
+
+/** Switches the devices of a routine on (or back off) in the demo layer; returns how to undo it */
+function switchDevices(step: TourStep): () => void {
+  const level = useLayout.getState().layout?.levels.find((l) => l.id === useLayout.getState().levelId)
+  const h = hook()
+  if (!level || !h || !isRoutine(step)) return () => {}
+  const entities = useHa.getState().entities
+  const undo: (() => void)[] = []
+  const spot = routineSpot(level, step)
+  const turn = (id: string, on: boolean) => {
+    const [domain] = id.split('.')
+    void h.call(domain === 'media_player' || domain === 'switch' || domain === 'light' || domain === 'valve' || domain === 'fan' ? domain : 'homeassistant', on ? 'turn_on' : 'turn_off', { entity_id: id })
+  }
+  // the nearest bound item of those kinds, switched on unless it already is
+  const kinds = DEVICE[step]
+  if (kinds && spot) {
+    const it = level.items
+      .filter((i) => kinds.includes(i.kind) && bindingsOf(i).length)
+      .sort((a, b) => Math.hypot(a.x - spot.x, a.z - spot.z) - Math.hypot(b.x - spot.x, b.z - spot.z))[0]
+    const id = it && bindingsOf(it)[0]
+    const e = id ? entities[id] : undefined
+    if (id && e && ['off', 'idle', 'standby', 'closed'].includes(e.state)) {
+      turn(id, true)
+      undo.push(() => turn(id, false))
+    }
+  }
+  // the front door opens while she waves (its door sensor, in the demo layer)
+  if (step === 'door') {
+    const door: Item | undefined = frontDoor(level.items, level.rooms)?.door
+    const id = door && bindingsOf(door).find((b) => b.startsWith('binary_sensor.') || b.startsWith('cover.'))
+    const e = id ? entities[id] : undefined
+    if (id && e && id.startsWith('binary_sensor.')) {
+      h.setEntity({ ...e, state: 'on' })
+      undo.push(() => h.setEntity({ ...useHa.getState().entities[id], state: 'off' }))
+    }
+  }
+  // the headboard light for reading in bed
+  if (step === 'readBed' && spot) {
+    const bed = level.items.find((i) => i.kind === 'bed' && roomAt(level.rooms, i.x, i.z)?.id === spot.roomId)
+    const id = bed && bindingsOf(bed).find((b) => b.startsWith('light.'))
+    if (id && entities[id]?.state === 'off') {
+      turn(id, true)
+      undo.push(() => turn(id, false))
+    }
+  }
+  return () => undo.forEach((u) => u())
+}
 
 export default function Tour() {
   const [ready, setReady] = useState(false)
@@ -59,6 +226,16 @@ export default function Tour() {
     return v ? v === '1' : window.innerWidth < 640
   })
   useEffect(() => localStorage.setItem(MIN_KEY, min ? '1' : '0'), [min])
+  // open groups (routine groups by name, the outfit picker as 'Outfit')
+  const [open, setOpen] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '') as string[]
+    } catch {
+      return ['Morning and evening']
+    }
+  })
+  useEffect(() => localStorage.setItem(OPEN_KEY, JSON.stringify(open)), [open])
+  const toggle = (g: string) => setOpen((o) => (o.includes(g) ? o.filter((x) => x !== g) : [...o, g]))
   const setStep = useTour((s) => s.setStep)
   const night = useTour((s) => s.night)
   const setNight = useTour((s) => s.setNight)
@@ -108,10 +285,16 @@ export default function Tour() {
     // following: the close-up eases in first, then the target sticks to her every frame (no lag while she walks)
     let raf = 0
     let settle = 0
+    let lvl = useLayout.getState().levelId
     const track = () => {
       raf = requestAnimationFrame(track)
       const me = peopleDebug.persons[0]
       if (!me) return
+      // a new floor: ease in again
+      if (useLayout.getState().levelId !== lvl) {
+        lvl = useLayout.getState().levelId
+        close = false
+      }
       if (!close) {
         close = true
         settle = performance.now() + 900
@@ -143,9 +326,18 @@ export default function Tour() {
   const [sub, setSub] = useState('')
   useEffect(() => {
     if (!ready || !step) return
+    // to the floor the routine happens on (getting dressed stays where she is)
+    if (step !== 'wake') {
+      const lvl = levelFor(step)
+      if (lvl && lvl !== useLayout.getState().levelId) useLayout.getState().setLevel(lvl)
+    }
     setStep(step)
+    // yoga in an exercise outfit (her own outfit back afterwards)
+    const own = useView.getState().outfits[0]
+    if (step === 'yoga' && !EXERCISE.includes(own as WomanOutfit)) useView.getState().setOutfit(0, 'w-yogaBlue')
     const start = performance.now()
     let held = 0
+    let undo: (() => void) | null = null
     const id = window.setInterval(() => {
       const me = peopleDebug.persons[0]
       const r = peopleDebug.routine
@@ -153,17 +345,24 @@ export default function Tour() {
       const at = !me || !r ? false
         : step === 'sleep' ? me.pose === 'lie' && me.activity === 'sleep' && (!night || r.outfit === night)
         : step === 'wake' ? !r.stage && !NIGHT.includes(r.outfit) && !me.walking
-        : step === 'tub' || step === 'shower' ? r.stage === 'bathe' && r.bath === step && !me.walking
+        : step === 'tub' || step === 'soak' || step === 'shower' ? r.stage === 'bathe' && r.bath === (step === 'soak' ? 'tub' : step) && !me.walking
         : step === 'wash' ? r.stage === 'wash' && me.activity === 'wash'
-        : me.activity === 'read'
+        : step === 'read' ? me.activity === 'read' && !me.walking
+        : me.activity === DOING[step] && (!me.walking || step === 'call')
+      // the devices come on once she gets there
+      if (at && !undo) undo = switchDevices(step)
       setSub(r?.stage ? r.stage : me?.walking ? 'walking' : '')
       if (!at) held = 0
       else if (!held) held = now
       const last = queue.at >= queue.steps.length - 1
-      const done = (held && now - held > HOLD[step] * 1000) || now - start > MAX_STEP * 1000
+      const done = (held && now - held > HOLD(step) * 1000) || now - start > MAX_STEP * 1000
       if (done && !last) setQueue((q) => (q.run === queue.run ? { ...q, at: q.at + 1 } : q))
     }, 400)
-    return () => window.clearInterval(id)
+    return () => {
+      window.clearInterval(id)
+      undo?.()
+      if (step === 'yoga' && useView.getState().outfits[0] !== own) useView.getState().setOutfit(0, own)
+    }
   }, [ready, step, queue.at, queue.run, queue.steps.length, night, setStep])
 
   const play = (steps: TourStep[], all: boolean) => setQueue((q) => ({ steps, at: 0, all, run: q.run + 1 }))
@@ -185,8 +384,18 @@ export default function Tour() {
     wash: '',
   }
   const btn = (on: boolean) => `min-h-8 truncate rounded-lg px-2 text-[12px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
+  const head = (g: string, extra?: string) => {
+    const isOpen = open.includes(g)
+    return (
+      <button type="button" aria-expanded={isOpen} onClick={() => toggle(g)} className="flex min-h-7 items-center gap-1 rounded-md px-1 text-left text-[11.5px] font-semibold text-ink-3 hover:text-ink" id={`tour-group-${g.replace(/\W+/g, '-').toLowerCase()}`}>
+        {isOpen ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}
+        <span className="truncate">{g}</span>
+        {extra && <span className="ml-auto shrink-0 truncate font-medium text-ink-3">{extra}</span>}
+      </button>
+    )
+  }
   return (
-    <div className={`glass fixed bottom-20 left-3 z-40 grid max-h-[calc(100dvh-7rem)] w-[300px] max-w-[calc(100vw-1.5rem)] gap-2.5 overflow-y-auto rounded-2xl ${min ? 'p-1.5' : 'p-3'}`} id="tour-panel">
+    <div className={`glass fixed bottom-20 left-3 z-40 grid max-h-[calc(100dvh-7rem)] w-[300px] max-w-[calc(100vw-1.5rem)] gap-2 overflow-y-auto rounded-2xl ${min ? 'p-1.5' : 'p-3'}`} id="tour-panel">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
@@ -208,53 +417,71 @@ export default function Tour() {
       </div>
       {!min && (
         <>
-      <div className="grid gap-1">
-        {ROUTINES.map((r) => {
-          const on = current === r.step
-          const note = on ? SUB[sub] ?? '' : ''
-          return (
-            <button
-              key={r.step}
-              type="button"
-              id={`tour-step-${r.step}`}
-              aria-pressed={on}
-              className={`flex min-h-8 items-center justify-between gap-2 rounded-lg px-2.5 text-left text-[12.5px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
-              onClick={() => play(stepsFor(r.step), false)}
-            >
-              <span className="truncate">{r.label}</span>
-              {note && <span className="shrink-0 text-[11px] font-medium opacity-80">{note}</span>}
-            </button>
-          )
-        })}
-      </div>
-      <div className="grid gap-1">
-        <span className="text-[11.5px] font-semibold text-ink-3">Outfit</span>
-        <div className="grid grid-cols-3 gap-1">
-          {WOMAN_OUTFITS.map((o) => (
-            <button key={o} type="button" id={`tour-${o}`} className={btn(o === outfit)} onClick={() => setOutfit(o)} title={o.slice(2)}>
-              {o.slice(2)}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="grid gap-1">
-        <span className="text-[11.5px] font-semibold text-ink-3">Nightwear</span>
-        <div className="grid grid-cols-4 gap-1">
-          {NIGHTWEAR.map((n) => (
-            <button key={n.label} type="button" id={`tour-night-${n.k ?? 'auto'}`} className={btn(night === n.k)} onClick={() => setNight(n.k)} title={n.label}>
-              {n.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <label className="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg bg-surface-2 px-2.5 text-[12.5px] font-semibold text-ink-2">
-        Slippers with nightwear
-        <input type="checkbox" id="tour-slippers" checked={slippers} onChange={(e) => setSlippers(e.target.checked)} className="size-4 accent-[var(--color-brand,#3346c4)]" />
-      </label>
-      <label className="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg bg-surface-2 px-2.5 text-[12.5px] font-semibold text-ink-2">
-        Keep her centered
-        <input type="checkbox" id="tour-follow" checked={follow} onChange={(e) => setFollow(e.target.checked)} className="size-4 accent-[var(--color-brand,#3346c4)]" />
-      </label>
+          {GROUPS.map((g) => {
+            const playing = g.items.find((r) => r.step === current)
+            return (
+              <div key={g.name} className="grid gap-1">
+                {head(g.name, playing && !open.includes(g.name) ? playing.label : undefined)}
+                {open.includes(g.name) &&
+                  g.items.map((r) => {
+                    const on = current === r.step
+                    const note = on ? SUB[sub] ?? '' : ''
+                    return (
+                      <button
+                        key={r.step}
+                        type="button"
+                        id={`tour-step-${r.step}`}
+                        aria-pressed={on}
+                        className={`flex min-h-8 items-center justify-between gap-2 rounded-lg px-2.5 text-left text-[12.5px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
+                        onClick={() => play(stepsFor(r.step), false)}
+                      >
+                        <span className="truncate">{r.label}</span>
+                        {note && <span className="shrink-0 text-[11px] font-medium opacity-80">{note}</span>}
+                      </button>
+                    )
+                  })}
+              </div>
+            )
+          })}
+          <div className="grid gap-1">
+            {head('Outfit', outfit.slice(2))}
+            {open.includes('Outfit') && (
+              <div className="grid max-h-56 gap-1.5 overflow-y-auto">
+                {OUTFIT_GROUPS.map((og) => (
+                  <div key={og.name} className="grid gap-1">
+                    <span className="px-1 text-[11px] font-medium text-ink-3">{og.name}</span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {og.list.map((o) => (
+                        <button key={o} type="button" id={`tour-${o}`} className={btn(o === outfit)} onClick={() => setOutfit(o)} title={o.slice(2)}>
+                          {o.slice(2)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="grid gap-1">
+            {head('Nightwear', NIGHTWEAR.find((n) => n.k === night)?.label)}
+            {open.includes('Nightwear') && (
+              <div className="grid grid-cols-4 gap-1">
+                {NIGHTWEAR.map((n) => (
+                  <button key={n.label} type="button" id={`tour-night-${n.k ?? 'auto'}`} className={btn(night === n.k)} onClick={() => setNight(n.k)} title={n.label}>
+                    {n.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <label className="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg bg-surface-2 px-2.5 text-[12.5px] font-semibold text-ink-2">
+            Slippers with nightwear
+            <input type="checkbox" id="tour-slippers" checked={slippers} onChange={(e) => setSlippers(e.target.checked)} className="size-4 accent-[var(--color-brand,#3346c4)]" />
+          </label>
+          <label className="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg bg-surface-2 px-2.5 text-[12.5px] font-semibold text-ink-2">
+            Keep her centered
+            <input type="checkbox" id="tour-follow" checked={follow} onChange={(e) => setFollow(e.target.checked)} className="size-4 accent-[var(--color-brand,#3346c4)]" />
+          </label>
         </>
       )}
     </div>

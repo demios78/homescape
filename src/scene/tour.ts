@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { RoutineKind } from '@/model/people'
 import type { Outfit } from './baseOutfits'
 
 /**
@@ -6,7 +7,10 @@ import type { Outfit } from './baseOutfits'
  * night, the clock, the water and her spot from here instead of HA, so every routine can be shown one after another.
  * `night` is the nightwear she changes into (null: a different one each night). Holds no three code.
  */
-export type TourStep = 'sleep' | 'wake' | 'tub' | 'shower' | 'wash' | 'read'
+export type TourStep = 'sleep' | 'wake' | 'tub' | 'soak' | 'shower' | 'wash' | 'read' | RoutineKind
+const OWN = ['sleep', 'wake', 'tub', 'soak', 'shower', 'wash', 'read']
+/** Steps whose spot comes from model/people.ts > routineSpot (the rest are her own routines in People.tsx) */
+export const isRoutine = (s: TourStep | null): s is RoutineKind => s != null && !OWN.includes(s)
 
 interface TourState {
   step: TourStep | null

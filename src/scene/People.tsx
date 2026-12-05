@@ -7,7 +7,7 @@ import { useHa } from '@/ha/store'
 import { besideDoor, frontDoor } from '@/model/geometry'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { useWaterRunning } from './kit/water'
-import { bathSpots, changeSpot, dressingSpot, faucetSpots, planPeople, readSeat, route, tourBed, type Activity, type Bath, type PeoplePlan, type Pose, type Spot } from '@/model/people'
+import { bathSpots, changeSpot, dressingSpot, faucetSpots, planPeople, readSeat, route, routineSpot, tourBed, type Activity, type Bath, type PeoplePlan, type Pose, type Spot } from '@/model/people'
 import type { Level } from '@/model/types'
 import * as THREE from 'three'
 import { isWoman, type PersonOutfit, useView } from './camera'
@@ -16,7 +16,7 @@ import { Human } from './Human'
 import { animateHuman, type HumanRefs } from './humanAnim'
 import { GOWN_LOOK, LOOKS, SUIT_LOOK } from './humanModel'
 import { useAmbient } from './kit/effects'
-import { useTour } from './tour'
+import { isRoutine, useTour } from './tour'
 import type { Outfit } from './baseOutfits'
 
 /*
@@ -340,6 +340,39 @@ function duvetAt(level: Level, s: { x: number; z: number }) {
 }
 const WATER = new THREE.MeshStandardMaterial({ color: '#9cc9df', transparent: true, opacity: 0.78, roughness: 0.08 })
 
+/** Candles for her long soak (the routine tour): three pillar candles on the tub's back rim, flames flickering */
+const WAX = new THREE.MeshStandardMaterial({ color: '#f3ead8', roughness: 0.7 })
+const FLAME = new THREE.MeshBasicMaterial({ color: '#ffc96b' })
+const CANDLES: [number, number][] = [
+  [-0.56, 0.1],
+  [-0.45, 0.07],
+  [0.58, 0.12],
+]
+function TubCandles({ level }: { level: Level }) {
+  const tub = level.items.find((i) => i.kind === 'bathtub')
+  const flames = useRef<(THREE.Mesh | null)[]>([])
+  useAmbient(Boolean(tub))
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    flames.current.forEach((f, k) => f?.scale.set(1, 0.85 + 0.25 * Math.sin(t * 11 + k * 2.1) * Math.sin(t * 5.3 + k), 1))
+  })
+  if (!tub) return null
+  return (
+    <group position={[tub.x, tub.y ?? 0, tub.z]} rotation-y={tub.rot}>
+      {CANDLES.map(([x, h], k) => (
+        <group key={k} position={[x, 0.55, -0.33]}>
+          <mesh material={WAX} position={[0, h / 2, 0]} raycast={() => {}}>
+            <cylinderGeometry args={[0.025, 0.025, h, 14]} />
+          </mesh>
+          <mesh ref={(m) => void (flames.current[k] = m)} material={FLAME} position={[0, h + 0.018, 0]} raycast={() => {}}>
+            <coneGeometry args={[0.008, 0.032, 8]} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
+
 function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   const outfits = useView((s) => s.outfits)
   const wi = outfits.slice(0, MAX).findIndex(isWoman)
@@ -349,7 +382,9 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   const slippers = useTour((s) => s.slippers)
   const flow = useWaterRunning()
   // the routine tour runs the water itself (dev/Tour.tsx)
-  const water = tour === 'tub' || tour === 'shower' ? 'shower' : tour === 'wash' ? 'sink' : tour ? 'none' : flow
+  const water = tour === 'tub' || tour === 'soak' || tour === 'shower' ? 'shower' : tour === 'wash' ? 'sink' : tour ? 'none' : flow
+  // tour steps that end in her bed (she changes into nightwear for them)
+  const bedTour = tour === 'sleep' || tour === 'readBed'
   const baths = useMemo(() => bathSpots(level), [level])
   const faucets = useMemo(() => faucetSpots(level), [level])
   const routine = useRef<Routine | null>(null)
@@ -389,7 +424,11 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     for (const s of spots) {
       let best = -1
       let bd = Infinity
-      for (const i of free) {
+      // the routine tour's spot is hers (the nearest person could be someone else, who then leaves)
+      const hers = tour != null && wi >= 0 && away < 0 && s === spots[0]
+      if (hers && ws[wi]) best = wi
+      else for (const i of free) {
+        if (hers) break
         const w = ws[i]!
         const d = same(w.target, s) ? -1 : Math.hypot(w.x - s.x, w.z - s.z)
         if (d < bd) {
@@ -399,7 +438,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       }
       if (best < 0) {
         // New person: in place on first load, entering through the front door when arriving later
-        best = ws.findIndex((w, i) => !w && !assigned.has(i) && i !== away)
+        best = hers ? wi : ws.findIndex((w, i) => !w && !assigned.has(i) && i !== away)
         if (best < 0) continue
         const start = firstTime || !door ? { x: s.x, z: s.z } : door
         const w = newWalker(s, start, firstTime || !door, best)
@@ -428,7 +467,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     invalidate()
     }
     assign.current()
-  }, [plan, level, invalidate, wi])
+  }, [plan, level, invalidate, wi, tour])
   // another person in her outfits (or none): the routine starts over
   useEffect(() => {
     routine.current = null
@@ -458,7 +497,8 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     const toBath = () => {
       // shower and tub take turns when the home has both
       const kinds = [...new Set(baths.map((b) => b.kind))]
-      const kind = (tour === 'tub' || tour === 'shower') && kinds.includes(tour) ? tour : kinds[turns.current++ % kinds.length]
+      const want = tour === 'soak' ? 'tub' : tour
+      const kind = (want === 'tub' || want === 'shower') && kinds.includes(want) ? want : kinds[turns.current++ % kinds.length]
       const bath = near(baths.filter((b) => b.kind === kind), (b) => b.change)
       // she undresses into the towel at the first closet on the way (or just inside the bathroom door)
       const spot = dressingSpot(level, { x: w!.x, z: w!.z }, bath)
@@ -489,13 +529,13 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       return
     }
     // the tour moved on: a change for bed (or out of bed) not wanted any more stops before she swaps clothes
-    if (R && ((tour && tour !== 'sleep' && R.stage === 'bedChange') || (tour === 'sleep' && R.stage === 'wakeChange'))) {
+    if (R && ((tour && !bedTour && R.stage === 'bedChange') || (bedTour && R.stage === 'wakeChange'))) {
       end()
       return
     }
     // getting into bed when the bed is no longer her spot (morning, the tour moved on): the plan takes her from there
     const intoBed = R?.stage === 'bedSlippers' || R?.stage === 'bedSit' || R?.stage === 'bedLie'
-    if (intoBed && (!R.keep || (tour && tour !== 'sleep') || !plan.spots.some((s) => same(s, R.keep!)))) {
+    if (intoBed && (!R.keep || (tour && !bedTour) || !plan.spots.some((s) => same(s, R.keep!)))) {
       end()
       return
     }
@@ -504,10 +544,11 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       else if (water === 'shower' && baths.length) toBath()
       // bedtime: to the wardrobe first, out of her clothes and into nightwear; in the morning the other way round
       // (the tour's night dress picked while she is in another one: she changes again)
-      else if ((!nightwear || (tourNight && nightwear !== tourNight)) && w.target.pose === 'lie') {
+      // (lying anywhere but a bed, on a sun lounger, is not bedtime)
+      else if ((!nightwear || (tourNight && nightwear !== tourNight)) && w.target.pose === 'lie' && w.target.use === 'bed') {
         bed.current = w.target
         go('bedChange', null, { ...changeSpot(level, w.target), activity: 'undress' }, undefined, w.target)
-      } else if (nightwear && w.target.pose === 'lie' && w.lie < 0.5 && w.sit < 0.5 && !w.swing) toBed(w.target)
+      } else if (nightwear && w.target.pose === 'lie' && w.target.use === 'bed' && w.lie < 0.5 && w.sit < 0.5 && !w.swing) toBed(w.target)
       else if (nightwear && w.target.pose !== 'lie')
         go('wakeChange', null, { ...changeSpot(level, bed.current ?? w.target), activity: 'undress' }, undefined, w.target)
       if (routine.current) assign.current()
@@ -535,10 +576,10 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         if (doing(w, 'slippersOff', t) > base.SLIPPERS_OFF_TIME + 0.2) go('bedSit', null, R.dress!, [])
         break
       case 'bedSit':
-        if (doing(w, 'idle', t) > BED_SIT) go('bedLie', null, { ...R.keep!, activity: 'sleep' }, [])
+        if (doing(w, 'idle', t) > BED_SIT) go('bedLie', null, { ...R.keep!, activity: R.keep!.activity === 'read' ? 'read' : 'sleep' }, [])
         break
       case 'bedLie':
-        if (w.lie >= 1 && doing(w, 'sleep', t) > 3) end()
+        if (w.lie >= 1 && doing(w, w.target.activity ?? 'sleep', t) > 3) end()
         break
       case 'wash':
         if (water === 'shower' && baths.length) toBath()
@@ -626,7 +667,8 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       if (woman) {
         // the blanket is the duvet of the bed she lies in
         if (w.lie > 0.5) base.setBlanket(r, duvetAt(level, w))
-        base.animateBase(r, { ...anim, leg: base.BASE_LEG }, R ? WEAR[R.stage] : 'clothes')
+        // barefoot on the yoga mat (her shoes stay beside it)
+        base.animateBase(r, { ...anim, leg: base.BASE_LEG }, R ? WEAR[R.stage] : w.activity === 'yoga' ? 'barefoot' : 'clothes')
       }
       else animateHuman(r, anim)
     })
@@ -670,6 +712,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       <mesh ref={tubWater} visible={false} material={WATER} raycast={() => {}}>
         <boxGeometry args={[1.44, 0.34, 0.59]} />
       </mesh>
+      {tour === 'soak' && <TubCandles level={level} />}
     </>
   )
 }
@@ -689,8 +732,9 @@ export function usePeoplePlan() {
   const ha = useMemo(() => Object.values(entities).find((e) => e.entity_id.startsWith('alarm_control_panel.'))?.state, [entities])
   // the routine tour (dev/Tour.tsx): night for sleeping, otherwise an afternoon at home
   const tour = useTour((s) => s.step)
-  const alarm = tour === 'sleep' ? 'armed_night' : tour ? 'disarmed' : ha
-  const at = tour && tour !== 'sleep' ? new Date(now).setHours(14, 0, 0, 0) : now
+  const night = tour === 'sleep' || tour === 'readBed'
+  const alarm = night ? 'armed_night' : tour ? 'disarmed' : ha
+  const at = tour && !night ? new Date(now).setHours(14, 0, 0, 0) : now
   // The faucets run (house water flow in the sink range): someone washes dishes at the kitchen sink
   // (with the realistic woman at home she washes her hands instead: Crowd)
   const outfits = useView((s) => s.outfits)
@@ -700,9 +744,11 @@ export function usePeoplePlan() {
     if (!level) return null
     const p = planPeople({ level, entities, registry, alarm, now: at, residents, faucet })
     // a fresh light or motion would keep her up: the tour puts her in bed or in a chair itself
-    const seat = tour === 'read' ? readSeat(level) : tour === 'sleep' ? tourBed(level) : null
-    return seat ? { ...p, spots: [seat, ...p.spots.slice(1)] } : p
-  }, [level, entities, registry, alarm, at, residents, faucet, tour])
+    // her other routines: the spot for each (routineSpot)
+    const seat = tour === 'read' ? readSeat(level) : tour === 'sleep' ? tourBed(level) : isRoutine(tour) ? routineSpot(level, tour, now) : null
+    // (the tour shows her alone: nobody else for motion in other rooms)
+    return seat ? { ...p, count: 1, spots: [seat] } : p
+  }, [level, entities, registry, alarm, at, now, residents, faucet, tour])
   return { plan, level }
 }
 

@@ -689,7 +689,7 @@ export const humanMaterial = new THREE.MeshStandardMaterial({ vertexColors: true
 
 /* ---------- held props ---------- */
 
-export type PropName = 'phone' | 'book' | 'knife' | 'brush' | 'mug' | 'bowl' | 'glass'
+export type PropName = 'phone' | 'book' | 'knife' | 'brush' | 'mug' | 'bowl' | 'glass' | 'can' | 'dress'
 
 let props: Record<PropName, THREE.BufferGeometry> | null = null
 /** Hand props (from the right wrist; inside the fist): phone, open book, knife, toothbrush, mug, snack bowl, glass of water. */
@@ -730,6 +730,19 @@ export function propParts() {
     glass: bake([
       { g: cyl(0.033, 0.028, 0.11, 18), c: '#cfe3f2', p: [0, 0, 0] },
       { g: cyl(0.03, 0.026, 0.07, 18), c: '#8fc4ea', p: [0, -0.016, 0] },
+    ]),
+    // Watering can: a green body below the handle, a long spout forward with a rose at its tip
+    can: bake([
+      { g: cyl(0.07, 0.075, 0.17, 18), c: '#5f9a6a', p: [0, -0.12, 0] },
+      { g: torus(0.05, 0.008, Math.PI, 12), c: '#4d8357', p: [0, -0.03, 0], r: [0, Math.PI / 2, 0] },
+      { g: cyl(0.01, 0.014, 0.24, 8), c: '#5f9a6a', p: [0, -0.1, 0.14], r: [1.0, 0, 0] },
+      { g: cyl(0.025, 0.012, 0.03, 12), c: '#4d8357', p: [0, -0.02, 0.24], r: [1.0, 0, 0] },
+    ]),
+    // A dress on a hanger, held by the hook: the hanger bar, then the bodice and a flared skirt hanging below
+    dress: bake([
+      { g: cyl(0.004, 0.004, 0.17, 6), c: '#b08a5a', p: [0, -0.03, 0], r: [0, 0, Math.PI / 2] },
+      { g: rbox(0.12, 0.14, 0.012, 0.005), c: '#c8536a', p: [0, -0.1, 0] },
+      { g: cyl(0.06, 0.13, 0.24, 4), c: '#b9455d', p: [0, -0.29, 0], r: [0, Math.PI / 4, 0], s: [1, 1, 0.12] },
     ]),
   }
   return props
