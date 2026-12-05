@@ -471,7 +471,11 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     const toBed = (bedSpot: Spot) => {
       const ax = Math.cos(bedSpot.rot)
       const az = -Math.sin(bedSpot.rot)
-      const side = (w!.x - bedSpot.x) * ax + (w!.z - bedSpot.z) * az >= 0 ? 1 : -1
+      // her own side of a double bed (the spot's offset from the bed's middle), so she never crosses it; a single bed from
+      // the side she comes from
+      const bedItem = level.items.filter((i) => i.kind === 'bed').sort((a, b) => Math.hypot(a.x - bedSpot.x, a.z - bedSpot.z) - Math.hypot(b.x - bedSpot.x, b.z - bedSpot.z))[0]
+      const off = bedItem ? (bedSpot.x - bedItem.x) * ax + (bedSpot.z - bedItem.z) * az : 0
+      const side = Math.abs(off) > 0.1 ? Math.sign(off) : (w!.x - bedSpot.x) * ax + (w!.z - bedSpot.z) * az >= 0 ? 1 : -1
       const rot = Math.atan2(side * ax, side * az)
       const at = (d: number) => ({ x: bedSpot.x + ax * side * d, z: bedSpot.z + az * side * d })
       const sit: Spot = { ...bedSpot, ...at(0.3), y: 0.5, rot, pose: 'sit', lean: 0, activity: 'idle' }

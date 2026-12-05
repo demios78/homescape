@@ -1,3 +1,4 @@
+import { useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { PROP_AT } from './Human'
@@ -528,9 +529,11 @@ interface Base {
   /** Whether her shoes were on last frame, and shoes left on the floor per outfit */
   shoesOn: boolean
   parked: Map<Outfit, THREE.Group>
-  /** The blanket in bed and the pull it was last draped for */
+  /** The blanket in bed and the edge it was last draped for */
   blanket: THREE.Mesh
   drape: string
+  /** Hides her below the blanket's edge in bed (world plane on her skin, clothes and shoes; far away otherwise) */
+  clip: THREE.Plane
 }
 
 function build(): Base {
@@ -562,6 +565,8 @@ function build(): Base {
   sculpt(geo)
   skinWeights(geo)
   geo.setAttribute('rest', geo.attributes.position.clone())
+  const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), OFF)
+  SKIN.clippingPlanes = [clip]
   const mesh = new THREE.SkinnedMesh(geo, SKIN)
   mesh.castShadow = true
   mesh.frustumCulled = false
@@ -616,9 +621,21 @@ function build(): Base {
   refs.blanket.add(blanket)
   const rig: BodyRig = { geo, skeleton: mesh.skeleton, bindMatrix: mesh.bindMatrix }
   const tw = towel(rig)
+  clipped(tw.mesh, clip)
   root.add(tw.mesh)
   wrapTowel(tw, 0)
-  return { refs, old: skeleton(OLD_DIMS), face, digits, rig, bodyIndex: Array.from(geo.index!.array), bodyKey: '', outfit: null, dressed: null, towel: tw, state: new Map(), slippers: true, shoesOn: false, parked: new Map(), blanket, drape: '' }
+  return { refs, old: skeleton(OLD_DIMS), face, digits, rig, bodyIndex: Array.from(geo.index!.array), bodyKey: '', outfit: null, dressed: null, towel: tw, state: new Map(), slippers: true, shoesOn: false, parked: new Map(), blanket, drape: '', clip }
+}
+
+/** The clipping plane constant that hides nothing (out of bed) */
+const OFF = 1e6
+/** Her materials take the plane that hides her under the blanket */
+function clipped<T extends THREE.Object3D>(o: T, clip: THREE.Plane): T {
+  o.traverse((c) => {
+    const m = (c as THREE.Mesh).material
+    for (const x of Array.isArray(m) ? m : m ? [m] : []) x.clippingPlanes = [clip]
+  })
+  return o
 }
 
 /** Prop offset from the stylized hand's grip to hers (right hand: the palm faces +x) */
@@ -736,8 +753,12 @@ export function undressTime(outfit: Outfit | null) {
 }
 /** Seconds to bend down, step out of her slippers beside the bed and stand up again */
 export const SLIPPERS_OFF_TIME = 2.4
-/** Seconds to pull the blanket up to her waist once she lies in bed */
-const BLANKET_PULL = [0.4, 2.2]
+/**
+ * The blanket's leading edge in her lying frame (z: 0.82 - body height) over time in bed: it comes up over her legs to the
+ * thighs, her hands take it there and draw it to her waist, then rest on her stomach.
+ */
+const EDGE = { feet: 0.9, thighs: 0.1, waist: -0.26 }
+const edgeAt = (age: number) => (age < 1.25 ? lerp(EDGE.feet, EDGE.thighs, span(age, 0.35, 1.2)) : lerp(EDGE.thighs, EDGE.waist, span(age, 1.25, 2.4)))
 /** Seconds to wrap the towel on after the shower or bath (the end of undressing) */
 export const TOWEL_ON_TIME = 2.5
 /** Seconds to unwrap the towel and hang it up */
@@ -826,16 +847,19 @@ function slippersOff(b: Base, t: number, look: Look) {
  * The blanket over her in bed, in her own frame while lying (feet toward +z, head toward -z): from below her feet up to
  * `edge`, draped over her legs and hips and falling to the mattress at the sides; the leading edge folded over.
  */
-const DRAPE = { cols: 18, rows: 26, half: 0.46, foot: 1.02, waist: -0.2 }
-function drapeBlanket(g: THREE.BufferGeometry, seatY: number, pull: number) {
-  const { cols, rows, half, foot, waist } = DRAPE
-  const edge = foot - 0.1 + (waist - foot + 0.1) * pull
-  // her height above the mattress along her body (toes up, shins, knees, thighs, hips)
-  const body = (z: number) => {
-    const k = [[1.0, 0.04], [0.88, 0.1], [0.74, 0.075], [0.5, 0.1], [0.32, 0.115], [0.08, 0.14], [-0.1, 0.17], [-0.3, 0.15]]
-    for (let i = 1; i < k.length; i++) if (z >= k[i][0]) return k[i][1] + ((k[i - 1][1] - k[i][1]) * (z - k[i][0])) / (k[i - 1][0] - k[i][0])
-    return 0.15
-  }
+const DRAPE = { cols: 18, rows: 26, half: 0.46, foot: 1.04 }
+/** Her front above the seat height along her lying body (measured on the mesh: toes up, shins, knees, thighs, hips, stomach) */
+const PROFILE = [[1.04, 0.05], [0.9, 0.17], [0.8, 0.2], [0.68, 0.15], [0.5, 0.15], [0.32, 0.165], [0.1, 0.2], [-0.1, 0.235], [-0.24, 0.255], [-0.4, 0.26]]
+const bodyAt = (z: number) => {
+  for (let i = 1; i < PROFILE.length; i++)
+    if (z >= PROFILE[i][0]) return PROFILE[i][1] + ((PROFILE[i - 1][1] - PROFILE[i][1]) * (z - PROFILE[i][0])) / (PROFILE[i - 1][0] - PROFILE[i][0])
+  return PROFILE[PROFILE.length - 1][1]
+}
+/** The blanket's top over her at z (its thickness over her front) */
+const blanketTop = (seatY: number, z: number) => seatY + bodyAt(z) + 0.025
+function drapeBlanket(g: THREE.BufferGeometry, seatY: number, edge: number) {
+  const { cols, rows, half, foot } = DRAPE
+  const body = bodyAt
   const pos = g.attributes.position as THREE.BufferAttribute
   for (let r = 0; r <= rows; r++) {
     const v = r / rows
@@ -843,10 +867,10 @@ function drapeBlanket(g: THREE.BufferGeometry, seatY: number, pull: number) {
     const top = body(z)
     for (let c = 0; c <= cols; c++) {
       const x = -half + (2 * half * c) / cols
-      const fall = ss(0.42, 0.16, Math.abs(x))
+      const fall = ss(0.44, 0.18, Math.abs(x))
       // a rolled fold along the leading edge
-      const fold = r === rows ? 0.018 : r === rows - 1 ? 0.012 : 0
-      pos.setXYZ(r * (cols + 1) + c, x, seatY + 0.028 + top * fall + 0.012 * (1 - fall) + fold, z)
+      const fold = r === rows ? 0.02 : r === rows - 1 ? 0.014 : 0
+      pos.setXYZ(r * (cols + 1) + c, x, seatY + 0.04 + (top - 0.015) * fall + fold, z)
     }
   }
   pos.needsUpdate = true
@@ -857,7 +881,7 @@ function blanketMesh() {
   const { cols, rows } = DRAPE
   const g = new THREE.PlaneGeometry(1, 1, cols, rows)
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#8f9ef0', roughness: 0.95, side: THREE.DoubleSide }))
-  m.castShadow = true
+  // receives the room's shadows but casts none (self-shadowing striped it and made it darker than the duvet)
   m.receiveShadow = true
   m.raycast = () => {}
   return m
@@ -889,7 +913,9 @@ function park(b: Base) {
   unpark(b, b.outfit)
   const g = new THREE.Group()
   for (const m of shoes.meshes) {
-    const c = new THREE.Mesh(m.geometry.clone(), m.material)
+    // their own material: her clipping plane must not cut them off on the floor
+    const c = new THREE.Mesh(m.geometry.clone(), (m.material as THREE.Material).clone())
+    ;(c.material as THREE.Material).clippingPlanes = null
     c.castShadow = true
     c.raycast = () => {}
     g.add(c)
@@ -904,7 +930,10 @@ function unpark(b: Base, outfit: Outfit) {
   const g = b.parked.get(outfit)
   if (!g) return
   g.removeFromParent()
-  g.children.forEach((c) => (c as THREE.Mesh).geometry.dispose())
+  g.children.forEach((c) => {
+    ;(c as THREE.Mesh).geometry.dispose()
+    ;((c as THREE.Mesh).material as THREE.Material).dispose()
+  })
   b.parked.delete(outfit)
 }
 /** Takes away shoes left on the floor except those of these outfits (her day outfit changed) */
@@ -1001,8 +1030,8 @@ export function setOutfit(r: HumanRefs, outfit: Outfit | null, slippers = true) 
   b.rig.geo.setIndex(Array.from(b.bodyIndex))
   b.dressed = outfit ? dress(b.rig, outfit, slippers) : null
   b.shoesOn = false
-  for (const g of b.dressed?.garments ?? []) b.refs.root.add(g.mesh)
-  for (const m of b.dressed?.shoes?.meshes ?? []) b.refs.root.add(m)
+  for (const g of b.dressed?.garments ?? []) b.refs.root.add(clipped(g.mesh, b.clip))
+  for (const m of b.dressed?.shoes?.meshes ?? []) b.refs.root.add(clipped(m, b.clip))
   b.state.clear()
   b.bodyKey = ''
 }
@@ -1054,23 +1083,30 @@ export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes') 
       reachArm(b, 1, w, s.activity)
     }
   }
-  // in bed: the blanket comes up from her feet to her waist, her hands drawing its edge up
+  // in bed: the blanket comes up over her legs, her hands take its edge at her thighs and draw it to her waist, then rest
+  // on her stomach; whatever of her is under the blanket is not drawn (the plane follows the edge)
   r.blanket.position.set(0, 0, 0)
   r.blanket.scale.set(1, 1, 1)
+  b.clip.set(v1.set(0, 1, 0), OFF)
   if (r.blanket.visible) {
     const age = s.activity === 'sleep' ? s.actAge * Math.min(1, s.act * 2) : 0
-    const pull = s.activity === 'sleep' ? span(age, BLANKET_PULL[0], BLANKET_PULL[1]) : 0.08
-    const key = `${s.seatY.toFixed(3)}:${pull.toFixed(3)}`
+    const edge = s.activity === 'sleep' ? edgeAt(age) : EDGE.feet
+    const key = `${s.seatY.toFixed(3)}:${edge.toFixed(3)}`
     if (key !== b.drape) {
       b.drape = key
-      drapeBlanket(b.blanket.geometry, s.seatY, pull)
+      drapeBlanket(b.blanket.geometry, s.seatY, edge)
     }
-    const grip = s.lie * span(age, 0.1, BLANKET_PULL[0]) * (1 - span(age, BLANKET_PULL[1], BLANKET_PULL[1] + 0.6))
-    if (grip > 0.01) {
-      r.root.updateMatrixWorld(true)
-      const z = DRAPE.foot - 0.1 + (DRAPE.waist - DRAPE.foot + 0.1) * pull
-      for (const i of [0, 1]) handTo(b, i, 0.17, s.seatY + 0.16, z, [0.6, 0.4, -0.2], grip)
+    r.root.updateMatrixWorld(true)
+    const grip = s.lie * span(age, 0.85, 1.25) * (1 - span(age, 2.4, 2.9))
+    const rest = s.lie * span(age, 2.5, 3.3)
+    for (const i of [0, 1]) {
+      handTo(b, i, 0.17, blanketTop(s.seatY, edge) + 0.02, edge - 0.05, [0.8, -0.2, -0.5], grip)
+      handTo(b, i, 0.1, s.seatY + 0.27, -0.34 + (i ? 0.04 : 0), [0.9, -0.3, -0.5], rest)
     }
+    // the plane: hides z > edge (a little under the fold) in her own frame
+    const axis = v2.setFromMatrixColumn(r.root.matrixWorld, 2).normalize()
+    const origin = v3.setFromMatrixPosition(r.root.matrixWorld)
+    b.clip.set(axis.clone().negate(), axis.dot(origin) + edge + 0.02)
   }
   applyLook(b, look)
   // stepping out of her shoes leaves them on the floor; putting the same pair on picks them up
@@ -1080,8 +1116,16 @@ export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes') 
   b.shoesOn = on
 }
 
+/** Local clipping planes on (the one hiding her under the blanket); a module function, the renderer comes from a hook */
+function enableClipping(gl: THREE.WebGLRenderer) {
+  gl.localClippingEnabled = true
+}
+
 export function BaseHuman({ register, outfit = 'crop', slippers = true }: { register: (r: HumanRefs | null) => void; outfit?: Outfit | null; slippers?: boolean }) {
   const base = useMemo(() => build(), [])
+  // the plane hiding her under the blanket is a local clipping plane
+  const gl = useThree((s) => s.gl)
+  useEffect(() => enableClipping(gl), [gl])
   useEffect(() => {
     bases.set(base.refs, base)
     register(base.refs)

@@ -686,10 +686,16 @@ export function tourBed(level: Level): Spot | null {
   return s ? { ...s, activity: 'sleep' } : null
 }
 
-/** A seat to read in (the routine tour): an armchair first, then a sofa, then any chair not at a desk or table. */
+/**
+ * A seat to read in (the routine tour): in the room of the tour's bed first (a sofa, then an armchair), else an armchair,
+ * then a sofa, then any chair not at a desk or table.
+ */
 export function readSeat(level: Level): Spot | null {
+  const bedRoom = level.rooms.find((r) => r.id === bedSpots(level)[0]?.roomId)
+  const near = bedRoom ? seats(level, bedRoom) : []
   const all = level.rooms.flatMap((r) => seats(level, r))
-  const s = all.find((x) => x.use === 'armchair') ?? all.find((x) => x.use === 'sofa') ?? all.find((x) => x.use === 'chair')
+  const s =
+    near.find((x) => x.use === 'sofa') ?? near.find((x) => x.use === 'armchair') ?? all.find((x) => x.use === 'armchair') ?? all.find((x) => x.use === 'sofa') ?? all.find((x) => x.use === 'chair')
   return s ? { ...s, activity: 'read' } : null
 }
 

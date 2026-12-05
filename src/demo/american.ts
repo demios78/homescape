@@ -508,6 +508,8 @@ function upperFloor(): Level {
   wall(master, 'back', -5.6, 'dresser', { ...bind('light.us_master_dresser'), top: '#ffffff', body: '#8a5a3b' })
   put('diffuser', -5.25, 4.3, 0, { ...bind('humidifier.us_master_diffuser', 'light.us_master_diffuser_light'), y: 0.81, led: 'strip' })
   put('armchair', -2.5, 9.3, PI)
+  // a sofa at the foot of the bed facing the TV (the routine tour reads here, next to the bed)
+  put('sofa', -3.7, 7.1, PI / 2, { body: '#9aa3b5' })
   put('floorLamp', -3.35, 9.6, 0, bind('light.us_master_floor_lamp'))
   put('airPurifier', -6.6, 4.45, 0, bind('fan.us_master_air_purifier', 'sensor.us_master_pm25'))
   put('ceilingFan', -4.3, 7, 0, { ...bind('fan.us_master_ceiling_fan', 'light.us_master_fan_light'), len: 1.4, variant: '4', led: 'under', top: '#7a5236', body: '#2a2c33' })

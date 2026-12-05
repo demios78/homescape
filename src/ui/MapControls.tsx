@@ -88,6 +88,7 @@ const WOMAN: [PersonOutfit, string, string][] = [
   ['w-cottonCorset', t('Peplum'), t('Woman: white corset top with a peplum and jeans')],
   ['w-bustier', t('Bustier'), t('Woman: white bustier and beige trousers')],
   ['w-underbust', t('Underbust'), t('Woman: tube top, red underbust corset and black trousers')],
+  ['w-reindeer', t('Reindeer'), t('Woman: reindeer Christmas sweater and gold glitter pajama pants')],
 ]
 
 const STREET_ROWS: [keyof StreetKinds, string][] = [

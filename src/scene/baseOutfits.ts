@@ -10,8 +10,8 @@ import * as THREE from 'three'
  * Body triangles well inside an opaque garment are hidden (no skin poking through when a joint bends).
  */
 
-export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust'
-export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust']
+export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer'
+export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer']
 /** What she changes into for the night (a different one each night) */
 export const SLEEPWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas']
 /** Outfits that come off in one piece over the head (no trousers or skirt pushed down) */
@@ -469,6 +469,7 @@ const SHOES: Partial<Record<Outfit, { style: ShoeStyle; color: string; sole?: st
   chemise: { style: 'slipper', color: '#d9a3ad', sole: '#efe3e1' },
   nightgown: { style: 'slipper', color: '#efe7dc', sole: '#d9cfc2' },
   pajamas: { style: 'slipper', color: '#b7a3d3', sole: '#ece7f2' },
+  reindeer: { style: 'bootie', color: '#8a1520' },
 }
 /** Foot bones in BaseHuman's skeleton order (right x < 0, left) */
 const FOOT_BONE = [7, 13]
@@ -1409,7 +1410,291 @@ function underbust(rig: BodyRig): Dressed {
   return { garments: [tube, corset, trousers] }
 }
 
-const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust }
+/* ---------- the reindeer sweater ---------- */
+
+let cableTex: THREE.Texture | null = null
+/** Red cable knit: a rope cable between purl ribs, repeating across */
+function cable() {
+  if (cableTex) return cableTex
+  const N = 32
+  cableTex = tile(N, (i, j) => {
+    const w = Math.sin((j / N) * Math.PI * 2)
+    const a = Math.abs(i - 16 - 5 * w)
+    const b = Math.abs(i - 16 + 5 * w)
+    // the strand in front at each crossing is lit, the one behind shaded
+    const front = w > 0 ? a : b
+    const back = w > 0 ? b : a
+    if (front < 2.6) return front < 1.2 ? [196, 52, 56] : [170, 38, 44]
+    if (back < 2.6) return [120, 22, 28]
+    if (i < 3 || i > 29) return j % 4 < 2 ? [126, 24, 30] : [142, 28, 34]
+    return (i + j) % 3 ? [150, 30, 36] : [138, 26, 32]
+  })
+  return cableTex
+}
+let glitterTex: THREE.Texture | null = null
+/** Gold glitter: a warm gold with scattered bright and dark sequin flecks */
+function glitter() {
+  if (glitterTex) return glitterTex
+  let seed = 7
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  glitterTex = tile(32, () => {
+    const r = rnd()
+    if (r > 0.86) return [255, 238, 176]
+    if (r < 0.14) return [128, 96, 40]
+    const k = 0.85 + rnd() * 0.25
+    return [Math.min(255, 206 * k), Math.min(255, 168 * k), Math.min(255, 86 * k)]
+  })
+  return glitterTex
+}
+
+/** Rigid bits stuck onto a garment (pompoms, tinsel, eyes, felt antlers), each part weighted fully to one bone */
+function trims(rig: BodyRig, parts: { geo: THREE.BufferGeometry; color: (p: V, k: number) => string; bone: number }[], off: Garment['off'], lo: number, hi: number, rough: number, metal = 0): Garment {
+  const P: number[] = []
+  const C: number[] = []
+  const SI: number[] = []
+  const SW: number[] = []
+  const col = new THREE.Color()
+  const v = new THREE.Vector3()
+  for (const part of parts) {
+    const g = part.geo.index ? part.geo.toNonIndexed() : part.geo
+    const pos = g.attributes.position
+    for (let k = 0; k < pos.count; k++) {
+      v.fromBufferAttribute(pos, k)
+      P.push(v.x, v.y, v.z)
+      col.set(part.color(v, k))
+      C.push(col.r, col.g, col.b)
+      SI.push(part.bone, 0, 0, 0)
+      SW.push(1, 0, 0, 0)
+    }
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3))
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4))
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4))
+  geo.computeVertexNormals()
+  const mat = material(rough)
+  mat.metalness = metal
+  const mesh = skinned(geo, mat, rig)
+  return { mesh, rest: new Float32Array(P), off, lo, hi, covers: [], shell: true }
+}
+
+/** Her front surface: where a ray from the front at (x, y) meets the torso first (the arms hanging beside it left out) */
+function frontSurface(rig: BodyRig) {
+  const pos = rig.geo.attributes.position
+  const si = rig.geo.attributes.skinIndex
+  const sw = rig.geo.attributes.skinWeight
+  const idx = rig.geo.index!.array
+  const torso = (v: number) => {
+    let top = 0
+    for (let j = 1; j < 4; j++) if (sw.getComponent(v, j) > sw.getComponent(v, top)) top = j
+    return si.getComponent(v, top) <= 2
+  }
+  const tris: number[] = []
+  for (let t = 0; t < idx.length; t += 3) {
+    const [a, b, c] = [idx[t], idx[t + 1], idx[t + 2]]
+    if (pos.getZ(a) > 0 && pos.getY(a) > 0.8 && pos.getY(a) < 1.5 && torso(a) && torso(b) && torso(c)) tris.push(a, b, c)
+  }
+  return (x: number, y: number) => {
+    let z = -1
+    for (let t = 0; t < tris.length; t += 3) {
+      const ax = pos.getX(tris[t]), ay = pos.getY(tris[t])
+      const bx = pos.getX(tris[t + 1]), by = pos.getY(tris[t + 1])
+      const cx = pos.getX(tris[t + 2]), cy = pos.getY(tris[t + 2])
+      const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+      if (Math.abs(d) < 1e-12) continue
+      const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d
+      const v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d
+      if (u < 0 || v < 0 || u + v > 1) continue
+      z = Math.max(z, u * pos.getZ(tris[t]) + v * pos.getZ(tris[t + 1]) + (1 - u - v) * pos.getZ(tris[t + 2]))
+    }
+    return z < 0 ? 0.1 : z
+  }
+}
+
+/** A fuzzy ball: a sphere with every vertex pushed in or out a little (a yarn pompom, or spiky tinsel with `spike`) */
+function fuzzBall(r: number, at: V, spike = 0.2, seed = 1) {
+  const g = new THREE.IcosahedronGeometry(r, 3)
+  const pos = g.attributes.position
+  const n = new THREE.Vector3()
+  let s = seed * 9301 + 49297
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+  for (let i = 0; i < pos.count; i++) {
+    n.fromBufferAttribute(pos, i)
+    const k = 1 + (rnd() - 0.35) * spike
+    pos.setXYZ(i, at.x + n.x * k, at.y + n.y * k, at.z + n.z * k)
+  }
+  return g
+}
+
+/**
+ * Ugly Christmas sweater: a red cable knit V neck with a round window over her right breast, ringed with green tinsel, her
+ * skin inside it made into a reindeer face (googly eyes, a red pompom nose on the peak), felt antlers above it, pompoms
+ * along the neckline and tinsel pompoms at the hem; with loose gold glitter pajama pants.
+ */
+function reindeer(rig: BodyRig): Dressed {
+  // the peak of her right breast (x < 0): the window's center and the nose
+  const pos = rig.geo.attributes.position
+  const peak = new THREE.Vector3(-0.09, 1.25, 0)
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i)
+    const y = pos.getY(i)
+    if (x < -0.03 && x > -0.16 && y > 1.15 && y < 1.34 && pos.getZ(i) > peak.z) peak.set(x, y, pos.getZ(i))
+  }
+  const R = 0.068
+  const surf = frontSurface(rig)
+  const neckV = (ax: number) => Math.min(1.255 + 1.7 * ax, 1.45)
+  const sweater = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      const neck = (p.z > 0 ? neckV(ax) : 1.43) - p.y
+      const window = p.z > 0.02 ? Math.hypot(p.x - peak.x, p.y - peak.y) - R : 1
+      return Math.min(p.y - 0.9, neck, 0.6 - ax, window)
+    },
+    offset: (p) => (p.y < 0.95 || Math.abs(p.x) > 0.57 ? 0.012 : 0.009),
+    // ribbed hem and cuffs a shade darker
+    color: (p) => (p.y < 0.95 || Math.abs(p.x) > 0.57 ? '#d6c8c8' : '#ffffff'),
+    bridge: 'drape',
+    off: 'up',
+    lo: 0.9,
+    hi: 1.47,
+    rough: 0.96,
+    map: cable(),
+    uvScale: 16,
+  })
+  const at = (x: number, y: number, lift: number) => new THREE.Vector3(x, y, surf(x, y) + lift)
+  // the tinsel ring around the window: a fat bumpy tube along the window's edge, lying on her
+  const ring: V[] = []
+  for (let k = 0; k < 48; k++) {
+    const a = (k / 48) * Math.PI * 2
+    const x = peak.x + Math.cos(a) * (R + 0.004)
+    const y = peak.y + Math.sin(a) * (R + 0.004)
+    ring.push(at(x, y, 0.012))
+  }
+  const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ring, true), 160, 0.016, 10, true)
+  {
+    const tp = tube.attributes.position
+    let s = 3
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+    const c = new THREE.Vector3()
+    for (let i = 0; i < tp.count; i++) {
+      c.fromBufferAttribute(tp, i)
+      // tinsel strands stick out every which way
+      const k = (rnd() - 0.4) * 0.012
+      const d = new THREE.Vector3(c.x - peak.x, c.y - peak.y, 0).normalize()
+      tp.setXYZ(i, c.x + d.x * k + (rnd() - 0.5) * 0.006, c.y + d.y * k + (rnd() - 0.5) * 0.006, c.z + (rnd() - 0.3) * 0.01)
+    }
+  }
+  const nose = fuzzBall(0.021, new THREE.Vector3(peak.x, peak.y, peak.z + 0.012), 0.22, 2)
+  const eyes: THREE.BufferGeometry[] = []
+  const pupils: THREE.BufferGeometry[] = []
+  for (const s of [-1, 1]) {
+    const e = at(peak.x + s * 0.02, peak.y + 0.03, 0.004)
+    const g = new THREE.SphereGeometry(0.0105, 14, 10)
+    g.scale(1, 1, 0.55)
+    g.translate(e.x, e.y, e.z)
+    eyes.push(g)
+    // googly pupils, looking a little off to the side
+    const q = new THREE.SphereGeometry(0.0045, 10, 8)
+    q.scale(1, 1, 0.5)
+    q.translate(e.x + 0.003 * s, e.y - 0.002, e.z + 0.0055)
+    pupils.push(q)
+  }
+  // felt antlers on her right shoulder, above the window: a beam with two tines each
+  const antlers: THREE.BufferGeometry[] = []
+  for (const [x0, lean] of [
+    [-0.115, 0.5],
+    [-0.065, -0.35],
+  ]) {
+    const base = at(x0, 1.355, 0.006)
+    const seg = (x: number, y: number, len: number, ang: number) => {
+      const g = new THREE.BoxGeometry(0.008, len, 0.004)
+      g.translate(0, len / 2, 0)
+      g.rotateZ(ang)
+      g.translate(base.x + x, base.y + y, at(base.x + x, base.y + y, 0.006).z)
+      return g
+    }
+    antlers.push(seg(0, 0, 0.05, lean * 0.6), seg(-Math.sin(lean * 0.6) * 0.02, 0.019, 0.022, lean * 0.6 + 0.9), seg(-Math.sin(lean * 0.6) * 0.034, 0.032, 0.02, lean * 0.6 - 0.8))
+  }
+  // yarn pompoms along the left side of the V neck
+  const yarn = [
+    { x: 0.05, c: '#2f8a3a' },
+    { x: 0.066, c: '#c42630' },
+    { x: 0.082, c: '#f3efe8' },
+  ].map((b, k) => ({ g: fuzzBall(0.011, at(b.x, neckV(b.x) - 0.016, 0.012), 0.25, 5 + k), c: b.c }))
+  // a full ring of tinsel along the hem: around her outline at the hem (arms and hands left out), smoothed, just outside the knit
+  const band: V[] = []
+  {
+    const si = rig.geo.attributes.skinIndex
+    const sw = rig.geo.attributes.skinWeight
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i)
+      if (y < 0.89 || y > 0.94) continue
+      let top = 0
+      for (let j = 1; j < 4; j++) if (sw.getComponent(i, j) > sw.getComponent(i, top)) top = j
+      const bone = si.getComponent(i, top)
+      if ((bone >= 8 && bone <= 10) || bone >= 14) continue
+      band.push(new THREE.Vector3(pos.getX(i), y, pos.getZ(i)))
+    }
+  }
+  const cx = band.reduce((t, v) => t + v.x, 0) / band.length
+  const cz = band.reduce((t, v) => t + v.z, 0) / band.length
+  const N = 56
+  const rad = Array.from({ length: N }, () => 0.08)
+  for (const v of band) {
+    const k = Math.round(((Math.atan2(v.z - cz, v.x - cx) / (Math.PI * 2)) * N + N) % N) % N
+    rad[k] = Math.max(rad[k], Math.hypot(v.x - cx, v.z - cz))
+  }
+  // the largest of each angle and its neighbors, then an average: no dips between the legs
+  const wide = rad.map((_, k) => Math.max(rad[(k + N - 1) % N], rad[k], rad[(k + 1) % N]))
+  const hemRing = wide.map((_, k) => {
+    const r = (wide[(k + N - 1) % N] + wide[k] * 2 + wide[(k + 1) % N]) / 4 + 0.022
+    const a = (k / N) * Math.PI * 2
+    return new THREE.Vector3(cx + Math.cos(a) * r, 0.905, cz + Math.sin(a) * r)
+  })
+  const hemTube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hemRing, true), 220, 0.019, 10, true)
+  {
+    const tp = hemTube.attributes.position
+    let s = 7
+    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+    for (let i = 0; i < tp.count; i++) tp.setXYZ(i, tp.getX(i) + (rnd() - 0.5) * 0.012, tp.getY(i) + (rnd() - 0.5) * 0.012, tp.getZ(i) + (rnd() - 0.5) * 0.012)
+  }
+  const green = (_: V, k: number) => ['#1f8a2e', '#36b347', '#167022', '#5ccf5c'][k % 4]
+  const deco = trims(
+    rig,
+    [
+      { geo: tube, color: green, bone: 2 },
+      { geo: nose, color: (_, k) => (k % 5 ? '#d1202b' : '#ff5a5f'), bone: 2 },
+      ...eyes.map((geo) => ({ geo, color: () => '#fbfbf8', bone: 2 })),
+      ...pupils.map((geo) => ({ geo, color: () => '#111111', bone: 2 })),
+      ...antlers.map((geo) => ({ geo, color: () => '#6b3f22', bone: 2 })),
+      ...yarn.map((y) => ({ geo: y.g, color: () => y.c, bone: 2 })),
+      { geo: hemTube, color: green, bone: 0 },
+    ],
+    'up',
+    0.9,
+    1.47,
+    0.45,
+    0.25,
+  )
+  const pants = shell(rig, {
+    // tucked under the sweater: the gold starts below its tinsel hem
+    field: (p) => Math.min(0.91 - p.y, p.y - 0.06, Math.abs(p.x) < 0.2 ? 1 : -1),
+    // loose pajama legs, a soft fall from the hips
+    offset: (p) => (p.y < 0.1 ? 0.012 : 0.012 + 0.02 * ss(0.85, 0.3, p.y)),
+    color: (p) => (p.y < 0.1 ? '#e6d2a4' : '#ffffff'),
+    off: 'down',
+    lo: 0.05,
+    hi: 0.91,
+    rough: 0.38,
+    metal: 0.45,
+    map: glitter(),
+    uvScale: 40,
+  })
+  return { garments: [sweater, deco, pants] }
+}
+
+const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer }
 /** Her clothes for an outfit; `slippers` false leaves her barefoot in nightwear */
 export function dress(rig: BodyRig, outfit: Outfit, slippers = true): Dressed {
   return { ...MAKE[outfit](rig), shoes: slippers || !SLEEPWEAR.includes(outfit) ? shoes(rig, outfit) : undefined }
