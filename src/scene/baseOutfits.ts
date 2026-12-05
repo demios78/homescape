@@ -10,12 +10,12 @@ import * as THREE from 'three'
  * Body triangles well inside an opaque garment are hidden (no skin poking through when a joint bends).
  */
 
-export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer' | 'romper' | 'paisleyHalter' | 'offShoulder' | 'bohoSet' | 'camiShorts' | 'sportBrown' | 'tennisDress' | 'yogaBlue' | 'laceUp' | 'ribTank' | 'laceBlouse' | 'motoJacket' | 'tubeJacket' | 'brownJacket' | 'bodycon' | 'denimDress' | 'tommie' | 'bustierJumpsuit' | 'mangoDress' | 'vestSuit' | 'pebbleDress' | 'tropicalDress' | 'roseGown' | 'stripeTop' | 'satinLace' | 'plaidCami' | 'blueBallGown'
-export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'camiShorts', 'sportBrown', 'tennisDress', 'yogaBlue', 'laceUp', 'ribTank', 'laceBlouse', 'motoJacket', 'tubeJacket', 'brownJacket', 'bodycon', 'denimDress', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'pebbleDress', 'tropicalDress', 'roseGown', 'stripeTop', 'satinLace', 'plaidCami', 'blueBallGown']
+export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer' | 'romper' | 'paisleyHalter' | 'offShoulder' | 'bohoSet' | 'camiShorts' | 'sportBrown' | 'tennisDress' | 'yogaBlue' | 'laceUp' | 'ribTank' | 'laceBlouse' | 'motoJacket' | 'tubeJacket' | 'brownJacket' | 'bodycon' | 'denimDress' | 'tommie' | 'bustierJumpsuit' | 'mangoDress' | 'vestSuit' | 'pebbleDress' | 'tropicalDress' | 'roseGown' | 'stripeTop' | 'satinLace' | 'plaidCami' | 'blueBallGown' | 'fairyGown'
+export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'camiShorts', 'sportBrown', 'tennisDress', 'yogaBlue', 'laceUp', 'ribTank', 'laceBlouse', 'motoJacket', 'tubeJacket', 'brownJacket', 'bodycon', 'denimDress', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'pebbleDress', 'tropicalDress', 'roseGown', 'stripeTop', 'satinLace', 'plaidCami', 'blueBallGown', 'fairyGown']
 /** What she changes into for the night (a different one each night) */
 export const SLEEPWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas']
 /** Outfits that come off in one piece over the head (no trousers or skirt pushed down) */
-export const ONE_PIECE: Outfit[] = ['gown', 'sundress', 'lbd', 'chemise', 'nightgown', 'romper', 'paisleyHalter', 'bustierJumpsuit', 'mangoDress', 'pebbleDress', 'tropicalDress', 'roseGown', 'blueBallGown']
+export const ONE_PIECE: Outfit[] = ['gown', 'sundress', 'lbd', 'chemise', 'nightgown', 'romper', 'paisleyHalter', 'bustierJumpsuit', 'mangoDress', 'pebbleDress', 'tropicalDress', 'roseGown', 'blueBallGown', 'fairyGown']
 
 type V = THREE.Vector3
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
@@ -493,6 +493,7 @@ const SHOES: Partial<Record<Outfit, { style: ShoeStyle; color: string; sole?: st
   tropicalDress: { style: 'strap', color: '#e6c9ae' },
   roseGown: { style: 'pump', color: '#141216' },
   blueBallGown: { style: 'pump', color: '#d9ad48' },
+  fairyGown: { style: 'pump', color: '#e4eefa' },
   stripeTop: { style: 'bootie', color: '#5a3a28' },
   satinLace: { style: 'pump', color: '#e2c2a6' },
   plaidCami: { style: 'pump', color: '#141216' },
@@ -3527,6 +3528,139 @@ function blueBallGown(rig: BodyRig): Dressed {
   return { garments: [bodice, skirtGarment(skirt, 'up', 0, 1.0, thighCovers(rig, 0.98, 0.01)), roseTrim], skirt }
 }
 
+/** One fairy wing in the xy plane from the origin (its root) outward to +x: a rounded teardrop, `w` long and `h` wide, tipped by `lift` */
+function wingGeo(w: number, h: number, lift: number) {
+  const sh = new THREE.Shape()
+  sh.moveTo(0, 0)
+  sh.bezierCurveTo(w * 0.2, h * 0.9 + lift * 0.3, w * 0.85, h * 0.8 + lift, w, lift)
+  sh.bezierCurveTo(w * 0.95, -h * 0.35 + lift * 0.6, w * 0.4, -h * 0.4, 0, 0)
+  return new THREE.ShapeGeometry(sh, 16)
+}
+
+/** Sky blue fairy tale ball gown: a strapless sweetheart bodice with a golden vine trailing along the neckline and down to the waist, golden roses growing on it, a vine belt, a full sparkling skirt; a gold tiara with blue gems and sheer fairy wings; pale pumps */
+function fairyGown(rig: BodyRig): Dressed {
+  const sky = '#8fb8e8'
+  const pale = new THREE.Color('#cfe2f8')
+  const gold = '#e3b850'
+  const top = (ax: number) => sweetheart(ax, 1.255)
+  const bodice = shell(rig, {
+    field: (p) => Math.min(p.y - 0.97, (p.z > 0 ? top(Math.abs(p.x)) : 1.27) - p.y, 0.195 - Math.abs(p.x)),
+    offset: () => 0.005,
+    color: () => sky,
+    bridge: 'fit',
+    off: 'up',
+    lo: 0.95,
+    hi: 1.3,
+    rough: 0.45,
+    metal: 0.1,
+  })
+  const front = bodyFront(rig)
+  const at = (x: number, y: number, lift = 0.01) => new THREE.Vector3(x, y, front(x, y) + lift)
+  const geos: THREE.BufferGeometry[] = []
+  // the vine: along the neckline from right to left, then winding down the left side to the waist
+  const path = [
+    ...along(0.1, -0.1, 16, (x) => top(Math.abs(x)) - 0.012),
+    ...Array.from({ length: 12 }, (_, i): [number, number] => {
+      const y = 1.2 - i * 0.018
+      return [-0.08 + 0.035 * Math.sin(i * 0.9), y]
+    }),
+  ]
+  const vine = path.map(([x, y]) => at(x, y, 0.009))
+  geos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(vine), 160, 0.0024, 6, false))
+  // tendrils and leaves along it, roses growing on it
+  for (let k = 1; k < vine.length - 1; k += 2) {
+    const v = vine[k]
+    geos.push(leafGeo(v.x, v.y, v.z, 0.008, k % 4 === 1 ? 0.8 : -2.4))
+  }
+  for (const k of [2, 6, 10, 14, 19, 23, 27]) {
+    const v = vine[k]
+    geos.push(...rosetteGeos(v.x, v.y, v.z + 0.002, k % 8 === 2 ? 0.02 : 0.016))
+  }
+  const roses = followBody(rig, mergeGeos(geos), () => gold, 0.35, 0.5, 'up', 0.95, 1.31)
+  // a twisted golden vine belt at the waist
+  const belt = trims(rig, [{ geo: hipRing(rig, 0.985, 0.012, 0.003), color: (_: V, k: number) => (k % 10 < 4 ? '#f2cf6c' : '#c99a3a'), bone: 0 }], 'down', 0.9, 1.0, 0.35, 0.45)
+  const ys = rowsDown(0.985, 0.01, 30)
+  const hip = outline(rig.geo, 0.9)
+  const G = 12
+  const skirt = tubeMesh(
+    rig,
+    ys,
+    (y, k, r) => {
+      const a = (k / ANG) * Math.PI * 2
+      const bell = 0.34 * Math.max(0, 0.93 - y) * ss(0.95, 0.8, y) + 0.06 * ss(0.8, 0.2, y)
+      // soft gathered folds, a scalloped hem a little longer at the back
+      const fold = 0.014 * (0.5 + 0.5 * Math.cos(a * G)) * ss(0.85, 0.5, y)
+      const back = 0.05 * ss(0.3, 0, y) * Math.max(0, -Math.cos(a)) ** 2
+      return 0.008 + Math.max(0, hip.r[k] - r) * ss(0.97, 0.9, y) + bell + fold + back
+    },
+    (y, a) => {
+      // lighter toward the hem and on the folds, with a faint shimmer
+      const f = 0.5 + 0.5 * Math.cos(a * G)
+      // a faint shimmer that catches the light across the folds
+      const shimmer = 0.08 * Math.max(0, Math.sin(a * 37 + y * 60))
+      return `#${new THREE.Color(sky).lerp(pale, 0.25 * f + 0.45 * ss(0.8, 0.05, y) + shimmer).getHexString()}`
+    },
+    1,
+    material(0.55),
+    180,
+  )
+  // the tiara: a gold band round her head under the hair line, five spires rising in front, blue gems
+  // tipped back like a crown: just above the hairline in front, higher behind, hugging her head (over the hair) all round
+  const ringY = (a: number) => 1.622 - 0.022 * (Math.cos(a) - 1) / 2
+  const hugAt = (a: number) => {
+    const y = ringY(a)
+    const o = outline(rig.geo, y)
+    const r = o.r[Math.round(((((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)) * ANG) % ANG] + 0.021
+    return new THREE.Vector3(Math.sin(a) * r, y, o.zc + Math.cos(a) * r)
+  }
+  const parts: { geo: THREE.BufferGeometry; color: (p: V, k: number) => string; bone: number }[] = []
+  const ring = Array.from({ length: 36 }, (_, k) => hugAt((k / 36) * Math.PI * 2))
+  parts.push({ geo: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ring, true), 96, 0.0028, 6, true), color: () => gold, bone: 4 })
+  for (const [a, h] of [[0, 0.05], [0.32, 0.034], [-0.32, 0.034], [0.62, 0.022], [-0.62, 0.022]] as [number, number][]) {
+    const { x, y, z } = hugAt(a)
+    const spire = new THREE.ConeGeometry(0.011 * (h / 0.05) + 0.004, h, 4)
+    spire.scale(1, 1, 0.35)
+    spire.rotateY(a)
+    spire.translate(x, y + h / 2 - 0.002, z)
+    parts.push({ geo: spire, color: () => gold, bone: 4 })
+    const gem = new THREE.OctahedronGeometry(0.0055 * (h / 0.05) + 0.002)
+    gem.translate(x + Math.sin(a) * 0.003, y + 0.006, z + Math.cos(a) * 0.003)
+    parts.push({ geo: gem, color: () => '#4f86e8', bone: 4 })
+  }
+  const tiara = trims(rig, parts, 'up', 1.58, 1.75, 0.3, 0.6)
+  // the wings: an upper and a lower pair on her upper back, angled out and back, sheer and pearly
+  const back = outline(rig.geo, 1.28)
+  const bz = back.zc - back.r[Math.round(ANG / 2)] - 0.012
+  const wings: { geo: THREE.BufferGeometry; color: (p: V, k: number) => string; bone: number }[] = []
+  for (const s of [-1, 1]) {
+    for (const [w, h, lift, tilt, y] of [[0.42, 0.2, 0.16, 0.5, 1.3], [0.28, 0.13, -0.1, -0.35, 1.22]] as number[][]) {
+      const g = wingGeo(w, h, lift)
+      g.rotateZ(tilt * 0.4)
+      // sweep backward out of the body plane
+      g.rotateY(0.55)
+      if (s < 0) g.scale(-1, 1, 1)
+      g.translate(s * 0.03, y, bz)
+      wings.push({
+        geo: g,
+        color: (p) => {
+          // pearly: lilac at the root to pale aqua at the tips, a gold edge glint near the outline
+          const t = Math.min(1, Math.abs(p.x) / w)
+          return `#${new THREE.Color('#e8d4ff').lerp(new THREE.Color('#c8f2ff'), t).getHexString()}`
+        },
+        bone: 2,
+      })
+    }
+  }
+  const wingSet = trims(rig, wings, 'up', 1.1, 1.5, 0.2, 0.2)
+  const wm = wingSet.mesh.material as THREE.MeshStandardMaterial
+  wm.transparent = true
+  wm.opacity = 0.42
+  wm.depthWrite = false
+  wm.emissive = new THREE.Color('#5a4a7a')
+  wingSet.mesh.renderOrder = 2
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0, 1.0, thighCovers(rig, 0.98, 0.01)), roses, belt, tiara, wingSet], skirt }
+}
+
 let stripeTex: THREE.Texture[] | null = null
 /** Thin multicolor rib knit stripes: across the body (by row) and round the sleeves (by column) */
 function knitStripes() {
@@ -3761,7 +3895,7 @@ function plaidCami(rig: BodyRig): Dressed {
   return { garments: [skirtGarment(skirt, 'up', 0.42, 1.1, thighCovers(rig, 1.075, 0.44)), cami, seams, buttons], skirt }
 }
 
-const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, sportBrown, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, tubeJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, pebbleDress, tropicalDress, roseGown, stripeTop, satinLace, plaidCami, blueBallGown }
+const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, sportBrown, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, tubeJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, pebbleDress, tropicalDress, roseGown, stripeTop, satinLace, plaidCami, blueBallGown, fairyGown }
 /**
  * A lining in the skirt's color from its waist (top) to mid thigh, never below a short skirt's hem: where a stride or a
  * seat pushes her thighs through the skirt, they look like the skirt instead of skin (bohoSet's slip, for every skirt)
