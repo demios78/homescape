@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1-dm.78 (demios78 fork)
+
+- New holiday tree (Furniture) with a woven collar, tinsel and twinkling lights, topped with a star or an X-wing.
+- People at home now take the stairs to reach other floors, and walk around the stairs on the floor below instead of through them.
+- Follow in the People panel: the camera keeps the realistic woman (else person 1) centered in View as she moves, also across floors.
+- Routine tour: Play continues from the current routine and wraps around, routines run straight into each other, she keeps her outfit between them, and outfit changes no longer need a towel.
+
 ## 0.2.1-dm.77 (demios78 fork)
 
 - Family friendly mode (People panel, the phone menu and the routine tour): revealing outfits are unavailable and never chosen, she sleeps in pajamas and swims in a new rash guard swim set, and while she changes, bathes or showers a live pixelated block covers her.
