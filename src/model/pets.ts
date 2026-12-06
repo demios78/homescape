@@ -243,7 +243,8 @@ function makeGrid(level: Level, species: Mover, cell: number): PetGrid {
   // large floor items (tables and chairs can be passed under; small items are no obstacle)
   const under = UNDER[species]
   for (const it of level.items) {
-    if (PASS.includes(it.kind) || under.includes(it.kind)) continue
+    // people use the stairs as a route of their own (model/people.ts > routeAcross), never across or under them on the floor
+    if ((PASS.includes(it.kind) && !(it.kind === 'stairs' && species === 'person')) || under.includes(it.kind)) continue
     if (layerOf(it.kind, it.y, it.variant, it.mount) !== 'floor') continue
     for (const f of footprints({ kind: it.kind, x: it.x, z: it.z, rot: it.rot, len: it.len, len2: it.len2, variant: it.variant, mount: it.mount, fronts: it.fronts })) {
       if (Math.min(f.maxX - f.minX, f.maxZ - f.minZ) < 0.1) continue
