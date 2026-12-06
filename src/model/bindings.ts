@@ -169,7 +169,7 @@ export function socketLabel(item: Item, id: string): string | null {
 
 /** Whether the item lights the room ("Light intensity" slider on the card): lamps, mirror cabinet, counter, bed, TV, diffuser and ceiling fan with the LED on. */
 export function emitsLight(item: Item): boolean {
-  if (isLightKind(item.kind) || item.kind === 'mirrorCabinet') return true
+  if (isLightKind(item.kind) || item.kind === 'mirrorCabinet' || item.kind === 'holidayTree') return true
   if (item.kind === 'kitchenCounter' || item.kind === 'bed' || item.kind === 'tv' || item.kind === 'diffuser' || item.kind === 'ceilingFan') return ledOf(item) !== 'none'
   return false
 }

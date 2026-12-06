@@ -2046,6 +2046,60 @@ export function birchTexture() {
   })
 }
 
+/**
+ * Woven seagrass (a tree collar basket): rows of twisted rope, each twist a short slanted strand in natural tan with a
+ * darker groove between rows and faint vertical stakes behind. Tiles in both directions (8 rows, 16 twists per row).
+ */
+export function seagrassTexture() {
+  return base('seagrass', (g, s) => {
+    g.fillStyle = '#6e5a3c'
+    g.fillRect(0, 0, s, s)
+    const r = rngOf(17)
+    const rows = 8
+    const tw = 16
+    const rh = s / rows
+    const cw = s / tw
+    for (let row = 0; row < rows; row++) {
+      for (let k = 0; k < tw; k++) {
+        const x = k * cw + (row % 2) * (cw / 2)
+        const y = row * rh
+        const tone = 150 + Math.floor(r() * 45)
+        // a strand past the right edge is drawn again at the left, so the texture tiles
+        for (const x0 of x + cw > s ? [x, x - s] : [x]) {
+          g.fillStyle = `rgb(${tone + 30}, ${tone + 8}, ${tone - 45})`
+          g.beginPath()
+          g.moveTo(x0, y + rh * 0.12)
+          g.lineTo(x0 + cw * 0.72, y + rh * 0.12)
+          g.lineTo(x0 + cw * 1.0, y + rh * 0.86)
+          g.lineTo(x0 + cw * 0.28, y + rh * 0.86)
+          g.closePath()
+          g.fill()
+          g.fillStyle = 'rgba(255, 240, 200, 0.18)'
+          g.fillRect(x0 + cw * 0.3, y + rh * 0.2, cw * 0.18, rh * 0.5)
+        }
+      }
+    }
+  })
+}
+
+/** Tinsel: fine bright and dark metallic flecks across the strand, so a draped garland glitters as the light moves. */
+export function tinselTexture() {
+  return base(
+    'tinsel',
+    (g, s) => {
+      g.fillStyle = '#c4c4c4'
+      g.fillRect(0, 0, s, s)
+      const r = rngOf(29)
+      for (let i = 0; i < 900; i++) {
+        const v = r()
+        g.fillStyle = v < 0.45 ? '#ffffff' : v < 0.7 ? '#d8d8d8' : '#3c3c3c'
+        g.fillRect(r() * s, r() * s, 1 + r() * 2, s * (0.05 + r() * 0.2))
+      }
+    },
+    128,
+  )
+}
+
 /** Seeded random numbers for the textures above (same drawing on every load). */
 function rngOf(seed: number) {
   let s = seed >>> 0 || 1

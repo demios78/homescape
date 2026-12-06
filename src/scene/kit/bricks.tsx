@@ -381,6 +381,12 @@ const MODELS: Record<string, (p: M) => JSX.Element> = {
   coaster: LoopCoaster,
 }
 
+/** One brick model on its own (a holiday tree topper reuses the starfighter): lit like the light kit */
+export function BrickFigure({ model, lit }: { model: string; lit?: boolean }) {
+  const Model = MODELS[model] ?? MODELS.falcon
+  return <Model lit={lit} />
+}
+
 /**
  * Brick model: the variant picks the model (the freighter by default). Hung on the wall (Item.mount 'wall') it floats
  * without its display stand, as if hung on invisible fishing line; wall snapping uses the catalog depth, so the model

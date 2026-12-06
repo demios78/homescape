@@ -466,6 +466,14 @@ export function computeRoomLights(level: Level, entities: Record<string, HassEnt
       const W = it.len ?? 2.4
       if (g && isActive(g)) push(it, [-W / 4, 0.32, 0.12], 3, 2.2, 0, _c.set('#ffe7c2'))
     }
+    // Holiday tree lights (kit/outdoor.tsx > HolidayTree): a soft warm glow from mid-height; unbound, they are always on
+    if (it.kind === 'holidayTree') {
+      if (!it.entityId || (e && isActive(e))) {
+        const lightish = e && e.entity_id.startsWith('light.')
+        push(it, [0, 1.1, 0], 3.5, 1.8, 0, _c.set(lightish ? lightColor(e) : '#ffc978').multiplyScalar(e ? Math.max(0.35, lightLevel(e)) : 1))
+      }
+      continue
+    }
     const spec = SPEC[it.kind]
     if (spec) {
       // A street lamp without a linked entity turns on by itself at night

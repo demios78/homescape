@@ -174,6 +174,8 @@ export const CATALOG: Record<ItemKind, KindMeta> = {
   monitorV: { label: t('Vertical monitor'), group: 'decor', domains: ['switch'], size: [0.4, 0.22], labelY: 0.85 },
   deskPlant: { label: t('Desk plant'), group: 'decor', domains: [], size: [0.14, 0.14], labelY: 0.32 },
   deskPalm: { label: t('Mini palm'), group: 'decor', domains: [], size: [0.2, 0.2], labelY: 0.5 },
+  // Slim artificial pine in a woven collar, with tinsel and string lights (the bound light or plug); about 2.1 m tall
+  holidayTree: { label: t('Holiday tree'), group: 'decor', domains: ['light', 'switch', 'input_boolean'], size: [1.1, 1.1], labelY: 2.4 },
   pegboard: { label: t('Pegboard'), group: 'decor', domains: [], size: [0.76, 0.08], labelY: 1.85, wall: true },
   painting: { label: t('Painting'), group: 'decor', domains: [], size: [0.8, 0.05], labelY: 2.05, wall: true },
   // Carrom board on the wall: 81 cm square, center at 1.2 m by default (height adjustable like any wall item)
@@ -1328,6 +1330,14 @@ export const OPTIONS: Partial<
   garageDoor: { note: t("Bind the garage door's motor (cover) or door sensor: the panels slide up as far as it is open.") },
   pegboard: { body: t('Panel color') },
   deskPalm: { body: t('Pot color'), bodyDef: '#ffffff' },
+  holidayTree: {
+    variantLabel: t('Tree topper'),
+    variants: [
+      ['star', t('Star')],
+      ['xwing', t('X-wing')],
+    ],
+    variantDef: 'star',
+  },
   painting: {
     variantLabel: t('Type'),
     variants: [

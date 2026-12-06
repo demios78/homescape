@@ -122,6 +122,7 @@ export const KIT: Record<ItemKind, ComponentType<{ v: Visual }>> = {
   monitorV: Dc.MonitorV,
   deskPlant: Dc.DeskPlant,
   deskPalm: Dc.DeskPalm,
+  holidayTree: O.HolidayTree,
   pegboard: Dc.Pegboard,
   painting: Dc.Painting,
   carromBoard: Dc.CarromBoard,

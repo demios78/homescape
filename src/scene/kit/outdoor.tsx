@@ -12,7 +12,8 @@ import { markShadows } from '../frame'
 import { Glow, Mist, Spin, useAmbient, useEased, useLitMaterial } from './effects'
 import { C } from './palette'
 import { Ball, Box, Cyl, mat, rng } from './primitives'
-import { glowTexture, pegboardTexture, softRectTexture, woodGrainTexture } from './textures'
+import { BrickFigure } from './bricks'
+import { glowTexture, pegboardTexture, seagrassTexture, softRectTexture, tinselTexture, woodGrainTexture } from './textures'
 import { gainOf, type Visual } from './visual'
 
 /*
@@ -2942,6 +2943,214 @@ export function GarageDoor({ v }: P) {
       <M g={garageTracksGeometry()} m={steel} shadow={false} />
       <Box size={[0.3, 0.13, 0.4]} position={[0, GD_H + GD_R - 0.02, GD_Z + 2.75]} color={C.offWhite} radius={0.03} />
       <Ball r={0.015} position={[0, GD_H + GD_R - 0.09, GD_Z + 2.9]} material={led} shadow={false} />
+    </group>
+  )
+}
+
+/* ---------- holiday tree ---------- */
+
+/** Holiday tree: height of the tip, the lowest tier, the bottom tier's radius and the woven collar (radii, height) */
+const XT_H = 2.1
+const XT_LOW = 0.34
+const XT_R = 0.46
+const COLLAR = { top: 0.2, bottom: 0.275, h: 0.3 }
+const XT_WARM = '#ffc978'
+
+/** Radius of the needles at height y: a narrow taper from the bottom tier to the thin tip */
+const xtRadius = (y: number) => XT_R * Math.pow(Math.max(0, (XT_H - y) / (XT_H - XT_LOW)), 1.05) + 0.03
+
+const coneG = (r: number, h: number) => new THREE.ConeGeometry(r, h, 5, 1, true)
+
+/** A needle sprig: an open cone from p along direction d (the tip outward) */
+function needle(p: V3, d: THREE.Vector3, r: number, h: number, c: string): Part {
+  const q = new THREE.Quaternion().setFromUnitVectors(UP, d)
+  return { g: coneG(r, h), p: [p[0] + (d.x * h) / 2, p[1] + (d.y * h) / 2, p[2] + (d.z * h) / 2], q, c }
+}
+
+/**
+ * Tree geometry (built once): open tiers of branches around a pole, each branch carrying long soft needle sprigs (open
+ * cones, dark green with lighter frosted tips) that droop a little toward the ends; a leader of upward sprigs at the top;
+ * tinsel swags under alternate tiers; and the light string's bulbs spiralling up the tree in three twinkle groups.
+ */
+function holidayTreeGeometry() {
+  return cached('holiday-tree', () => {
+    const r = rng(41)
+    const greens = ['#1d3a29', '#22432f', '#284b35', '#1a3426']
+    const tips = ['#5f8b6c', '#6f9a7a', '#4f7a5c']
+    const parts: Part[] = []
+    const branches: Part[] = []
+    const dir = new THREE.Vector3()
+    const side = new THREE.Vector3()
+    const tiers = 10
+    for (let i = 0; i < tiers; i++) {
+      const y = XT_LOW + (i * (XT_H - 0.22 - XT_LOW)) / (tiers - 1)
+      const R = xtRadius(y)
+      const n = Math.round(5 + R * 13)
+      const a0 = r() * Math.PI * 2
+      for (let b = 0; b < n; b++) {
+        const a = a0 + (b / n) * Math.PI * 2 + (r() - 0.5) * 0.4
+        const len = R * (0.82 + r() * 0.26)
+        const yb = y + (r() - 0.5) * 0.06
+        const droop = 0.04 + len * 0.12
+        const end: V3 = [Math.cos(a) * len, yb + 0.03 - droop, Math.sin(a) * len]
+        branches.push(rod([0, yb, 0], end, 0.007, '#3b3020', 5))
+        const m = Math.max(2, Math.round(len / 0.075))
+        for (let k = 1; k <= m; k++) {
+          const t = 0.25 + (0.75 * k) / m
+          const p: V3 = [Math.cos(a) * len * t, yb + 0.03 * t - droop * t * t, Math.sin(a) * len * t]
+          const tip = t > 0.8
+          const h = 0.1 + r() * 0.06 + (tip ? 0.03 : 0)
+          const rr = 0.018 + r() * 0.01
+          for (const s of [-1, -0.35, 0.35, 1]) {
+            const spread = s * (0.8 + r() * 0.3)
+            side.set(-Math.sin(a), 0, Math.cos(a))
+            dir.set(Math.cos(a), 0.05 - t * 0.2 + (r() - 0.5) * 0.35, Math.sin(a)).normalize()
+            dir.addScaledVector(side, spread).normalize()
+            const c = tip && Math.abs(s) < 0.5 ? tips[Math.floor(r() * tips.length)] : greens[Math.floor(r() * greens.length)]
+            parts.push(needle(p, dir.clone(), rr, h, c))
+          }
+        }
+      }
+    }
+    // Leader: upward sprigs around the tip
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2
+      dir.set(Math.cos(a) * 0.35, 1, Math.sin(a) * 0.35).normalize()
+      parts.push(needle([0, XT_H - 0.3 + (k % 3) * 0.05, 0], dir.clone(), 0.03, 0.2, k % 2 ? greens[1] : tips[0]))
+    }
+    parts.push(needle([0, XT_H - 0.22, 0], UP.clone(), 0.025, 0.22, greens[2]))
+    const needles = merge(parts)
+    const wood = merge([...branches, { g: cylG(0.022, XT_H - 0.15, 8), p: [0, (XT_H - 0.15) / 2, 0], c: '#2f261b' }])
+
+    // Tinsel: scalloped swags hanging between anchors on the branches, under alternate tiers; silver and gold in turn
+    const tinsel: THREE.BufferGeometry[] = []
+    ;[1, 3, 5, 7].forEach((i, n) => {
+      const y = XT_LOW + (i * (XT_H - 0.22 - XT_LOW)) / (tiers - 1) - 0.05
+      const R = xtRadius(y) * 0.86 + 0.02
+      const k = Math.max(4, Math.round(R * 11))
+      const sag = 0.05 + R * 0.08
+      const a0 = n * 0.7
+      const pts: THREE.Vector3[] = []
+      for (let j = 0; j < k; j++)
+        for (let s = 0; s < 8; s++) {
+          const u = s / 8
+          const a = a0 + ((j + u) / k) * Math.PI * 2
+          const rr = R * (1 - 0.06 * Math.sin(Math.PI * u))
+          pts.push(new THREE.Vector3(Math.cos(a) * rr, y - sag * Math.sin(Math.PI * u), Math.sin(a) * rr))
+        }
+      tinsel.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), k * 16, 0.017, 6, true))
+    })
+
+    // Lights: a string spiralling up about seven and a half turns, bulbs on the outside of the needles
+    const N = 150
+    const at: V3[] = []
+    for (let i = 0; i < N; i++) {
+      const t = (i + 0.5) / N
+      const y = XT_LOW + 0.06 + t * (XT_H - 0.25 - XT_LOW)
+      const a = t * Math.PI * 2 * 7.5
+      const rr = xtRadius(y) * 0.9 + 0.01
+      at.push([Math.cos(a) * rr, y - 0.02, Math.sin(a) * rr])
+    }
+    const bulbs = [0, 1, 2].map((g) => merge(at.filter((_, i) => i % 3 === g).map((p) => ({ g: icoG(0.012, 0), p, s: [1, 1.4, 1] as V3 }))))
+    const halo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at.flat(), 3))
+
+    // Collar: a flared woven basket (open cone) with a rope rim at the top and the bottom, dark inside
+    const collar = new THREE.CylinderGeometry(COLLAR.top, COLLAR.bottom, COLLAR.h, 32, 1, true)
+    collar.translate(0, COLLAR.h / 2, 0)
+    const rims = merge([
+      { g: new THREE.TorusGeometry(COLLAR.top, 0.013, 6, 32), p: [0, COLLAR.h, 0], r: [Math.PI / 2, 0, 0] },
+      { g: new THREE.TorusGeometry(COLLAR.bottom, 0.014, 6, 32), p: [0, 0.012, 0], r: [Math.PI / 2, 0, 0] },
+    ])
+
+    // Star topper: five points, extruded with a bevel, facing the front
+    const shape = new THREE.Shape()
+    for (let i = 0; i <= 10; i++) {
+      const a = Math.PI / 2 + (i * Math.PI) / 5
+      const rr = i % 2 ? 0.04 : 0.1
+      if (i === 0) shape.moveTo(Math.cos(a) * rr, Math.sin(a) * rr)
+      else shape.lineTo(Math.cos(a) * rr, Math.sin(a) * rr)
+    }
+    const star = new THREE.ExtrudeGeometry(shape, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.006, bevelSegments: 1 })
+    star.translate(0, 0, -0.01)
+    return { needles, wood, tinsel, bulbs, halo, collar, rims, star }
+  })
+}
+
+const seagrassMat = () =>
+  sharedMat('seagrass', () => {
+    const map = seagrassTexture().clone()
+    map.repeat.set(5, 1)
+    map.needsUpdate = true
+    return new THREE.MeshStandardMaterial({ map, color: '#e6d2ad', roughness: 0.95, side: THREE.DoubleSide })
+  })
+const tinselMat = (color: string) =>
+  sharedMat(`tinsel-${color}`, () => {
+    const map = tinselTexture().clone()
+    map.repeat.set(60, 1)
+    map.needsUpdate = true
+    return new THREE.MeshStandardMaterial({ map, color, metalness: 0.45, roughness: 0.28 })
+  })
+const TINSEL = ['#eef0f4', '#ffd968']
+
+/**
+ * Holiday tree (a slim artificial pine, about 2.1 m, 1.1 m across the bottom tier): open tiers of long soft needles with
+ * lighter tips, a woven seagrass collar hiding the stand, silver and gold tinsel swags and a string of warm lights. The
+ * lights follow the bound light, plug or helper (a color light lends its color); unbound they are on. They twinkle in
+ * three groups while on (useAmbient; still in lite mode) and halo at night; the room light is roomLights.ts. Topper
+ * (Item.variant): a star, or the brick X-wing (kit/bricks.tsx) with its light kit lit along with the tree.
+ */
+export function HolidayTree({ v }: P) {
+  const g = holidayTreeGeometry()
+  const lit = v.bound ? v.on && !v.unavailable : true
+  const color = v.bound && v.domain === 'light' ? v.color : XT_WARM
+  const level = v.bound ? Math.max(0.35, v.level) : gainOf(v)
+  const lite = useView((s) => s.lite)
+  const bulbs = useMemo(
+    () => [0, 1, 2].map(() => new THREE.MeshStandardMaterial({ color: lit ? color : '#e8e2cf', emissive: lit ? color : '#000000', emissiveIntensity: lit ? 0.4 + 2 * level : 0, roughness: 0.4 })),
+    [lit, color, level],
+  )
+  const halo = useMemo(
+    () => new THREE.PointsMaterial({ map: glowTexture(), color, size: 0.2, sizeAttenuation: true, transparent: true, opacity: Math.min(1, 0.35 + 0.4 * level), depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+    [color, level],
+  )
+  const starMat = useLitMaterial('#d9b24c', lit, '#ffd77a', level, 0.8)
+  useEffect(() => () => bulbs.forEach((m) => m.dispose()), [bulbs])
+  useEffect(() => () => halo.dispose(), [halo])
+  useAmbient(lit)
+  useFrame(({ clock }) => {
+    if (!lit || lite) return
+    const t = clock.elapsedTime
+    bulbs.forEach((m, k) => {
+      m.emissiveIntensity = (0.4 + 2 * level) * (0.55 + 0.45 * (0.5 + 0.5 * Math.sin(t * 1.7 + k * 2.09)))
+    })
+  })
+  const needles = vcMat(0.85, false, true)
+  return (
+    <group>
+      <M g={g.wood} m={vcMat(0.9)} />
+      <M g={g.needles} m={needles} />
+      {g.tinsel.map((t, i) => (
+        <M key={i} g={t} m={tinselMat(TINSEL[i % 2])} shadow={false} />
+      ))}
+      {g.bulbs.map((b, i) => (
+        <M key={i} g={b} m={bulbs[i]} shadow={false} />
+      ))}
+      {lit && v.night && <points geometry={g.halo} material={halo} renderOrder={10} {...AID} />}
+      <M g={g.collar} m={seagrassMat()} />
+      <M g={g.rims} m={seagrassMat()} shadow={false} />
+      <Cyl r={COLLAR.top - 0.005} h={0.01} position={[0, COLLAR.h - 0.04, 0]} color="#2a241c" segments={24} shadow={false} />
+      {v.opts.variant === 'xwing' ? (
+        <group position={[0, XT_H - 0.05, 0]} rotation-y={-Math.PI / 2}>
+          <group rotation-z={0.45} scale={0.7}>
+            <BrickFigure model="xwing" lit={lit} />
+          </group>
+        </group>
+      ) : (
+        <group position={[0, XT_H + 0.06, 0]}>
+          <M g={g.star} m={starMat} shadow={false} />
+          {lit && v.night && <Glow position={[0, 0, 0.03]} color="#ffd77a" opacity={0.7} size={0.35} />}
+        </group>
+      )}
     </group>
   )
 }

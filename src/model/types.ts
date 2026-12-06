@@ -261,6 +261,7 @@ export type ItemKind =
   | 'monitorV'
   | 'deskPlant'
   | 'deskPalm'
+  | 'holidayTree'
   | 'pegboard'
   | 'painting'
   | 'carromBoard'
