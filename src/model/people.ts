@@ -1203,6 +1203,73 @@ export function route(level: Level, from: { x: number; z: number }, to: Spot) {
   return doorRoute(level, from, to)
 }
 
+/** Stairs a person is on: the stairs item (it stands on the lower level) and the two levels it joins */
+export interface Climb {
+  item: Item
+  lower: string
+  upper: string
+}
+/** A point of a route; reaching one with `at` puts the walker on that level and on (or off) the stairs */
+export interface WayPoint {
+  x: number
+  z: number
+  at?: { level: string; climb: Climb | null }
+}
+/** How far in front of each end of the stairs a person steps on or off (m) */
+const STAIR_OUT = 0.35
+/** Stairs half length (kit/outdoor.tsx > Stairs: 3.2 m) */
+const STAIR_HALF = 1.6
+/** A point on the stairs' axis at local z (the lower end is +z) */
+function stairPoint(it: Item, lz: number) {
+  return { x: it.x + Math.sin(it.rot) * lz, z: it.z + Math.cos(it.rot) * lz }
+}
+/** Height of a point above the stairs' lower level (0 at the lower end, `floor` at the upper end; clamped beyond them) */
+export function stairRise(it: Item, x: number, z: number, floor: number) {
+  const lz = (x - it.x) * Math.sin(it.rot) + (z - it.z) * Math.cos(it.rot)
+  return Math.max(0, Math.min(1, (STAIR_HALF - lz) / (STAIR_HALF * 2))) * floor
+}
+/** The stairs' middle point (for a camera waiting for someone to appear on them) */
+export const stairMiddle = (it: Item) => stairPoint(it, 0)
+
+/**
+ * Route across floors: on the start level to the stairs (the lower end going up, the landing at the top going down), along
+ * the steps, then on the next level, one floor at a time, and finally to the target on its level. The stairs stand on the
+ * lower level; the nearest to where the person is is used. Without stairs between two levels the person changes level
+ * where they stand (as before there were stairs routes).
+ */
+export function routeAcross(levels: Level[], fromLevel: string, from: { x: number; z: number }, toLevel: string, to: Spot): WayPoint[] {
+  const goal = levels.find((l) => l.id === toLevel)
+  if (!goal) return []
+  let cur = levels.find((l) => l.id === fromLevel)
+  if (!cur || cur.id === goal.id) return route(goal, from, to)
+  const out: WayPoint[] = []
+  let pos = from
+  for (let guard = 0; cur && cur.id !== goal.id && guard < 8; guard++) {
+    const e: number = cur.elevation ?? 0
+    const up = (goal.elevation ?? 0) > e
+    const next: Level | undefined = levels.find((l) => (l.elevation ?? 0) === e + (up ? 1 : -1))
+    if (!next) break
+    const lower: Level = up ? cur : next
+    const upper = up ? next : cur
+    const enter = up ? STAIR_HALF + STAIR_OUT : -STAIR_HALF - STAIR_OUT
+    const stairs = lower.items
+      .filter((i) => i.kind === 'stairs')
+      .sort((a, b) => Math.hypot(stairPoint(a, enter).x - pos.x, stairPoint(a, enter).z - pos.z) - Math.hypot(stairPoint(b, enter).x - pos.x, stairPoint(b, enter).z - pos.z))[0]
+    if (!stairs) break
+    const climb: Climb = { item: stairs, lower: lower.id, upper: upper.id }
+    const [a, b, c, d] = (up ? [STAIR_HALF + STAIR_OUT, STAIR_HALF, -STAIR_HALF, -STAIR_HALF - STAIR_OUT] : [-STAIR_HALF - STAIR_OUT, -STAIR_HALF, STAIR_HALF, STAIR_HALF + STAIR_OUT]).map((lz) => stairPoint(stairs, lz))
+    const leg: WayPoint[] = route(cur, pos, { x: a.x, z: a.z, y: 0, rot: 0, pose: 'stand', roomId: roomAt(cur.rooms, a.x, a.z)?.id ?? null })
+    leg[leg.length - 1] = { ...a, at: { level: lower.id, climb } }
+    out.push(...leg, b, c, { ...d, at: { level: next.id, climb: null } })
+    pos = d
+    cur = next
+  }
+  // no stairs to the target's level: changes level where they are
+  if (cur?.id !== goal.id) out.push({ ...pos, at: { level: goal.id, climb: null } })
+  out.push(...route(goal, pos, to))
+  return out
+}
+
 function doorRoute(level: Level, from: { x: number; z: number }, to: Spot) {
   const start = node(roomAt(level.rooms, from.x, from.z))
   const goal = node(level.rooms.find((r) => r.id === to.roomId))

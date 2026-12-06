@@ -5,9 +5,9 @@ import { stepAt } from '@/audio/floor'
 import { passDoors } from './doorTraffic'
 import { useHa } from '@/ha/store'
 import { besideDoor, frontDoor } from '@/model/geometry'
-import { activeLevel, useLayout } from '@/model/layoutStore'
+import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { useWaterRunning } from './kit/water'
-import { bathSpots, changeSpot, dressingSpot, faucetSpots, hotTubSpots, planPeople, poolSpots, readSeat, route, routineSpot, swimChangeSpot, tourBed, type Activity, type Bath, type PeoplePlan, type PoolSpots, type Pose, type Spot } from '@/model/people'
+import { bathSpots, changeSpot, dressingSpot, faucetSpots, hotTubSpots, planPeople, poolSpots, readSeat, routeAcross, routineSpot, stairMiddle, stairRise, swimChangeSpot, tourBed, type Activity, type Bath, type Climb, type PeoplePlan, type PoolSpots, type Pose, type Spot, type WayPoint } from '@/model/people'
 import type { Level } from '@/model/types'
 import * as THREE from 'three'
 import { isRevealing, isWoman, type PersonOutfit, useView, WOMAN_OUTFITS } from './camera'
@@ -38,13 +38,26 @@ const STRIDE = 1.3
 /** Body turn rate (rad/s) and sit down or stand up time (s) */
 const TURN = 6
 const SIT_TIME = 0.9
+/**
+ * Floors: each person is on a level of their own. A target on another level is reached by the stairs (model/people.ts >
+ * routeAcross). Off the viewed floor (not drawn) they walk FAST times quicker, so they reach the stairs soon; on the stairs
+ * and on the viewed floor at the normal pace. On the steps: horizontal speed (m/s) and the step cycle (two treads, m).
+ */
+const FAST = 4
+const STAIR_SPEED = 0.6
+const STAIR_STRIDE = 0.46
+const NO_LEVELS: Level[] = []
 
 interface Walker {
   x: number
   z: number
   /** Heading of the body (turns smoothly) */
   heading: number
-  path: { x: number; z: number }[]
+  path: WayPoint[]
+  /** The level they are on (while on the stairs: the stairs' lower level) */
+  levelId: string
+  /** On the stairs (height from the stairs: model/people.ts > stairRise) */
+  climb: Climb | null
   target: Spot
   /** Where the person stops before sitting or lying down (in front of the seat, beside the bed) and the seat itself */
   app: { x: number; z: number }
@@ -69,7 +82,28 @@ interface Walker {
 }
 
 /** Test and debug (window.__homescape.people()): the last plan and each person's position, pose and activity. */
-export const peopleDebug: { plan: PeoplePlan | null; routine: { stage: Stage | null; bath?: Bath['kind'] | null; outfit: string; chosen?: boolean } | null; persons: { x: number; z: number; pose: Pose; walking: boolean; roomId: string | null; activity: Activity; heading: number; act: number }[] } = { plan: null, routine: null, persons: [] }
+export const peopleDebug: {
+  plan: PeoplePlan | null
+  routine: { stage: Stage | null; bath?: Bath['kind'] | null; outfit: string; chosen?: boolean } | null
+  persons: {
+    x: number
+    z: number
+    pose: Pose
+    walking: boolean
+    roomId: string | null
+    activity: Activity
+    heading: number
+    act: number
+    /** Their level, height of their feet above the viewed floor (m), on the stairs, drawn (on or seen from the viewed floor), walking fast off it */
+    levelId: string
+    y: number
+    climbing: boolean
+    visible: boolean
+    fast: boolean
+    /** Off the viewed floor on the way to the stairs: the middle of the stairs they will appear on (y above the viewed floor) */
+    stairs: { x: number; y: number; z: number } | null
+  }[]
+} = { plan: null, routine: null, persons: [] }
 
 const same = (a: Spot | undefined, b: Spot) => Boolean(a) && Math.abs(a!.x - b.x) < 0.01 && Math.abs(a!.z - b.z) < 0.01 && a!.pose === b.pose
 
@@ -91,6 +125,29 @@ function approach(s: Spot, from: { x: number; z: number }) {
   return { x: s.x, z: s.z }
 }
 
+/**
+ * A person's route to a spot on the viewed level, by the stairs when they are on another. Someone on the stairs climbs on
+ * to the end they are heading for first.
+ */
+function pathTo(levels: Level[], level: Level, w: Walker, from: { x: number; z: number }, s: Spot): WayPoint[] {
+  if (w.climb) {
+    const k = w.path.findIndex((p) => p.at && !p.at.climb)
+    if (k >= 0) return [...w.path.slice(0, k + 1), ...routeAcross(levels, w.path[k].at!.level, w.path[k], level.id, s)]
+  }
+  return routeAcross(levels, w.levelId, from, level.id, s)
+}
+/** Where people arriving later come in: this level's front door, else the nearest floor's to the ground (they take the stairs) */
+function arrival(levels: Level[], level: Level) {
+  const here = entrance(level)
+  if (here) return { ...here, levelId: level.id }
+  const others = levels.filter((l) => l.id !== level.id).sort((a, b) => Math.abs(a.elevation ?? 0) - Math.abs(b.elevation ?? 0))
+  for (const l of others) {
+    const e = entrance(l)
+    if (e) return { ...e, levelId: l.id }
+  }
+  return null
+}
+
 /** Seconds to swing the legs up and lie back from sitting on the edge of the bed */
 const SWING_TIME = 1.9
 
@@ -104,13 +161,15 @@ const rnd = (seed: number, n: number) => {
   return v - Math.floor(v)
 }
 
-function newWalker(s: Spot, start: { x: number; z: number }, seated: boolean, i: number): Walker {
+function newWalker(s: Spot, start: { x: number; z: number }, seated: boolean, i: number, levelId: string): Walker {
   const app = approach(s, start)
   const w: Walker = {
     x: start.x,
     z: start.z,
     heading: s.rot,
     path: [],
+    levelId,
+    climb: null,
     target: s,
     app,
     seat: null,
@@ -143,8 +202,8 @@ function newWalker(s: Spot, start: { x: number; z: number }, seated: boolean, i:
   return w
 }
 
-/** One person's motion for this frame; true while moving or transitioning. */
-function step(w: Walker, dt: number, t: number): boolean {
+/** One person's motion for this frame; true while moving or transitioning. `fast`: walking speed factor (off the viewed floor). */
+function step(w: Walker, dt: number, t: number, fast = 1): boolean {
   const T = w.target
   // sitting on the edge of a bed and told to lie in it: the legs swing up and she lies back where she sits, without standing
   if (T.pose === 'lie' && !w.path.length && w.seat && (w.swing || (w.sit > 0.99 && Math.hypot(w.seat.x - T.x, w.seat.z - T.z) < 1.2))) {
@@ -190,19 +249,26 @@ function step(w: Walker, dt: number, t: number): boolean {
     const d = Math.hypot(dx, dz)
     const dir = Math.atan2(dx, dz)
     const off = Math.abs(angDiff(w.heading, dir))
-    w.heading += Math.max(-TURN * dt, Math.min(TURN * dt, angDiff(w.heading, dir)))
-    // Slows down in bends and when approaching the last point
+    w.heading += Math.max(-TURN * fast * dt, Math.min(TURN * fast * dt, angDiff(w.heading, dir)))
+    // Slows down in bends and when approaching the last point; on the stairs a step at a time
     let left = d
     for (let k = 1; k < w.path.length; k++) left += Math.hypot(w.path[k].x - w.path[k - 1].x, w.path[k].z - w.path[k - 1].z)
-    const want = Math.min(SPEED * (off > 0.9 ? 0.45 : 1), Math.max(0.35, left * 1.6))
-    w.speed = approachTo(w.speed, want, ACCEL * dt)
+    const want = Math.min(SPEED * (off > 0.9 ? 0.45 : 1) * fast, Math.max(0.35, left * 1.6) * fast, w.climb ? STAIR_SPEED : Infinity)
+    w.speed = approachTo(w.speed, want, ACCEL * fast * dt)
     const move = Math.min(d, w.speed * dt)
     if (d > 1e-4) {
       w.x += (dx / d) * move
       w.z += (dz / d) * move
     }
-    if (d - move < 1e-3) w.path.shift()
-    w.stride += (move / STRIDE) * Math.PI * 2
+    if (d - move < 1e-3) {
+      // onto or off the stairs, onto another level
+      const reached = w.path.shift()
+      if (reached?.at) {
+        w.levelId = reached.at.level
+        w.climb = reached.at.climb
+      }
+    }
+    w.stride += (move / (w.climb ? STAIR_STRIDE : STRIDE)) * Math.PI * 2
     w.walk = Math.min(1, w.walk + dt * 5)
     w.act = Math.max(0, w.act - dt * 4)
     return true
@@ -489,13 +555,16 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   const invalidate = useThree((s) => s.invalidate)
   // Idle people still breathe, look around and do their activity: frames at the ambient rate
   useAmbient(true)
+  const stored = useLayout((s) => s.layout?.levels) ?? NO_LEVELS
+  const levels = useMemo(() => (stored.length ? stored : [level]), [stored, level])
+  const elevation = (id: string) => levels.find((l) => l.id === id)?.elevation ?? 0
 
   // When the plan changes: give each spot to the nearest person (someone already there stays), set up a walking route if needed
   useEffect(() => {
     assign.current = () => {
     const ws = walkers.current
     const firstTime = ws.every((w) => !w)
-    const door = entrance(level)
+    const door = arrival(levels, level)
     // during her routine she keeps her own spot and the plan goes on with one person less
     const away = routine.current && wi >= 0 && ws[wi] ? wi : -1
     const keep = away >= 0 ? routine.current?.keep : undefined
@@ -524,8 +593,8 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         best = hers ? wi : ws.findIndex((w, i) => !w && !assigned.has(i) && i !== away)
         if (best < 0) continue
         const start = firstTime || !door ? { x: s.x, z: s.z } : door
-        const w = newWalker(s, start, firstTime || !door, best)
-        if (!firstTime && door) w.path = route(level, start, { ...s, ...w.app })
+        const w = newWalker(s, start, firstTime || !door, best, firstTime || !door ? level.id : door.levelId)
+        if (!firstTime && door) w.path = pathTo(levels, level, w, start, { ...s, ...w.app })
         ws[best] = w
       } else {
         free.delete(best)
@@ -537,7 +606,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
           const from = w.from && (w.sit > 0 || w.lie > 0) ? w.from : { x: w.x, z: w.z }
           w.target = s
           w.app = approach(s, from)
-          w.path = route(level, from, { ...s, ...w.app })
+          w.path = pathTo(levels, level, w, from, { ...s, ...w.app })
         } else w.target = s
       }
       assigned.add(best)
@@ -550,7 +619,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     invalidate()
     }
     assign.current()
-  }, [plan, level, invalidate, wi, tour, poolTime])
+  }, [plan, level, levels, invalidate, wi, tour, poolTime])
   // another person in her outfits (or none): the routine starts over
   useEffect(() => {
     routine.current = null
@@ -565,7 +634,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       const from = w!.from && (w!.sit > 0 || w!.lie > 0) ? w!.from : { x: w!.x, z: w!.z }
       w!.target = s
       w!.app = path && !path.length ? { x: w!.x, z: w!.z } : approach(s, from)
-      w!.path = path ?? route(level, from, { ...s, ...w!.app })
+      w!.path = path ?? pathTo(levels, level, w!, from, { ...s, ...w!.app })
     }
     const go = (stage: Stage, bath: Bath | null, s: Spot, path?: { x: number; z: number }[], keep?: Spot, dress?: Spot) => {
       routine.current = { stage, bath, since: t, keep: keep ?? R?.keep, dress: dress ?? R?.dress }
@@ -629,6 +698,13 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       if (R) end()
       return
     }
+    // the view moved to another floor while she was at a routine: it ends there and the plan walks her over by the stairs;
+    // a new routine waits until she is on the viewed floor
+    const here = w.levelId === level.id && !w.climb
+    if (R && !here) {
+      end()
+      return
+    }
     // the tour moved on: a change for bed (or out of bed) not wanted any more stops before she swaps clothes
     if (R && ((tour && !bedTour && R.stage === 'bedChange') || (bedTour && R.stage === 'wakeChange'))) {
       end()
@@ -640,6 +716,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       end()
       return
     }
+    if (!R && !here) return
     if (!R) {
       if (water === 'sink' && faucets.length) go('wash', null, { ...near(faucets, (f) => f), activity: 'wash' })
       // the pool: into a swimsuit first; at the pool edge into the water, at the hot tub into it; done there: a towel on
@@ -793,19 +870,30 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       }
     }
     let moving = false
+    const ae = level.elevation ?? 0
+    // drawn on the viewed floor, or on stairs that reach it (seen coming up through the stairwell or coming down)
+    const onView = (w: Walker) => (w.climb ? w.climb.lower === level.id || w.climb.upper === level.id : w.levelId === level.id)
+    const feet = (w: Walker) => (elevation(w.climb ? w.climb.lower : w.levelId) - ae) * FLOOR_H + (w.climb ? stairRise(w.climb.item, w.x, w.z, FLOOR_H) : 0)
+    const shown: boolean[] = []
     walkers.current.forEach((w, i) => {
       const r = refs.current[i]
       if (!r) return
-      r.root.visible = Boolean(w)
-      if (!w) return
-      moving = step(w, dt, t) || moving
-      // Footstep sound: on each half of the walk cycle (quieter when turning in place)
+      if (!w) {
+        r.root.visible = false
+        return
+      }
+      // off the viewed floor they hurry to the stairs
+      moving = step(w, dt, t, onView(w) ? 1 : FAST) || moving
+      const seen = (shown[i] = onView(w))
+      r.root.visible = seen
+      const y = feet(w)
+      // Footstep sound: on each half of the walk cycle (quieter when turning in place); only where they are seen
       const foot = Math.floor(w.stride / Math.PI)
       if (foot !== w.foot) {
-        if (w.walk > 0.25) stepAt(level, w.x, w.z, { gain: w.path.length ? 0.45 : 0.2 })
+        if (w.walk > 0.25 && seen) stepAt(levels.find((l) => l.id === (w.climb?.lower ?? w.levelId)) ?? level, w.x, w.z, { gain: w.path.length ? 0.45 : 0.2, y: y + 0.05 })
         w.foot = foot
       }
-      r.root.position.set(w.x, 0, w.z)
+      r.root.position.set(w.x, y, w.z)
       r.root.rotation.set(0, w.heading, 0, 'YXZ')
       // swimming: her body nearly level in the water along her lane, feet a little deeper (the water hides what is under it)
       const sw = i === wi && R?.stage === 'swim' && pool ? swimAt(pool, (t - R.since) * SWIM_SPEED, R.exit ? { from: R.exit, s: (t - R.exit.t) * SWIM_SPEED } : undefined) : null
@@ -848,11 +936,14 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     // A person reaching a closed door opens it (scene/doorTraffic.ts), checked five times per second
     if (t - doorAt.current > 0.2 || t < doorAt.current) {
       doorAt.current = t
-      passDoors(level, walkers.current.flatMap((w) => (w && w.path.length ? [{ x: w.x, z: w.z }] : [])))
+      passDoors(level, walkers.current.flatMap((w) => (w && w.path.length && w.levelId === level.id && !w.climb ? [{ x: w.x, z: w.z }] : [])))
     }
     peopleDebug.persons = walkers.current.flatMap((w, i) => {
       // swimming: where her body is in the water (the walker stays at the pool edge)
       const sp = i === wi ? swimPos.current : null
+      // hurrying off the viewed floor: the stairs they head for
+      const next = w && !w.climb ? w.path.find((p) => p.at?.climb)?.at?.climb : null
+      const mid = next ? stairMiddle(next.item) : null
       return w
         ? [
             {
@@ -864,6 +955,12 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
               activity: sp ? 'swim' : w.activity,
               heading: sp?.heading ?? w.heading,
               act: w.act,
+              levelId: w.levelId,
+              y: feet(w),
+              climbing: Boolean(w.climb),
+              visible: Boolean(shown[i]),
+              fast: !shown[i] && w.path.length > 0,
+              stairs: next && mid ? { ...mid, y: (elevation(next.lower) - ae + 0.5) * FLOOR_H } : null,
             },
           ]
         : []

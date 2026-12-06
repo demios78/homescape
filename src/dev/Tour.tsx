@@ -348,10 +348,16 @@ export default function Tour() {
       const now = performance.now()
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now
-      const eye = EYE[me.pose]
+      // on the stairs her feet are above or below the viewed floor
+      const eye = EYE[me.pose] + me.y
       // she is centered between this panel and the right panel
       const panel = document.getElementById('tour-panel')?.getBoundingClientRect()
       const leftPx = panel && panel.height > 80 ? panel.right : 0
+      // off the viewed floor (hurrying to the stairs): the camera waits at the stairs she will appear on
+      if (!me.visible) {
+        if (me.stairs) cameraApi.glideTarget(me.stairs.x, me.stairs.y, me.stairs.z, leftPx)
+        return
+      }
       // the person moving the camera: only the target follows her; once they let go, their view becomes the baseline
       if (cameraApi.userMoving()) {
         moving = true
@@ -374,7 +380,7 @@ export default function Tour() {
       // every two seconds: the smallest clockwise turn from her front that sees her head (the glide eases to it)
       if (now - checked > SIGHT_MS) {
         checked = now
-        const head: [number, number, number] = [me.x, HEAD[me.pose], me.z]
+        const head: [number, number, number] = [me.x, HEAD[me.pose] + me.y, me.z]
         // the lines from each camera spot to her head, best first: clockwise from her front, then nearer (in a small room
         // no angle may clear the furniture from afar); the worker tests them and answers with the first clear one
         const spots: { offset: number; dist: number }[] = []
