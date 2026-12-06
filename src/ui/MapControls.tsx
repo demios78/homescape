@@ -137,6 +137,7 @@ const STREET_ROWS: [keyof StreetKinds, string][] = [
 function PeoplePanel({ onClose }: { onClose: () => void }) {
   const show = useView((s) => s.people)
   const setShow = useView((s) => s.setPeople)
+  const follow = useView((s) => s.follow)
   const residents = useView((s) => s.residents)
   const setResidents = useView((s) => s.setResidents)
   const outfits = useView((s) => s.outfits)
@@ -165,6 +166,10 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
           {t('Hide')}
         </button>
       </div>
+      <label className="flex min-h-8 cursor-pointer items-center gap-2 text-[12.5px] text-ink-2" title={t('Keep the camera on her (or person 1) as she moves, also across floors')}>
+        <input type="checkbox" id="people-follow" checked={follow} onChange={(e) => useView.getState().setFollow(e.target.checked)} className="size-4 accent-[var(--color-brand,#3346c4)]" />
+        {t('Follow')}
+      </label>
       <div className="grid gap-1.5">
         <span className="text-[12px] font-semibold text-ink-2">{t('Household')}</span>
         <div className="flex gap-1.5">

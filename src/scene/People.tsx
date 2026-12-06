@@ -94,6 +94,8 @@ export const peopleDebug: {
     activity: Activity
     heading: number
     act: number
+    /** Their household slot (0-3) */
+    slot: number
     /** Their level, height of their feet above the viewed floor (m), on the stairs, drawn (on or seen from the viewed floor), walking fast off it */
     levelId: string
     y: number
@@ -581,6 +583,13 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   useEffect(() => {
     assign.current = () => {
     const ws = walkers.current
+    // a level that is gone (another home opened, a floor deleted): they are on the viewed one
+    for (const w of ws)
+      if (w && !levels.some((l) => l.id === w.levelId)) {
+        w.levelId = level.id
+        w.climb = null
+        w.path = w.path.filter((p) => !p.at)
+      }
     const firstTime = ws.every((w) => !w)
     const door = arrival(levels, level)
     // during her routine she keeps her own spot and the plan goes on with one person less
@@ -1074,6 +1083,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
               activity: sp ? 'swim' : w.activity,
               heading: sp?.heading ?? w.heading,
               act: w.act,
+              slot: i,
               levelId: w.levelId,
               y: feet(w),
               climbing: Boolean(w.climb),

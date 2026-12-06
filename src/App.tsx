@@ -15,6 +15,7 @@ import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
 import { cameraApi, toggleRoof, useView } from '@/scene/camera'
 import { autoCameraDebug, useAutoCamera } from '@/ui/autoCamera'
+import { usePersonFollow } from '@/ui/personFollow'
 import { useNight } from '@/scene/useNight'
 import { kick } from '@/scene/frame'
 import BuildBar from '@/ui/BuildBar'
@@ -457,6 +458,7 @@ export default function App() {
   useAutoLayout()
   useShortcuts()
   useAutoCamera()
+  usePersonFollow()
   useFirstHint()
   usePlacementInput()
 

@@ -5,14 +5,12 @@ import { useHa } from '@/ha/store'
 import { bindingsOf } from '@/model/bindings'
 import { frontDoor, roomAt } from '@/model/geometry'
 import { useLayout } from '@/model/layoutStore'
-import { bathSpots, faucetSpots, hotTubSpots, poolSpots, readSeat, routineSpot, type Activity, type Pose, type RoutineKind } from '@/model/people'
+import { bathSpots, faucetSpots, hotTubSpots, poolSpots, readSeat, routineSpot, type Activity, type RoutineKind } from '@/model/people'
 import type { Item, ItemKind, Level } from '@/model/types'
 import { ONE_PIECE, type Outfit } from '@/scene/baseOutfits'
-import { cameraApi, isRevealing, MODEST_OUTFIT, WOMAN_OUTFITS, useView, type WomanOutfit } from '@/scene/camera'
+import { isRevealing, MODEST_OUTFIT, WOMAN_OUTFITS, useView, type WomanOutfit } from '@/scene/camera'
 import { peopleDebug } from '@/scene/People'
-import type { BufferGeometry } from 'three'
-import { nearbyMeshes } from '@/dev/sceneProbe'
-import type { SightJob, SightResult } from '@/dev/sightWorker'
+import { startFollow } from '@/scene/follow'
 import { isRoutine, useTour, type TourStep } from '@/scene/tour'
 
 /**
@@ -126,20 +124,8 @@ const MAX_STEP = 100
 /** The most she may take finishing what she was doing before the tour switches to the next routine's floor (s) */
 const SWITCH_MAX = 40
 const FOLLOW_KEY = 'homescape-tour-follow'
-const WALLS_KEY = 'homescape-tour-walls'
 const MIN_KEY = 'homescape-tour-min'
 const OPEN_KEY = 'homescape-tour-groups'
-/** Camera distance while following her: she fills a third to a half of the screen's height */
-const CLOSE = 4.6
-/** Following her: a level camera (polar angle), at about her chest height by pose, aimed at her head for the sight test */
-const LEVEL = Math.PI / 2
-const EYE: Record<Pose, number> = { stand: 1.2, sit: 0.9, lie: 0.75 }
-const HEAD: Record<Pose, number> = { stand: 1.55, sit: 1.15, lie: 0.65 }
-/** How often the sight test runs (ms) and its clockwise step (degrees) */
-const SIGHT_MS = 2000
-const SIGHT_STEP = 15
-/** Distances tried when no angle sees her head from the usual one */
-const NEARER = [CLOSE, 3.2, 2.2, 1.5]
 
 /** Every routine in turn ("Play all"): from one straight to the next (People.tsx decides what she wears between them) */
 const ALL: TourStep[] = ROUTINES.map((r) => r.step)
@@ -311,103 +297,18 @@ export default function Tour() {
     localStorage.setItem(FOLLOW_KEY, follow ? '1' : '0')
     if (!ready) return
     room.current = null
-    // following: a level view of her front, eased; when furniture hides her head the camera swings clockwise to the first
-    // angle that shows it, and back to her front once that is clear. Meanwhile the interior walls are low so walls do not
-    // hide her (the setting comes back when following stops; it is kept in storage, so a reload while following restores it)
-    if (follow) {
-      if (!localStorage.getItem(WALLS_KEY)) localStorage.setItem(WALLS_KEY, useView.getState().innerWalls)
-      useView.getState().setInnerWalls('low')
-    }
-    let raf = 0
-    let last = performance.now()
-    let checked = 0
-    // the sight test runs in a worker; its answer (the first clear spot) is taken when it comes
-    let asked = 0
-    // geometries the worker already has (each is sent once)
-    const sent = new WeakSet<BufferGeometry>()
-    const answers = new Map<number, { offset: number; dist: number }[]>()
-    const worker = follow ? new Worker(new URL('./sightWorker.ts', import.meta.url), { type: 'module' }) : null
-    if (worker) worker.onmessage = (e: MessageEvent<SightResult>) => {
-      const spots = answers.get(e.data.id)
-      answers.delete(e.data.id)
-      const best = spots && e.data.clear >= 0 ? spots[e.data.clear] : null
-      // not while the person is moving the camera (their view wins)
-      if (best && !cameraApi.userMoving()) ({ offset, dist } = best)
-    }
-    // the view of her: level from her front at CLOSE until the person turns, tilts or zooms the camera; then their angle
-    // relative to her heading (radians), their polar angle and distance (turning following off and on resets it)
-    const base = { turn: 0, polar: LEVEL, dist: CLOSE }
-    let moving = false
-    // the sight test's answer: a further clockwise turn from that view (degrees) and the distance
-    let offset = 0
-    let dist = CLOSE
-    const track = () => {
-      raf = requestAnimationFrame(track)
-      const me = peopleDebug.persons[0]
-      if (!me) return
-      const now = performance.now()
-      const dt = Math.min(0.1, (now - last) / 1000)
-      last = now
-      // on the stairs her feet are above or below the viewed floor
-      const eye = EYE[me.pose] + me.y
-      // she is centered between this panel and the right panel
-      const panel = document.getElementById('tour-panel')?.getBoundingClientRect()
-      const leftPx = panel && panel.height > 80 ? panel.right : 0
-      // off the viewed floor (hurrying to the stairs): the camera waits at the stairs she will appear on
-      if (!me.visible) {
-        if (me.stairs) cameraApi.glideTarget(me.stairs.x, me.stairs.y, me.stairs.z, leftPx)
-        return
-      }
-      // the person moving the camera: only the target follows her; once they let go, their view becomes the baseline
-      if (cameraApi.userMoving()) {
-        moving = true
-        cameraApi.glideTarget(me.x, eye, me.z, leftPx)
-        return
-      }
-      if (moving) {
-        moving = false
-        const o = cameraApi.orbit()
-        if (o) {
-          const turn = me.heading - o.azimuth
-          base.turn = Math.atan2(Math.sin(turn), Math.cos(turn))
-          base.polar = o.polar
-          base.dist = o.distance
-          offset = 0
-          dist = o.distance
-          checked = 0
-        }
-      }
-      // every two seconds: the smallest clockwise turn from her front that sees her head (the glide eases to it)
-      if (now - checked > SIGHT_MS) {
-        checked = now
-        const head: [number, number, number] = [me.x, HEAD[me.pose] + me.y, me.z]
-        // the lines from each camera spot to her head, best first: clockwise from her front, then nearer (in a small room
-        // no angle may clear the furniture from afar); the worker tests them and answers with the first clear one
-        const spots: { offset: number; dist: number }[] = []
-        const lines: number[] = []
-        // at the chosen distance and tilt (the camera's height from the polar angle), then the nearer ones
-        const far = Math.max(base.dist, CLOSE)
-        for (const d of [base.dist, ...NEARER.filter((n) => n < base.dist - 0.3)]) {
-          // from where the camera really is: shifted sideways along its right vector (cos a, 0, -sin a) by the focal offset
-          const side = cameraApi.glideSide(d, leftPx)
-          const flat = d * Math.sin(base.polar)
-          const y = eye + d * Math.cos(base.polar)
-          for (let o = 0; o < 360; o += SIGHT_STEP) {
-            const a = me.heading - base.turn - (o * Math.PI) / 180
-            spots.push({ offset: o, dist: d })
-            lines.push(me.x + Math.sin(a) * flat + Math.cos(a) * side, y, me.z + Math.cos(a) * flat - Math.sin(a) * side, ...head)
-          }
-        }
-        // only meshes near the lines can block them: within the farthest camera spot (its distance and sideways shift)
-        const { geos, meshes } = nearbyMeshes(head, Math.hypot(far, cameraApi.glideSide(far, leftPx)) + 0.5, sent)
-        const job: SightJob = { id: ++asked, geos, meshes, lines: new Float32Array(lines), near: 0.3 }
-        answers.set(job.id, spots)
-        worker?.postMessage(job, [meshes.buffer, job.lines.buffer, ...geos.map((g) => g.tris.buffer)])
-      }
-      cameraApi.glide(me.x, eye, me.z, me.heading - base.turn - (offset * Math.PI) / 180, base.polar, dist, dt, leftPx)
-    }
+    // following: the shared follow camera (scene/follow.ts), centered beside this panel
+    const stop = follow
+      ? startFollow(
+          () => peopleDebug.persons[0],
+          () => {
+            const panel = document.getElementById('tour-panel')?.getBoundingClientRect()
+            return panel && panel.height > 80 ? panel.right : 0
+          },
+        )
+      : null
     const id = follow
-      ? (track(), 0)
+      ? 0
       : window.setInterval(() => {
           const me = peopleDebug.persons[0]
           if (me?.roomId && me.roomId !== room.current) {
@@ -416,15 +317,8 @@ export default function Tour() {
           }
         }, 500)
     return () => {
-      cancelAnimationFrame(raf)
-      worker?.terminate()
-      cameraApi.endGlide()
+      stop?.()
       window.clearInterval(id)
-      const was = localStorage.getItem(WALLS_KEY)
-      if (follow && was) {
-        useView.getState().setInnerWalls(was === 'low' ? 'low' : 'full')
-        localStorage.removeItem(WALLS_KEY)
-      }
     }
   }, [follow, ready])
 

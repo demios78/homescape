@@ -77,6 +77,7 @@ export const WOMAN_OUTFITS: WomanOutfit[] = ['w-crop', 'w-hoodie', 'w-gown', 'w-
 export const isWoman = (o: PersonOutfit | undefined): o is WomanOutfit => Boolean(o?.startsWith('w-'))
 const KNOWN: PersonOutfit[] = ['gown', 'suit', ...WOMAN_OUTFITS]
 const FAMILY_KEY = 'homescape-family'
+const FOLLOW_KEY = 'homescape-follow'
 /**
  * Her outfits (scene/baseOutfits.ts names) that show cleavage or a lot of skin: low or plunging necklines, corsets and
  * bustiers worn as tops, bare midriff sets, the reindeer sweater's window, the chemise and nightgown, the swimsuits but
@@ -177,6 +178,9 @@ interface ViewState {
   /** Family friendly: no revealing outfits, changing clothes behind a pixelated block */
   family: boolean
   setFamily: (on: boolean) => void
+  /** The camera follows the realistic woman (else person 1) in View, outside the routine tour (ui/personFollow.ts). Remembered. */
+  follow: boolean
+  setFollow: (on: boolean) => void
   setLowerFloors: (on: boolean) => void
   setLabels: (on: boolean) => void
   setAutoCamera: (on: boolean) => void
@@ -199,6 +203,11 @@ export const useView = create<ViewState>()((set, get) => ({
   residents: Math.min(4, Math.max(1, Number(readPref(RESIDENTS_KEY)) || 2)),
   outfits: readOutfits(),
   family: readPref(FAMILY_KEY) === '1',
+  follow: readPref(FOLLOW_KEY) === '1',
+  setFollow: (follow) => {
+    writePref(FOLLOW_KEY, follow ? '1' : '0')
+    set({ follow })
+  },
   lowerFloors: readPref(LOWER_KEY) !== '0',
   labels: readPref(LABELS_KEY) !== '0',
   autoCamera: readPref(AUTO_KEY) === '1',
