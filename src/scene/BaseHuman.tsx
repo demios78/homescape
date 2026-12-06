@@ -634,37 +634,11 @@ function build(): Base {
   return b
 }
 
-/** Mosaic blocks across and down the censor block */
-const MOSAIC_W = 10
-const MOSAIC_H = 16
-/** The mosaic: skin tones with some variation, darker toward the sides, a few blocks of towel cream, blush and tan */
-function mosaicTexture() {
-  const data = new Uint8Array(MOSAIC_W * MOSAIC_H * 4)
-  // a fixed pattern (a small LCG, so it looks the same every time)
-  let seed = 7
-  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
-  const skin = new THREE.Color('#d7a27f')
-  const mix = new THREE.Color()
-  const others = [new THREE.Color('#efe7dc'), new THREE.Color('#e9c3b0'), new THREE.Color('#b98468')]
-  for (let y = 0; y < MOSAIC_H; y++)
-    for (let x = 0; x < MOSAIC_W; x++) {
-      const edge = Math.abs(x - (MOSAIC_W - 1) / 2) / ((MOSAIC_W - 1) / 2)
-      mix.copy(skin).offsetHSL((rand() - 0.5) * 0.03, (rand() - 0.5) * 0.1, (rand() - 0.5) * 0.12 - 0.08 * edge * edge)
-      if (rand() < 0.14) mix.lerp(others[Math.floor(rand() * others.length)], 0.55 + 0.3 * rand())
-      // THREE.Color holds linear values; the texture is sRGB
-      mix.convertLinearToSRGB()
-      const k = (y * MOSAIC_W + x) * 4
-      data[k] = Math.round(mix.r * 255)
-      data[k + 1] = Math.round(mix.g * 255)
-      data[k + 2] = Math.round(mix.b * 255)
-      data[k + 3] = 255
-    }
-  const tex = new THREE.DataTexture(data, MOSAIC_W, MOSAIC_H)
-  tex.magFilter = tex.minFilter = THREE.NearestFilter
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.needsUpdate = true
-  return tex
-}
+/** The mosaic's blocks across and down: each a few centimeters of her */
+const MOSAIC_W = 12
+const MOSAIC_H = 20
+/** The layer her own meshes are drawn on for the mosaic pass (the scene's lights join it while it shows) */
+const MOSAIC_LAYER = 7
 
 /** Censor block size (m): her width, the margins above the neck (under the chin) and below the knees, and how far it stands toward the camera */
 const CENSOR_W = 0.5
@@ -676,20 +650,48 @@ const cy = new THREE.Vector3()
 const cx = new THREE.Vector3()
 const cc = new THREE.Vector3()
 const cp = new THREE.Vector3()
+const clearColor = new THREE.Color()
 
 /**
- * Family friendly: a camera-facing quad of skin-toned blocks over her from the shoulders to the knees, shown only while she
- * changes (scene/camera.ts > useView.family). Its world matrix is built just before it draws, so it faces every camera.
+ * The mosaic's look: a block next to her outline takes a neighbour's color, so the blocks cover her a block beyond her
+ * edge (nothing of her peeks out between them); a block with no part of her around it stays clear (alphaTest)
+ */
+function dilate(shader: THREE.WebGLProgramParametersWithUniforms) {
+  shader.uniforms.texel = { value: new THREE.Vector2(1 / MOSAIC_W, 1 / MOSAIC_H) }
+  shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+    vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+    for ( int k = 0; k < 8; k ++ ) {
+      if ( sampledDiffuseColor.a > 0.5 ) break;
+      vec2 o = vec2( float( k % 3 ) - 1.0, float( k / 3 ) - 1.0 );
+      if ( k >= 4 ) o = vec2( float( ( k + 1 ) % 3 ) - 1.0, float( ( k + 1 ) / 3 ) - 1.0 );
+      sampledDiffuseColor = texture2D( map, vMapUv + o * texel );
+    }
+    diffuseColor *= sampledDiffuseColor;
+  `).replace('void main() {', 'uniform vec2 texel;\nvoid main() {')
+}
+
+/**
+ * Family friendly: a live mosaic of her from the shoulders to the knees, shown only while she changes
+ * (scene/camera.ts > useView.family). Just before the block draws, her own meshes are drawn from the same view into a tiny
+ * render target (a few centimeters per pixel, lit like the room), which the block shows block by block; the block faces
+ * every camera and stands in front of her, so the full resolution body behind it never shows.
  */
 function censorBlock(b: Base) {
-  const mat = new THREE.MeshStandardMaterial({ map: mosaicTexture(), roughness: 1 })
+  const target = new THREE.WebGLRenderTarget(MOSAIC_W, MOSAIC_H, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: true })
+  const mat = new THREE.MeshBasicMaterial({ map: target.texture, alphaTest: 0.5 })
+  mat.onBeforeCompile = dilate
   mat.clippingPlanes = [b.clip]
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat)
   m.castShadow = false
   m.frustumCulled = false
   m.visible = false
   m.raycast = () => {}
-  m.onBeforeRender = (_r, _s, camera) => {
+  const eye = new THREE.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 0.01, 6)
+  eye.matrixAutoUpdate = false
+  eye.matrixWorldAutoUpdate = false
+  eye.layers.set(MOSAIC_LAYER)
+  let lit: THREE.Scene | null = null
+  m.onBeforeRender = (renderer, scene, camera) => {
     cc.addVectors(b.neckAt, b.kneesAt).multiplyScalar(0.5)
     cp.setFromMatrixPosition(camera.matrixWorld)
     cz.subVectors(cp, cc).normalize()
@@ -701,7 +703,34 @@ function censorBlock(b: Base) {
     cy.normalize()
     cx.crossVectors(cy, cz).normalize()
     const h = len + CENSOR_TOP + CENSOR_LOW
-    cc.addScaledVector(cy, (CENSOR_TOP - CENSOR_LOW) / 2).addScaledVector(cz, CENSOR_OUT)
+    cc.addScaledVector(cy, (CENSOR_TOP - CENSOR_LOW) / 2)
+    // the mosaic pass: her meshes (and the scene's lights) on their own layer, seen square on from the block's center
+    if (lit !== scene) {
+      lit = scene
+      scene.traverse((o) => void ((o as THREE.Light).isLight && o.layers.enable(MOSAIC_LAYER)))
+    }
+    b.refs.root.traverse((o) => void (o !== m && o !== b.refs.shadow && o !== b.refs.zzz && o.layers.enable(MOSAIC_LAYER)))
+    eye.left = -CENSOR_W / 2
+    eye.right = CENSOR_W / 2
+    eye.top = h / 2
+    eye.bottom = -h / 2
+    eye.updateProjectionMatrix()
+    eye.matrixWorld.makeBasis(cx, cy, cz).setPosition(cp.copy(cc).addScaledVector(cz, 3))
+    eye.matrixWorldInverse.copy(eye.matrixWorld).invert()
+    const was = renderer.getRenderTarget()
+    const background = scene.background
+    const alpha = renderer.getClearAlpha()
+    renderer.getClearColor(clearColor)
+    scene.background = null
+    renderer.setClearColor(0x000000, 0)
+    renderer.setRenderTarget(target)
+    renderer.clear()
+    renderer.render(scene, eye)
+    renderer.setRenderTarget(was)
+    renderer.setClearColor(clearColor, alpha)
+    scene.background = background
+    // the block itself, a little in front of her
+    cc.addScaledVector(cz, CENSOR_OUT)
     m.matrixWorld.set(cx.x * CENSOR_W, cy.x * h, cz.x, cc.x, cx.y * CENSOR_W, cy.y * h, cz.y, cc.y, cx.z * CENSOR_W, cy.z * h, cz.z, cc.z, 0, 0, 0, 1)
   }
   return m
