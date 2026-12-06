@@ -254,7 +254,8 @@ function step(w: Walker, dt: number, t: number, fast = 1): boolean {
     let left = d
     for (let k = 1; k < w.path.length; k++) left += Math.hypot(w.path[k].x - w.path[k - 1].x, w.path[k].z - w.path[k - 1].z)
     const want = Math.min(SPEED * (off > 0.9 ? 0.45 : 1) * fast, Math.max(0.35, left * 1.6) * fast, w.climb ? STAIR_SPEED : Infinity)
-    w.speed = approachTo(w.speed, want, ACCEL * fast * dt)
+    // (stepping onto the stairs after hurrying to them: straight down to the stair pace)
+    w.speed = Math.min(approachTo(w.speed, want, ACCEL * fast * dt), w.climb ? STAIR_SPEED : Infinity)
     const move = Math.min(d, w.speed * dt)
     if (d > 1e-4) {
       w.x += (dx / d) * move
