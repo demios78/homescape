@@ -57,28 +57,42 @@ function solid(o: THREE.Object3D) {
 }
 
 /**
- * Whether the straight line from a to b is free of solid visible meshes, ignoring the last `near` meters before b (the
- * person there): the routine tour's camera looking for her head. Tested both ways, so a camera inside furniture counts as
- * blocked.
+ * A sight tester for the routine tour's camera looking for her head: the solid visible meshes within `radius` of `center`
+ * are gathered once (walking the scene per ray cost the frame rate), then each call tells whether the straight line from
+ * a to b is free of them, ignoring the last `near` meters before b (the person there). Tested both ways, so a camera
+ * inside furniture counts as blocked.
  */
-export function sightClear(a: [number, number, number], b: [number, number, number], near = 0.3) {
+export function sightTester(center: [number, number, number], radius: number) {
   const s = scene()
-  if (!s) return true
+  if (!s) return () => true
+  const c = new THREE.Vector3(...center)
+  const sphere = new THREE.Sphere()
   const meshes: THREE.Object3D[] = []
+  s.updateMatrixWorld()
   s.traverse((o) => {
     // fat lines (a leash) are meshes too, but cannot be raycast without a camera and block nothing
-    if ((o as THREE.Mesh).isMesh && !('isLineSegments2' in o) && solid(o)) meshes.push(o)
+    if (!(o as THREE.Mesh).isMesh || 'isLineSegments2' in o || !solid(o)) return
+    const m = o as THREE.Mesh
+    const local = (m as THREE.InstancedMesh).isInstancedMesh ? ((m as THREE.InstancedMesh).computeBoundingSphere(), (m as THREE.InstancedMesh).boundingSphere) : (m.geometry.boundingSphere ?? (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere))
+    if (local && sphere.copy(local).applyMatrix4(m.matrixWorld).center.distanceTo(c) - sphere.radius > radius) return
+    meshes.push(o)
   })
-  const A = new THREE.Vector3(...a)
-  const B = new THREE.Vector3(...b)
-  const len = A.distanceTo(B)
-  if (len <= near) return true
   const r = new THREE.Raycaster()
-  r.set(A, B.clone().sub(A).normalize())
-  r.far = len - near
-  if (r.intersectObjects(meshes, false).some((h) => visible(h.object))) return false
-  r.set(B, A.clone().sub(B).normalize())
-  r.near = near
-  r.far = len
-  return !r.intersectObjects(meshes, false).some((h) => visible(h.object))
+  const A = new THREE.Vector3()
+  const B = new THREE.Vector3()
+  const dir = new THREE.Vector3()
+  return (a: [number, number, number], b: [number, number, number], near = 0.3) => {
+    A.set(...a)
+    B.set(...b)
+    const len = A.distanceTo(B)
+    if (len <= near) return true
+    r.set(A, dir.subVectors(B, A).normalize())
+    r.near = 0
+    r.far = len - near
+    if (r.intersectObjects(meshes, false).some((h) => visible(h.object))) return false
+    r.set(B, dir.negate())
+    r.near = near
+    r.far = len
+    return !r.intersectObjects(meshes, false).some((h) => visible(h.object))
+  }
 }

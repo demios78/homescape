@@ -10,7 +10,7 @@ import type { Item, ItemKind, Level } from '@/model/types'
 import { ONE_PIECE, type Outfit } from '@/scene/baseOutfits'
 import { cameraApi, WOMAN_OUTFITS, useView, type WomanOutfit } from '@/scene/camera'
 import { peopleDebug } from '@/scene/People'
-import { sightClear } from '@/dev/sceneProbe'
+import { sightTester } from '@/dev/sceneProbe'
 import { isRoutine, useTour, type TourStep } from '@/scene/tour'
 
 /**
@@ -131,7 +131,7 @@ const LEVEL = Math.PI / 2
 const EYE: Record<Pose, number> = { stand: 1.2, sit: 0.9, lie: 0.75 }
 const HEAD: Record<Pose, number> = { stand: 1.55, sit: 1.15, lie: 0.65 }
 /** How often the sight test runs (ms) and its clockwise step (degrees) */
-const SIGHT_MS = 250
+const SIGHT_MS = 2000
 const SIGHT_STEP = 15
 /** Distances tried when no angle sees her head from the usual one */
 const NEARER = [CLOSE, 3.2, 2.2, 1.5]
@@ -316,7 +316,6 @@ export default function Tour() {
     let checked = 0
     let offset = 0
     let dist = CLOSE
-    let pending = { offset: 0, dist: CLOSE, count: 0 }
     const track = () => {
       raf = requestAnimationFrame(track)
       const me = peopleDebug.persons[0]
@@ -328,12 +327,14 @@ export default function Tour() {
       // she is centered between this panel and the right panel
       const panel = document.getElementById('tour-panel')?.getBoundingClientRect()
       const leftPx = panel && panel.height > 80 ? panel.right : 0
-      // a few times a second: the smallest clockwise turn from her front that sees her head (settles over two checks)
+      // every two seconds: the smallest clockwise turn from her front that sees her head (the glide eases to it)
       if (now - checked > SIGHT_MS) {
         checked = now
         const head: [number, number, number] = [me.x, HEAD[me.pose], me.z]
         // (in a small room no angle may clear the furniture from afar: then nearer)
         let best = { offset, dist }
+        // only meshes near the lines can block them: within the farthest camera spot (its distance and sideways shift)
+        const sightClear = sightTester(head, Math.hypot(CLOSE, cameraApi.glideSide(CLOSE, leftPx)) + 0.5)
         search: for (const d of NEARER) {
           for (let o = 0; o < 360; o += SIGHT_STEP) {
             const a = me.heading - (o * Math.PI) / 180
@@ -345,8 +346,7 @@ export default function Tour() {
             }
           }
         }
-        pending = best.offset === pending.offset && best.dist === pending.dist ? { ...best, count: pending.count + 1 } : { ...best, count: 1 }
-        if (pending.count >= 2) ({ offset, dist } = best)
+        ;({ offset, dist } = best)
       }
       cameraApi.glide(me.x, eye, me.z, me.heading - (offset * Math.PI) / 180, LEVEL, dist, dt, leftPx)
     }
