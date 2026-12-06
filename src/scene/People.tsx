@@ -10,7 +10,7 @@ import { useWaterRunning } from './kit/water'
 import { bathSpots, changeSpot, dressingSpot, faucetSpots, planPeople, readSeat, route, routineSpot, tourBed, type Activity, type Bath, type PeoplePlan, type Pose, type Spot } from '@/model/people'
 import type { Level } from '@/model/types'
 import * as THREE from 'three'
-import { isWoman, type PersonOutfit, useView } from './camera'
+import { isWoman, type PersonOutfit, useView, WOMAN_OUTFITS } from './camera'
 import { markShadows } from './frame'
 import { Human } from './Human'
 import { animateHuman, type HumanRefs } from './humanAnim'
@@ -68,7 +68,7 @@ interface Walker {
 }
 
 /** Test and debug (window.__homescape.people()): the last plan and each person's position, pose and activity. */
-export const peopleDebug: { plan: PeoplePlan | null; routine: { stage: Stage | null; bath?: Bath['kind'] | null; outfit: string } | null; persons: { x: number; z: number; pose: Pose; walking: boolean; roomId: string | null; activity: Activity; heading: number; act: number }[] } = { plan: null, routine: null, persons: [] }
+export const peopleDebug: { plan: PeoplePlan | null; routine: { stage: Stage | null; bath?: Bath['kind'] | null; outfit: string; chosen?: boolean } | null; persons: { x: number; z: number; pose: Pose; walking: boolean; roomId: string | null; activity: Activity; heading: number; act: number }[] } = { plan: null, routine: null, persons: [] }
 
 const same = (a: Spot | undefined, b: Spot) => Boolean(a) && Math.abs(a!.x - b.x) < 0.01 && Math.abs(a!.z - b.z) < 0.01 && a!.pose === b.pose
 
@@ -286,7 +286,7 @@ function useBaseModule(need: boolean) {
   }, [need, m])
   return m
 }
-type Stage = 'wash' | 'change' | 'towel' | 'bathe' | 'dry' | 'bathDress' | 'bedChange' | 'bedDress' | 'bedSlippers' | 'bedSit' | 'bedLie' | 'wakeChange' | 'wakeDress'
+type Stage = 'wash' | 'change' | 'towel' | 'bathe' | 'dry' | 'bathDress' | 'bedChange' | 'bedDress' | 'bedSlippers' | 'bedSit' | 'bedLie' | 'wakeChange' | 'wakeDress' | 'chooseChange' | 'chooseDress'
 interface Routine {
   stage: Stage
   bath: Bath | null
@@ -315,6 +315,9 @@ const WEAR: Record<Stage, 'clothes' | 'barefoot' | 'towel' | 'none'> = {
   bedLie: 'barefoot',
   wakeChange: 'clothes',
   wakeDress: 'clothes',
+  // choosing an outfit: she changes into the one she picked at the wardrobe
+  chooseChange: 'clothes',
+  chooseDress: 'clothes',
 }
 /** Her garments for an outfit setting ('w-sundress' is the sundress) */
 const garment = (o: PersonOutfit) => (o.startsWith('w-') ? o.slice(2) : 'crop') as Outfit
@@ -322,6 +325,10 @@ const garment = (o: PersonOutfit) => (o.startsWith('w-') ? o.slice(2) : 'crop') 
 const doing = (w: Walker, a: Activity, t: number) => (w.activity === a && w.act > 0.99 && w.target.activity === a ? t - w.actSince : 0)
 /** Her nightwear, one after another (baseOutfits.ts > SLEEPWEAR; not imported here: that module loads with her) */
 const NIGHTWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas']
+/** Seconds she looks over a dress at the wardrobe before changing into a new outfit (the routine tour's "choose") */
+const CHOOSE_TIME = 5
+/** Outfits she may pick at the wardrobe: day clothes, not gowns or exercise wear */
+const PICKS = WOMAN_OUTFITS.filter((o) => !['w-gown', 'w-roseGown', 'w-blueBallGown', 'w-fairyGown', 'w-sportBrown', 'w-tennisDress', 'w-yogaBlue'].includes(o))
 /** Seconds she sits on the edge of the bed before lying down */
 const BED_SIT = 1.4
 /** The duvet color of the bed at a spot (furniture.tsx > Bed) */
@@ -397,6 +404,9 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   const worn = useRef<Outfit>(wearing)
   useEffect(() => void (worn.current = wearing), [wearing])
   const nights = useRef(0)
+  // whether she already changed into a new outfit during this "choose" step
+  const chosen = useRef(false)
+  useEffect(() => void (chosen.current = false), [tour])
   const bed = useRef<Spot | null>(null)
   const assign = useRef(() => {})
   const tubWater = useRef<THREE.Mesh>(null)
@@ -541,6 +551,9 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     }
     if (!R) {
       if (water === 'sink' && faucets.length) go('wash', null, { ...near(faucets, (f) => f), activity: 'wash' })
+      // choosing an outfit: after looking a dress over, she changes into it right there at the wardrobe
+      else if (tour === 'choose' && !chosen.current && !nightwear && doing(w, 'choose', t) > CHOOSE_TIME)
+        go('chooseChange', null, { ...w.target, activity: 'undress' }, [], w.target)
       else if (water === 'shower' && baths.length) toBath()
       // bedtime: to the wardrobe first, out of her clothes and into nightwear; in the morning the other way round
       // (the tour's night dress picked while she is in another one: she changes again)
@@ -570,6 +583,21 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         if (changed('dressOn')) toBed(R.keep ?? w.target)
         break
       case 'wakeDress':
+        if (changed('dressOn')) end()
+        break
+      case 'chooseChange':
+        if (changed('undress')) {
+          // a different outfit each time (the next one stored as her outfit, so the tour panel and a reload keep it)
+          const own = outfits[wi]
+          const list = PICKS.filter((o) => o !== own)
+          const next = list[Math.floor(Math.random() * list.length)]
+          chosen.current = true
+          worn.current = garment(next)
+          useView.getState().setOutfit(wi, next)
+          go('chooseDress', null, { ...w.target, activity: 'dressOn' }, [])
+        }
+        break
+      case 'chooseDress':
         if (changed('dressOn')) end()
         break
       case 'bedSlippers':
@@ -617,7 +645,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     const t = state.clock.elapsedTime
     tickRoutine(t)
     const R = routine.current
-    peopleDebug.routine = R ? { stage: R.stage, bath: R.bath?.kind ?? null, outfit: worn.current } : { stage: null, outfit: worn.current }
+    peopleDebug.routine = R ? { stage: R.stage, bath: R.bath?.kind ?? null, outfit: worn.current, chosen: chosen.current } : { stage: null, outfit: worn.current, chosen: chosen.current }
     // water in the tub while she soaks (the tub draws its own only with a bound sensor)
     const tw = tubWater.current
     if (tw) {
