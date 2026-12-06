@@ -17,7 +17,7 @@ import { isRoutine, useTour, type TourStep } from '@/scene/tour'
  * Routine tour (development): #tour?outfit=<id> in the address bar opens the sample home with the realistic woman alone. A
  * click on a routine plays it (she finishes what she is doing, then goes straight to it in what she wears; in family friendly
  * mode she dresses first when that does not suit it; the tour switches to the floor it happens on) and she keeps at it;
- * "Play all" runs every routine in turn. The panel also picks her day outfit and nightwear and can keep her centered on
+ * "Play" runs every routine in turn, from the current one. The panel also picks her day outfit and nightwear and can keep her centered on
  * screen. People.tsx reads the step (scene/tour.ts) instead of HA; the devices a routine needs (the TV, the
  * coffee machine, the front door...) are switched in the sample home's demo layer only.
  */
@@ -118,7 +118,7 @@ const OUTFIT_GROUPS: { name: string; list: WomanOutfit[] }[] = [
   { name: 'Exercise', list: EXERCISE },
   { name: 'Swimwear', list: SWIM },
 ]
-/** How long each routine shows in "Play all" once she is at it (s), and the most a step may take */
+/** How long each routine shows in "Play" once she is at it (s), and the most a step may take */
 const HOLD = (s: TourStep) => (s === 'swim' ? 16 : s === 'sleep' || s === 'readBed' || s === 'tub' || s === 'soak' || s === 'shower' || s === 'read' || s === 'lounge' || s === 'hotTub' ? 12 : 10)
 const MAX_STEP = 100
 /** The most she may take finishing what she was doing before the tour switches to the next routine's floor (s) */
@@ -127,8 +127,11 @@ const FOLLOW_KEY = 'homescape-tour-follow'
 const MIN_KEY = 'homescape-tour-min'
 const OPEN_KEY = 'homescape-tour-groups'
 
-/** Every routine in turn ("Play all"): from one straight to the next (People.tsx decides what she wears between them) */
+/** Every routine in turn ("Play"): from one straight to the next (People.tsx decides what she wears between them) */
 const ALL: TourStep[] = ROUTINES.map((r) => r.step)
+/** On load: one routine from the Personal group, at random */
+const PERSONAL = GROUPS.find((g) => g.name === 'Personal')?.items ?? ROUTINES
+const FIRST: TourStep = PERSONAL[Math.floor(Math.random() * PERSONAL.length)].step
 
 /** What she does once she is at a routine's spot (the tour moves on after she has been at it for a while) */
 const DOING: Record<RoutineKind, Activity> = {
@@ -234,7 +237,7 @@ function switchDevices(step: TourStep): () => void {
 
 export default function Tour() {
   const [ready, setReady] = useState(false)
-  const [queue, setQueue] = useState<{ steps: TourStep[]; at: number; all: boolean; run: number }>({ steps: ALL, at: 0, all: true, run: 0 })
+  const [queue, setQueue] = useState<{ steps: TourStep[]; at: number; all: boolean; run: number }>({ steps: [FIRST], at: 0, all: false, run: 0 })
   // family friendly: a revealing outfit in the address gives way to the modest one
   const [outfit, setOutfit] = useState(() => (useView.getState().family && isRevealing(outfitOf()) ? MODEST_OUTFIT : outfitOf()))
   const [follow, setFollow] = useState(() => localStorage.getItem(FOLLOW_KEY) !== '0')
@@ -247,9 +250,10 @@ export default function Tour() {
   // open groups (routine groups by name, the outfit picker as 'Outfit')
   const [open, setOpen] = useState<string[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '') as string[]
+      const o = JSON.parse(localStorage.getItem(OPEN_KEY) ?? '') as string[]
+      return o.includes('Personal') ? o : [...o, 'Personal']
     } catch {
-      return ['Morning and evening']
+      return ['Morning and evening', 'Personal']
     }
   })
   useEffect(() => localStorage.setItem(OPEN_KEY, JSON.stringify(open)), [open])
@@ -322,7 +326,7 @@ export default function Tour() {
     }
   }, [follow, ready])
 
-  // steps: each moves on once she has been at it for a while (or took too long); the last one keeps going
+  // steps: each moves on once she has been at it for a while (or took too long); a single routine keeps going, Play wraps to the first
   const step = queue.steps[queue.at]
   const [sub, setSub] = useState('')
   useEffect(() => {
@@ -363,16 +367,16 @@ export default function Tour() {
       setSub(r?.stage ? r.stage : me?.walking ? 'walking' : '')
       if (!at) held = 0
       else if (!held) held = now
-      const last = queue.at >= queue.steps.length - 1
+      const last = !queue.all && queue.at >= queue.steps.length - 1
       const done = (held && now - held > HOLD(step) * 1000) || now - start > MAX_STEP * 1000
-      if (done && !last) setQueue((q) => (q.run === queue.run ? { ...q, at: q.at + 1 } : q))
+      if (done && !last) setQueue((q) => (q.run === queue.run ? { ...q, at: (q.at + 1) % q.steps.length } : q))
     }, 400)
     return () => {
       window.clearInterval(id)
       undo?.()
       if (step === 'yoga' && useView.getState().outfits[0] !== own) useView.getState().setOutfit(0, own)
     }
-  }, [ready, step, queue.at, queue.run, queue.steps.length, nightWorn, setStep])
+  }, [ready, step, queue.at, queue.run, queue.all, queue.steps.length, nightWorn, setStep])
 
   // the outfit she changed into at the wardrobe becomes the panel's choice (and the address's)
   useEffect(() => {
@@ -384,6 +388,12 @@ export default function Tour() {
   }, [step])
 
   const play = (steps: TourStep[], all: boolean) => setQueue((q) => ({ steps, at: 0, all, run: q.run + 1 }))
+  // Play: every routine in turn from the one after the current single routine (does nothing while already playing)
+  const playAll = () => setQueue((q) => {
+    if (q.all) return q
+    const i = q.steps[q.at] ? ALL.indexOf(q.steps[q.at]) : -1
+    return { steps: ALL, at: i < 0 ? 0 : (i + 1) % ALL.length, all: true, run: q.run + 1 }
+  })
   const current: Routine | null = step ?? null
   const SUB: Record<string, string> = {
     walking: 'walking there',
@@ -441,8 +451,8 @@ export default function Tour() {
           <span className="truncate">{min ? `Tour: ${ROUTINES.find((r) => r.step === current)?.label ?? 'idle'}` : 'Routine tour'}</span>
         </button>
         {!min && (
-          <button type="button" className={btn(queue.all)} onClick={() => play(ALL, true)} id="tour-all" title="Every routine in turn">
-            Play all
+          <button type="button" className={btn(queue.all)} onClick={playAll} id="tour-all" title="Every routine in turn, from the current one">
+            Play
           </button>
         )}
       </div>
