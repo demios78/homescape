@@ -10,7 +10,7 @@ import { useWaterRunning } from './kit/water'
 import { bathSpots, changeSpot, dressingSpot, faucetSpots, hotTubSpots, planPeople, poolSpots, readSeat, route, routineSpot, swimChangeSpot, tourBed, type Activity, type Bath, type PeoplePlan, type PoolSpots, type Pose, type Spot } from '@/model/people'
 import type { Level } from '@/model/types'
 import * as THREE from 'three'
-import { isWoman, type PersonOutfit, useView, WOMAN_OUTFITS } from './camera'
+import { isRevealing, isWoman, type PersonOutfit, useView, WOMAN_OUTFITS } from './camera'
 import { markShadows } from './frame'
 import { Human } from './Human'
 import { animateHuman, type HumanRefs } from './humanAnim'
@@ -336,6 +336,11 @@ const WEAR: Record<Stage, 'clothes' | 'barefoot' | 'towel' | 'none'> = {
 }
 /** Her swimsuits, one after another (baseOutfits.ts > SWIMWEAR) */
 const SWIMSUITS: Outfit[] = ['bikini', 'onePiece', 'strapless', 'knitBikini']
+/** Family friendly mode (camera.ts > useView.family): the modest swim set and pajamas only */
+const FAMILY_SWIM: Outfit = 'swimSet'
+const FAMILY_NIGHT: Outfit = 'pajamas'
+/** In family friendly mode a revealing choice gives way to the modest one */
+const modest = (o: Outfit | null, fallback: Outfit) => (o && useView.getState().family && isRevealing(o) ? fallback : o)
 /** Swimming: speed (m/s), how far the body's middle is from her feet (the root), the root's depth, the body's tilt from level */
 const SWIM_SPEED = 0.55
 const SWIM_MID = 0.85
@@ -375,7 +380,7 @@ const NIGHTWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas']
 /** Seconds she looks over a dress at the wardrobe before changing into a new outfit (the routine tour's "choose") */
 const CHOOSE_TIME = 5
 /** Outfits she may pick at the wardrobe: day clothes, not gowns, exercise wear or swimsuits */
-const PICKS = WOMAN_OUTFITS.filter((o) => !['w-gown', 'w-roseGown', 'w-blueBallGown', 'w-fairyGown', 'w-sportBrown', 'w-tennisDress', 'w-yogaBlue', 'w-bikini', 'w-onePiece', 'w-strapless', 'w-knitBikini'].includes(o))
+const PICKS = WOMAN_OUTFITS.filter((o) => !['w-gown', 'w-roseGown', 'w-blueBallGown', 'w-fairyGown', 'w-sportBrown', 'w-tennisDress', 'w-yogaBlue', 'w-bikini', 'w-onePiece', 'w-strapless', 'w-knitBikini', 'w-swimSet'].includes(o))
 /** Seconds she sits on the edge of the bed before lying down */
 const BED_SIT = 1.4
 /** The duvet color of the bed at a spot (furniture.tsx > Bed) */
@@ -432,7 +437,10 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   const wi = outfits.slice(0, MAX).findIndex(isWoman)
   const base = useBaseModule(wi >= 0)
   const tour = useTour((s) => s.step)
-  const tourNight = useTour((s) => s.night)
+  const tourNightPick = useTour((s) => s.night)
+  const family = useView((s) => s.family)
+  // family friendly: a revealing night dress picked in the tour becomes pajamas
+  const tourNight = family ? modest(tourNightPick, FAMILY_NIGHT) : tourNightPick
   const slippers = useTour((s) => s.slippers)
   const flow = useWaterRunning()
   // the routine tour runs the water itself (dev/Tour.tsx)
@@ -446,10 +454,11 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   // at bedtime she changes into nightwear (a different one each night) and back into her day outfit in the morning
   // (for whoever wears her outfits: someone else starts in their day outfit)
   const [night, setNight] = useState<{ wi: number; outfit: Outfit | null }>({ wi, outfit: null })
-  const nightwear = night.wi === wi ? night.outfit : null
+  // family friendly turned on while she wears a revealing night dress or swimsuit: she wears the modest one instead
+  const nightwear = family ? modest(night.wi === wi ? night.outfit : null, FAMILY_NIGHT) : night.wi === wi ? night.outfit : null
   // for the pool she changes into a swimsuit (a different one each time, or the tour's pick)
   const [swim, setSwim] = useState<{ wi: number; outfit: Outfit | null }>({ wi, outfit: null })
-  const swimwear = swim.wi === wi ? swim.outfit : null
+  const swimwear = family ? modest(swim.wi === wi ? swim.outfit : null, FAMILY_SWIM) : swim.wi === wi ? swim.outfit : null
   const swims = useRef(0)
   const tourSwim = useTour((s) => s.swimsuit)
   const poolTime = useTour((s) => s.poolTime)
@@ -666,7 +675,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       case 'bedChange':
       case 'wakeChange':
         if (changed('undress')) {
-          const next = R.stage === 'bedChange' ? (tourNight ?? NIGHTWEAR[nights.current++ % NIGHTWEAR.length]) : null
+          const next = R.stage === 'bedChange' ? (tourNight ?? (useView.getState().family ? FAMILY_NIGHT : NIGHTWEAR[nights.current++ % NIGHTWEAR.length])) : null
           setNight({ wi, outfit: next })
           worn.current = next ?? garment(outfits[wi])
           go(R.stage === 'bedChange' ? 'bedDress' : 'wakeDress', null, { ...w.target, activity: 'dressOn' }, [])
@@ -682,7 +691,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         if (changed('undress')) {
           // a different outfit each time (the next one stored as her outfit, so the tour panel and a reload keep it)
           const own = outfits[wi]
-          const list = PICKS.filter((o) => o !== own)
+          const list = PICKS.filter((o) => o !== own && !(useView.getState().family && isRevealing(o)))
           const next = list[Math.floor(Math.random() * list.length)]
           chosen.current = true
           worn.current = garment(next)
@@ -695,7 +704,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         break
       case 'swimChange':
         if (changed('undress')) {
-          const next = tourSwim ?? SWIMSUITS[swims.current++ % SWIMSUITS.length]
+          const next = useView.getState().family ? FAMILY_SWIM : (tourSwim ?? SWIMSUITS[swims.current++ % SWIMSUITS.length])
           setSwim({ wi, outfit: next })
           worn.current = next
           go('swimDress', null, { ...w.target, activity: 'dressOn' }, [])
@@ -832,7 +841,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         // the blanket is the duvet of the bed she lies in
         if (w.lie > 0.5) base.setBlanket(r, duvetAt(level, w))
         // barefoot on the yoga mat (her shoes stay beside it)
-        base.animateBase(r, { ...anim, leg: base.BASE_LEG }, R ? WEAR[R.stage] : w.activity === 'yoga' ? 'barefoot' : 'clothes')
+        base.animateBase(r, { ...anim, leg: base.BASE_LEG }, R ? WEAR[R.stage] : w.activity === 'yoga' ? 'barefoot' : 'clothes', useView.getState().family)
       }
       else animateHuman(r, anim)
     })

@@ -10,12 +10,12 @@ import * as THREE from 'three'
  * Body triangles well inside an opaque garment are hidden (no skin poking through when a joint bends).
  */
 
-export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer' | 'romper' | 'paisleyHalter' | 'offShoulder' | 'bohoSet' | 'camiShorts' | 'sportBrown' | 'tennisDress' | 'yogaBlue' | 'laceUp' | 'ribTank' | 'laceBlouse' | 'motoJacket' | 'tubeJacket' | 'brownJacket' | 'bodycon' | 'denimDress' | 'tommie' | 'bustierJumpsuit' | 'mangoDress' | 'vestSuit' | 'pebbleDress' | 'tropicalDress' | 'roseGown' | 'stripeTop' | 'satinLace' | 'plaidCami' | 'blueBallGown' | 'fairyGown' | 'bikini' | 'onePiece' | 'strapless' | 'knitBikini'
-export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'camiShorts', 'sportBrown', 'tennisDress', 'yogaBlue', 'laceUp', 'ribTank', 'laceBlouse', 'motoJacket', 'tubeJacket', 'brownJacket', 'bodycon', 'denimDress', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'pebbleDress', 'tropicalDress', 'roseGown', 'stripeTop', 'satinLace', 'plaidCami', 'blueBallGown', 'fairyGown', 'bikini', 'onePiece', 'strapless', 'knitBikini']
+export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer' | 'romper' | 'paisleyHalter' | 'offShoulder' | 'bohoSet' | 'camiShorts' | 'sportBrown' | 'tennisDress' | 'yogaBlue' | 'laceUp' | 'ribTank' | 'laceBlouse' | 'motoJacket' | 'tubeJacket' | 'brownJacket' | 'bodycon' | 'denimDress' | 'tommie' | 'bustierJumpsuit' | 'mangoDress' | 'vestSuit' | 'pebbleDress' | 'tropicalDress' | 'roseGown' | 'stripeTop' | 'satinLace' | 'plaidCami' | 'blueBallGown' | 'fairyGown' | 'bikini' | 'onePiece' | 'strapless' | 'knitBikini' | 'swimSet'
+export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'camiShorts', 'sportBrown', 'tennisDress', 'yogaBlue', 'laceUp', 'ribTank', 'laceBlouse', 'motoJacket', 'tubeJacket', 'brownJacket', 'bodycon', 'denimDress', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'pebbleDress', 'tropicalDress', 'roseGown', 'stripeTop', 'satinLace', 'plaidCami', 'blueBallGown', 'fairyGown', 'bikini', 'onePiece', 'strapless', 'knitBikini', 'swimSet']
 /** What she changes into for the night (a different one each night) */
 export const SLEEPWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas']
 /** What she wears to the pool and the hot tub (barefoot: no shoes) */
-export const SWIMWEAR: Outfit[] = ['bikini', 'onePiece', 'strapless', 'knitBikini']
+export const SWIMWEAR: Outfit[] = ['bikini', 'onePiece', 'strapless', 'knitBikini', 'swimSet']
 /** Outfits that come off in one piece over the head (no trousers or skirt pushed down) */
 export const ONE_PIECE: Outfit[] = ['gown', 'sundress', 'lbd', 'chemise', 'nightgown', 'romper', 'paisleyHalter', 'bustierJumpsuit', 'mangoDress', 'pebbleDress', 'tropicalDress', 'roseGown', 'blueBallGown', 'fairyGown', 'onePiece']
 
@@ -4092,7 +4092,39 @@ function knitBikini(rig: BodyRig): Dressed {
   return { garments: [top, topTrim, halterTies(rig, cream, 0.95), bottom, bottomTrim, tieSides(rig, 1.003, cream, 0.95)] }
 }
 
-const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, sportBrown, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, tubeJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, pebbleDress, tropicalDress, roseGown, stripeTop, satinLace, plaidCami, blueBallGown, fairyGown, bikini, onePiece, strapless, knitBikini }
+/** Modest swim set (family friendly): a teal long sleeve rash guard with a crew neck, navy sleeves and white seam piping, navy swim shorts to above the knee; barefoot */
+function swimSet(rig: BodyRig): Dressed {
+  const teal = '#2f8c9a'
+  const navy = '#26345a'
+  const top = shell(rig, {
+    field: (p) => Math.min(p.y - 0.95, sideNeck(p, 1.41, 1.435, 1.47), 0.598 - Math.abs(p.x)),
+    // over the shorts' waistband
+    offset: (p) => (p.y < 1.04 ? 0.011 : 0.004),
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      if (ax > 0.585) return '#f2f4f6'
+      if (Math.abs(ax - 0.19) < 0.006) return '#f2f4f6'
+      return ax > 0.19 ? navy : teal
+    },
+    bridge: 'fit',
+    off: 'up',
+    lo: 0.94,
+    hi: 1.48,
+    rough: 0.35,
+  })
+  const shorts = shell(rig, {
+    field: (p) => Math.min(1.0 - p.y, p.y - 0.6, Math.abs(p.x) < 0.2 ? 1 : -1),
+    offset: () => 0.005,
+    color: (p) => (p.y < 0.615 ? teal : navy),
+    off: 'down',
+    lo: 0.59,
+    hi: 1.01,
+    rough: 0.4,
+  })
+  return { garments: [top, shorts] }
+}
+
+const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, sportBrown, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, tubeJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, pebbleDress, tropicalDress, roseGown, stripeTop, satinLace, plaidCami, blueBallGown, fairyGown, bikini, onePiece, strapless, knitBikini, swimSet }
 /**
  * A lining in the skirt's color from its waist (top) to mid thigh, never below a short skirt's hem: where a stride or a
  * seat pushes her thighs through the skirt, they look like the skirt instead of skin (bohoSet's slip, for every skirt)

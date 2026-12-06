@@ -8,7 +8,7 @@ import { useLayout } from '@/model/layoutStore'
 import { bathSpots, faucetSpots, hotTubSpots, poolSpots, readSeat, routineSpot, type Activity, type Pose, type RoutineKind } from '@/model/people'
 import type { Item, ItemKind, Level } from '@/model/types'
 import { ONE_PIECE, type Outfit } from '@/scene/baseOutfits'
-import { cameraApi, WOMAN_OUTFITS, useView, type WomanOutfit } from '@/scene/camera'
+import { cameraApi, isRevealing, MODEST_OUTFIT, WOMAN_OUTFITS, useView, type WomanOutfit } from '@/scene/camera'
 import { peopleDebug } from '@/scene/People'
 import type { BufferGeometry } from 'three'
 import { nearbyMeshes } from '@/dev/sceneProbe'
@@ -108,10 +108,11 @@ const SWIMSUIT: { k: Outfit | null; label: string }[] = [
   { k: 'onePiece', label: 'One piece' },
   { k: 'strapless', label: 'Bandeau' },
   { k: 'knitBikini', label: 'Crochet' },
+  { k: 'swimSet', label: 'Rash guard' },
 ]
 /** Her outfits by kind (the tour's outfit picker) */
 const EXERCISE: WomanOutfit[] = ['w-sportBrown', 'w-tennisDress', 'w-yogaBlue']
-const SWIM: WomanOutfit[] = ['w-bikini', 'w-onePiece', 'w-strapless', 'w-knitBikini']
+const SWIM: WomanOutfit[] = ['w-bikini', 'w-onePiece', 'w-strapless', 'w-knitBikini', 'w-swimSet']
 const DRESSES = WOMAN_OUTFITS.filter((o) => (ONE_PIECE.includes(o.slice(2) as Outfit) || o === 'w-bodycon' || o === 'w-denimDress') && !EXERCISE.includes(o) && !SWIM.includes(o))
 const OUTFIT_GROUPS: { name: string; list: WomanOutfit[] }[] = [
   { name: 'Everyday', list: WOMAN_OUTFITS.filter((o) => !DRESSES.includes(o) && !EXERCISE.includes(o) && !SWIM.includes(o)) },
@@ -248,7 +249,8 @@ function switchDevices(step: TourStep): () => void {
 export default function Tour() {
   const [ready, setReady] = useState(false)
   const [queue, setQueue] = useState<{ steps: TourStep[]; at: number; all: boolean; run: number }>({ steps: ALL, at: 0, all: true, run: 0 })
-  const [outfit, setOutfit] = useState(outfitOf)
+  // family friendly: a revealing outfit in the address gives way to the modest one
+  const [outfit, setOutfit] = useState(() => (useView.getState().family && isRevealing(outfitOf()) ? MODEST_OUTFIT : outfitOf()))
   const [follow, setFollow] = useState(() => localStorage.getItem(FOLLOW_KEY) !== '0')
   // minimized to its title row (starts that way on phones)
   const [min, setMin] = useState(() => {
@@ -273,6 +275,9 @@ export default function Tour() {
   const setSwimsuit = useTour((s) => s.setSwimsuit)
   const slippers = useTour((s) => s.slippers)
   const setSlippers = useTour((s) => s.setSlippers)
+  const family = useView((s) => s.family)
+  // the night dress she actually wears (family friendly turns a revealing pick into pajamas, scene/People.tsx)
+  const nightWorn = family && night && isRevealing(night) ? 'pajamas' : night
 
   // the sample home upstairs (bedrooms and bathrooms), her alone, view mode
   useEffect(() => {
@@ -410,7 +415,7 @@ export default function Tour() {
       const r = peopleDebug.routine
       const now = performance.now()
       const at = !me || !r ? false
-        : step === 'sleep' ? me.pose === 'lie' && me.activity === 'sleep' && (!night || r.outfit === night)
+        : step === 'sleep' ? me.pose === 'lie' && me.activity === 'sleep' && (!nightWorn || r.outfit === nightWorn)
         : step === 'wake' ? !r.stage && !NIGHT.includes(r.outfit) && !me.walking
         : step === 'tub' || step === 'soak' || step === 'shower' ? r.stage === 'bathe' && r.bath === (step === 'soak' ? 'tub' : step) && !me.walking
         : step === 'wash' ? r.stage === 'wash' && me.activity === 'wash'
@@ -433,7 +438,7 @@ export default function Tour() {
       undo?.()
       if (step === 'yoga' && useView.getState().outfits[0] !== own) useView.getState().setOutfit(0, own)
     }
-  }, [ready, step, queue.at, queue.run, queue.steps.length, night, setStep])
+  }, [ready, step, queue.at, queue.run, queue.steps.length, nightWorn, setStep])
 
   // the outfit she changed into at the wardrobe becomes the panel's choice (and the address's)
   useEffect(() => {
@@ -471,6 +476,10 @@ export default function Tour() {
     swimHome: 'getting dressed',
   }
   const btn = (on: boolean) => `min-h-8 truncate rounded-lg px-2 text-[12px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
+  // revealing options while family friendly is on: dimmed, disabled, with a note
+  const off = (o: string | null) => family && !!o && isRevealing(o)
+  const dim = (o: string | null) => (off(o) ? 'cursor-not-allowed opacity-35' : '')
+  const note = (o: string | null, label: string) => (off(o) ? `${label} (unavailable in family friendly mode)` : label)
   const head = (g: string, extra?: string) => {
     const isOpen = open.includes(g)
     return (
@@ -539,7 +548,7 @@ export default function Tour() {
                     <span className="px-1 text-[11px] font-medium text-ink-3">{og.name}</span>
                     <div className="grid grid-cols-3 gap-1">
                       {og.list.map((o) => (
-                        <button key={o} type="button" id={`tour-${o}`} className={btn(o === outfit)} onClick={() => setOutfit(o)} title={o.slice(2)}>
+                        <button key={o} type="button" id={`tour-${o}`} className={`${btn(o === outfit)} ${dim(o)}`} disabled={family && isRevealing(o)} onClick={() => setOutfit(o)} title={note(o, o.slice(2))}>
                           {o.slice(2)}
                         </button>
                       ))}
@@ -554,7 +563,7 @@ export default function Tour() {
             {open.includes('Nightwear') && (
               <div className="grid grid-cols-4 gap-1">
                 {NIGHTWEAR.map((n) => (
-                  <button key={n.label} type="button" id={`tour-night-${n.k ?? 'auto'}`} className={btn(night === n.k)} onClick={() => setNight(n.k)} title={n.label}>
+                  <button key={n.label} type="button" id={`tour-night-${n.k ?? 'auto'}`} className={`${btn(night === n.k)} ${dim(n.k)}`} disabled={family && !!n.k && isRevealing(n.k)} onClick={() => setNight(n.k)} title={note(n.k, n.label)}>
                     {n.label}
                   </button>
                 ))}
@@ -566,7 +575,7 @@ export default function Tour() {
             {open.includes('Swimsuit') && (
               <div className="grid grid-cols-3 gap-1">
                 {SWIMSUIT.map((n) => (
-                  <button key={n.label} type="button" id={`tour-swim-${n.k ?? 'auto'}`} className={btn(swimsuit === n.k)} onClick={() => setSwimsuit(n.k)} title={n.label}>
+                  <button key={n.label} type="button" id={`tour-swim-${n.k ?? 'auto'}`} className={`${btn(swimsuit === n.k)} ${dim(n.k)}`} disabled={family && !!n.k && isRevealing(n.k)} onClick={() => setSwimsuit(n.k)} title={note(n.k, n.label)}>
                     {n.label}
                   </button>
                 ))}
@@ -577,6 +586,11 @@ export default function Tour() {
             Slippers with nightwear
             <input type="checkbox" id="tour-slippers" checked={slippers} onChange={(e) => setSlippers(e.target.checked)} className="size-4 accent-[var(--color-brand,#3346c4)]" />
           </label>
+          <label className="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg bg-surface-2 px-2.5 text-[12.5px] font-semibold text-ink-2">
+            Family friendly
+            <input type="checkbox" id="tour-family" checked={family} onChange={(e) => (useView.getState().setFamily(e.target.checked), e.target.checked && isRevealing(outfit) && setOutfit(MODEST_OUTFIT))} className="size-4 accent-[var(--color-brand,#3346c4)]" />
+          </label>
+          {family && <p className="px-1 text-[11px] leading-relaxed text-ink-3">Revealing outfits are unavailable; she changes behind a pixelated block.</p>}
           <label className="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg bg-surface-2 px-2.5 text-[12.5px] font-semibold text-ink-2">
             Keep her centered
             <input type="checkbox" id="tour-follow" checked={follow} onChange={(e) => setFollow(e.target.checked)} className="size-4 accent-[var(--color-brand,#3346c4)]" />

@@ -1,4 +1,4 @@
-import { CloudSun, Code, Download, EllipsisVertical, Eye, Feather, House, Languages, LayoutDashboard, Maximize, Minimize, Moon, Pencil, PersonStanding, ScanEye, Search, Sun, SunMoon, Tag, Wifi, WifiOff } from 'lucide-react'
+import { CloudSun, Code, Download, EllipsisVertical, Eye, Feather, House, Languages, LayoutDashboard, Maximize, Minimize, Moon, Pencil, PersonStanding, ScanEye, Search, Shield, Sun, SunMoon, Tag, Wifi, WifiOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useHa } from '@/ha/store'
 import { useLayout, type Theme } from '@/model/layoutStore'
@@ -101,6 +101,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
   const fullscreen = useFullscreen()
   const labels = useView((s) => s.labels)
   const autoCamera = useView((s) => s.autoCamera)
+  const family = useView((s) => s.family)
   return (
     <div ref={ref} className="relative lg:hidden">
       <button
@@ -156,6 +157,10 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
           <button type="button" id="auto-camera-toggle-mobile" className={row} aria-pressed={autoCamera} onClick={() => useView.getState().setAutoCamera(!autoCamera)}>
             <ScanEye size={16} className={autoCamera ? 'text-brand' : 'text-ink-3'} />
             {autoCamera ? t('Turn off auto camera') : t('Auto camera: follow changes')}
+          </button>
+          <button type="button" id="family-toggle-mobile" className={row} role="switch" aria-checked={family} onClick={() => useView.getState().setFamily(!family)}>
+            <Shield size={16} className={family ? 'text-brand' : 'text-ink-3'} />
+            {family ? t('Family friendly: on') : t('Family friendly: off')}
           </button>
           {/* On phones the fullscreen button lives here: the top bar has no room for it under 640 px */}
           {!isStandalone() && (

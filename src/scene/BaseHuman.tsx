@@ -534,6 +534,10 @@ interface Base {
   drape: string
   /** Hides her below the blanket's edge in bed (world plane on her skin, clothes and shoes; far away otherwise) */
   clip: THREE.Plane
+  /** Family friendly: the pixelated block over her while she changes, and the world points it spans (neck, between the knees) */
+  censor: THREE.Mesh
+  neckAt: THREE.Vector3
+  kneesAt: THREE.Vector3
 }
 
 function build(): Base {
@@ -624,7 +628,83 @@ function build(): Base {
   clipped(tw.mesh, clip)
   root.add(tw.mesh)
   wrapTowel(tw, 0)
-  return { refs, old: skeleton(OLD_DIMS), face, digits, rig, bodyIndex: Array.from(geo.index!.array), bodyKey: '', outfit: null, dressed: null, towel: tw, state: new Map(), slippers: true, shoesOn: false, parked: new Map(), blanket, drape: '', clip }
+  const b: Base = { refs, old: skeleton(OLD_DIMS), face, digits, rig, bodyIndex: Array.from(geo.index!.array), bodyKey: '', outfit: null, dressed: null, towel: tw, state: new Map(), slippers: true, shoesOn: false, parked: new Map(), blanket, drape: '', clip, censor: null!, neckAt: new THREE.Vector3(), kneesAt: new THREE.Vector3() }
+  b.censor = censorBlock(b)
+  root.add(b.censor)
+  return b
+}
+
+/** Mosaic blocks across and down the censor block */
+const MOSAIC_W = 10
+const MOSAIC_H = 16
+/** The mosaic: skin tones with some variation, darker toward the sides, a few blocks of towel cream, blush and tan */
+function mosaicTexture() {
+  const data = new Uint8Array(MOSAIC_W * MOSAIC_H * 4)
+  // a fixed pattern (a small LCG, so it looks the same every time)
+  let seed = 7
+  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+  const skin = new THREE.Color('#d7a27f')
+  const mix = new THREE.Color()
+  const others = [new THREE.Color('#efe7dc'), new THREE.Color('#e9c3b0'), new THREE.Color('#b98468')]
+  for (let y = 0; y < MOSAIC_H; y++)
+    for (let x = 0; x < MOSAIC_W; x++) {
+      const edge = Math.abs(x - (MOSAIC_W - 1) / 2) / ((MOSAIC_W - 1) / 2)
+      mix.copy(skin).offsetHSL((rand() - 0.5) * 0.03, (rand() - 0.5) * 0.1, (rand() - 0.5) * 0.12 - 0.08 * edge * edge)
+      if (rand() < 0.14) mix.lerp(others[Math.floor(rand() * others.length)], 0.55 + 0.3 * rand())
+      // THREE.Color holds linear values; the texture is sRGB
+      mix.convertLinearToSRGB()
+      const k = (y * MOSAIC_W + x) * 4
+      data[k] = Math.round(mix.r * 255)
+      data[k + 1] = Math.round(mix.g * 255)
+      data[k + 2] = Math.round(mix.b * 255)
+      data[k + 3] = 255
+    }
+  const tex = new THREE.DataTexture(data, MOSAIC_W, MOSAIC_H)
+  tex.magFilter = tex.minFilter = THREE.NearestFilter
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.needsUpdate = true
+  return tex
+}
+
+/** Censor block size (m): her width, the margins above the neck (under the chin) and below the knees, and how far it stands toward the camera */
+const CENSOR_W = 0.5
+const CENSOR_TOP = 0.03
+const CENSOR_LOW = 0.08
+const CENSOR_OUT = 0.32
+const cz = new THREE.Vector3()
+const cy = new THREE.Vector3()
+const cx = new THREE.Vector3()
+const cc = new THREE.Vector3()
+const cp = new THREE.Vector3()
+
+/**
+ * Family friendly: a camera-facing quad of skin-toned blocks over her from the shoulders to the knees, shown only while she
+ * changes (scene/camera.ts > useView.family). Its world matrix is built just before it draws, so it faces every camera.
+ */
+function censorBlock(b: Base) {
+  const mat = new THREE.MeshStandardMaterial({ map: mosaicTexture(), roughness: 1 })
+  mat.clippingPlanes = [b.clip]
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat)
+  m.castShadow = false
+  m.frustumCulled = false
+  m.visible = false
+  m.raycast = () => {}
+  m.onBeforeRender = (_r, _s, camera) => {
+    cc.addVectors(b.neckAt, b.kneesAt).multiplyScalar(0.5)
+    cp.setFromMatrixPosition(camera.matrixWorld)
+    cz.subVectors(cp, cc).normalize()
+    // up along her body as the camera sees it (or the camera's up when the camera looks along her)
+    cy.subVectors(b.neckAt, b.kneesAt)
+    const len = cy.length()
+    cy.addScaledVector(cz, -cy.dot(cz))
+    if (cy.lengthSq() < 1e-4) cy.setFromMatrixColumn(camera.matrixWorld, 1).addScaledVector(cz, -cy.dot(cz))
+    cy.normalize()
+    cx.crossVectors(cy, cz).normalize()
+    const h = len + CENSOR_TOP + CENSOR_LOW
+    cc.addScaledVector(cy, (CENSOR_TOP - CENSOR_LOW) / 2).addScaledVector(cz, CENSOR_OUT)
+    m.matrixWorld.set(cx.x * CENSOR_W, cy.x * h, cz.x, cc.x, cx.y * CENSOR_W, cy.y * h, cz.y, cc.y, cx.z * CENSOR_W, cy.z * h, cz.z, cc.z, 0, 0, 0, 1)
+  }
+  return m
 }
 
 /** The clipping plane constant that hides nothing (out of bed) */
@@ -1077,7 +1157,7 @@ export function setOutfit(r: HumanRefs, outfit: Outfit | null, slippers = true) 
  * humanAnim for the base character: the pose, the hands moved to where the stylized skeleton's hands are, fingers
  * curled to the grip; the bathroom routine's own poses; what she wears (`wear` outside the routine).
  */
-export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes') {
+export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes', censor = false) {
   animateHuman(r, s)
   const b = bases.get(r)
   if (!b) return
@@ -1154,6 +1234,14 @@ export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes') 
   // in the hot tub the water (a translucent surface 0.82 m up) hides her from the chest down
   if (s.activity === 'hotTub' && s.sit > 0.5) b.clip.set(v1.set(0, 1, 0), -(v3.setFromMatrixPosition(r.root.matrixWorld).y + 0.8))
   applyLook(b, look)
+  // family friendly: the pixelated block while any garment is off or coming off and the towel is not fully on
+  const bare = !b.dressed || b.dressed.garments.some((g) => (look.peel.get(g) ?? 0) > 0)
+  b.censor.visible = censor && bare && look.towel < 1
+  if (b.censor.visible) {
+    r.root.updateMatrixWorld(true)
+    b.neckAt.setFromMatrixPosition(r.neck.matrixWorld)
+    b.kneesAt.setFromMatrixPosition(r.knee[0].matrixWorld).add(v1.setFromMatrixPosition(r.knee[1].matrixWorld)).multiplyScalar(0.5)
+  }
   // stepping out of her shoes leaves them on the floor; putting the same pair on picks them up
   const on = look.shoes > 0.5 && Boolean(b.dressed?.shoes)
   if (b.shoesOn && !on && s.walk < 0.3 && s.lie < 0.1) park(b)
