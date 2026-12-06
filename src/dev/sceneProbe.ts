@@ -46,3 +46,38 @@ export function itemObject(id: string) {
   const size = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3())
   return { uuid: o.uuid, y: p.y, visible: visible(o), size: [size.x, size.y, size.z] as [number, number, number] }
 }
+
+/** Glows, light cones, washes and other see-through aids never block the view */
+function solid(o: THREE.Object3D) {
+  const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined
+  const mat = Array.isArray(m) ? m[0] : m
+  if (!mat || mat.colorWrite === false) return false
+  if (mat.blending === THREE.AdditiveBlending || mat.depthWrite === false) return false
+  return !(mat.transparent && mat.opacity < 0.6)
+}
+
+/**
+ * Whether the straight line from a to b is free of solid visible meshes, ignoring the last `near` meters before b (the
+ * person there): the routine tour's camera looking for her head. Tested both ways, so a camera inside furniture counts as
+ * blocked.
+ */
+export function sightClear(a: [number, number, number], b: [number, number, number], near = 0.3) {
+  const s = scene()
+  if (!s) return true
+  const meshes: THREE.Object3D[] = []
+  s.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh && solid(o)) meshes.push(o)
+  })
+  const A = new THREE.Vector3(...a)
+  const B = new THREE.Vector3(...b)
+  const len = A.distanceTo(B)
+  if (len <= near) return true
+  const r = new THREE.Raycaster()
+  r.set(A, B.clone().sub(A).normalize())
+  r.far = len - near
+  if (r.intersectObjects(meshes, false).some((h) => visible(h.object))) return false
+  r.set(B, A.clone().sub(B).normalize())
+  r.near = near
+  r.far = len
+  return !r.intersectObjects(meshes, false).some((h) => visible(h.object))
+}

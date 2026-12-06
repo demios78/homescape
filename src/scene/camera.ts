@@ -14,6 +14,9 @@ import { panelSpace, sheetSpace } from '@/ui/panelState'
 let controls: CameraControlsImpl | null = null
 /** No orbit controls in first person walk mode: FpsControls registers the camera (for the project test hook) */
 let fpsCamera: Camera | null = null
+/** The polar limit before the routine tour's level view raised it (cameraApi.glide) */
+let levelLimit: number | null = null
+let nearLimit: number | null = null
 
 export const FOV = 32
 /** View direction from the target to the camera (isometric feel) */
@@ -468,6 +471,54 @@ export const cameraApi = {
   /** Keeps the view centered on a point (the routine tour following her), keeping the angle and distance. */
   follow: (x: number, y: number, z: number, smooth = true) => {
     if (controls && !useView.getState().plan) void controls.moveTo(x, y, z, smooth)
+  },
+  /**
+   * Gentle orbit around a point (the routine tour's level view of her): the target sticks to the point, while azimuth,
+   * polar angle and distance ease toward the given ones (time constants in seconds; the shorter way round). The polar limit
+   * is raised so the camera can look level.
+   */
+  glide: (x: number, y: number, z: number, azimuth: number, polar: number, d: number, dt: number, leftPx = 0, tau = 1.4) => {
+    if (!controls || useView.getState().plan) return
+    if (controls.maxPolarAngle < polar) {
+      levelLimit ??= controls.maxPolarAngle
+      controls.maxPolarAngle = polar
+    }
+    if (controls.minDistance > d) {
+      nearLimit ??= controls.minDistance
+      controls.minDistance = d
+    }
+    const k = 1 - Math.exp(-dt / tau)
+    const kd = 1 - Math.exp(-dt / (tau * 0.6))
+    const a = controls.azimuthAngle
+    const az = a + Math.atan2(Math.sin(azimuth - a), Math.cos(azimuth - a)) * k
+    const po = controls.polarAngle + (polar - controls.polarAngle) * kd
+    const dist = controls.distance + (d - controls.distance) * kd
+    void controls.moveTo(x, y, z, false)
+    void controls.rotateTo(az, po, false)
+    void controls.dollyTo(dist, false)
+    const f = panelOffset(dist)
+    void controls.setFocalOffset(f[0] - cameraApi.glideShift(dist, leftPx), f[1], f[2], false)
+  },
+  /**
+   * Sideways focal shift (m) that centers the point between a panel `leftPx` wide on the left and the right panel, as
+   * the camera's right vector times it moves the camera (a sight test from the real camera position)
+   */
+  glideShift: (d: number, leftPx: number) => {
+    const { h, wide } = viewport()
+    return wide ? (leftPx / 2) * worldPerPx(d, h) : 0
+  },
+  /** The full sideways focal offset `glide` uses (m along the camera's right vector) */
+  glideSide: (d: number, leftPx: number) => panelOffset(d)[0] - cameraApi.glideShift(d, leftPx),
+  /** Puts back the polar and distance limits `glide` changed */
+  endGlide: () => {
+    if (controls && levelLimit != null) {
+      controls.maxPolarAngle = levelLimit
+      levelLimit = null
+    }
+    if (controls && nearLimit != null) {
+      controls.minDistance = nearLimit
+      nearLimit = null
+    }
   },
   /** Close-up of an item (or, nearer, of a person: the routine tour). */
   focusPoint: (x: number, y: number, z: number, d = 9) => {

@@ -5,11 +5,12 @@ import { useHa } from '@/ha/store'
 import { bindingsOf } from '@/model/bindings'
 import { frontDoor, roomAt } from '@/model/geometry'
 import { useLayout } from '@/model/layoutStore'
-import { bathSpots, faucetSpots, readSeat, routineSpot, type Activity, type RoutineKind } from '@/model/people'
+import { bathSpots, faucetSpots, readSeat, routineSpot, type Activity, type Pose, type RoutineKind } from '@/model/people'
 import type { Item, ItemKind, Level } from '@/model/types'
 import { ONE_PIECE, type Outfit } from '@/scene/baseOutfits'
 import { cameraApi, WOMAN_OUTFITS, useView, type WomanOutfit } from '@/scene/camera'
 import { peopleDebug } from '@/scene/People'
+import { sightClear } from '@/dev/sceneProbe'
 import { isRoutine, useTour, type TourStep } from '@/scene/tour'
 
 /**
@@ -111,6 +112,15 @@ const MIN_KEY = 'homescape-tour-min'
 const OPEN_KEY = 'homescape-tour-groups'
 /** Camera distance while following her: she fills a third to a half of the screen's height */
 const CLOSE = 4.6
+/** Following her: a level camera (polar angle), at about her chest height by pose, aimed at her head for the sight test */
+const LEVEL = Math.PI / 2
+const EYE: Record<Pose, number> = { stand: 1.2, sit: 0.9, lie: 0.75 }
+const HEAD: Record<Pose, number> = { stand: 1.55, sit: 1.15, lie: 0.65 }
+/** How often the sight test runs (ms) and its clockwise step (degrees) */
+const SIGHT_MS = 250
+const SIGHT_STEP = 15
+/** Distances tried when no angle sees her head from the usual one */
+const NEARER = [CLOSE, 3.2, 2.2, 1.5]
 
 /** The steps to play a routine: up and dressed first, except for going to bed */
 const stepsFor = (r: Routine): TourStep[] => (r === 'sleep' || r === 'readBed' ? [r] : ['wake', r])
@@ -274,32 +284,51 @@ export default function Tour() {
     localStorage.setItem(FOLLOW_KEY, follow ? '1' : '0')
     if (!ready) return
     room.current = null
-    // following starts with a close-up from above (near enough for the roof to lift), then keeps the angle and distance;
-    // meanwhile the interior walls are low so small rooms do not hide her (the setting comes back when following stops)
-    let close = false
-    // (the setting before is kept in storage, so a reload while following still restores it)
+    // following: a level view of her front, eased; when furniture hides her head the camera swings clockwise to the first
+    // angle that shows it, and back to her front once that is clear. Meanwhile the interior walls are low so walls do not
+    // hide her (the setting comes back when following stops; it is kept in storage, so a reload while following restores it)
     if (follow) {
       if (!localStorage.getItem(WALLS_KEY)) localStorage.setItem(WALLS_KEY, useView.getState().innerWalls)
       useView.getState().setInnerWalls('low')
     }
-    // following: the close-up eases in first, then the target sticks to her every frame (no lag while she walks)
     let raf = 0
-    let settle = 0
-    let lvl = useLayout.getState().levelId
+    let last = performance.now()
+    let checked = 0
+    let offset = 0
+    let dist = CLOSE
+    let pending = { offset: 0, dist: CLOSE, count: 0 }
     const track = () => {
       raf = requestAnimationFrame(track)
       const me = peopleDebug.persons[0]
       if (!me) return
-      // a new floor: ease in again
-      if (useLayout.getState().levelId !== lvl) {
-        lvl = useLayout.getState().levelId
-        close = false
+      const now = performance.now()
+      const dt = Math.min(0.1, (now - last) / 1000)
+      last = now
+      const eye = EYE[me.pose]
+      // she is centered between this panel and the right panel
+      const panel = document.getElementById('tour-panel')?.getBoundingClientRect()
+      const leftPx = panel && panel.height > 80 ? panel.right : 0
+      // a few times a second: the smallest clockwise turn from her front that sees her head (settles over two checks)
+      if (now - checked > SIGHT_MS) {
+        checked = now
+        const head: [number, number, number] = [me.x, HEAD[me.pose], me.z]
+        // (in a small room no angle may clear the furniture from afar: then nearer)
+        let best = { offset, dist }
+        search: for (const d of NEARER) {
+          for (let o = 0; o < 360; o += SIGHT_STEP) {
+            const a = me.heading - (o * Math.PI) / 180
+            // from where the camera really is: shifted sideways along its right vector (cos a, 0, -sin a) by the focal offset
+            const side = cameraApi.glideSide(d, leftPx)
+            if (sightClear([me.x + Math.sin(a) * d + Math.cos(a) * side, eye, me.z + Math.cos(a) * d - Math.sin(a) * side], head)) {
+              best = { offset: o, dist: d }
+              break search
+            }
+          }
+        }
+        pending = best.offset === pending.offset && best.dist === pending.dist ? { ...best, count: pending.count + 1 } : { ...best, count: 1 }
+        if (pending.count >= 2) ({ offset, dist } = best)
       }
-      if (!close) {
-        close = true
-        settle = performance.now() + 900
-        cameraApi.closeUp(me.x, 0.85, me.z, CLOSE, 0.4)
-      } else if (performance.now() > settle) cameraApi.follow(me.x, 0.9, me.z, false)
+      cameraApi.glide(me.x, eye, me.z, me.heading - (offset * Math.PI) / 180, LEVEL, dist, dt, leftPx)
     }
     const id = follow
       ? (track(), 0)
@@ -312,6 +341,7 @@ export default function Tour() {
         }, 500)
     return () => {
       cancelAnimationFrame(raf)
+      cameraApi.endGlide()
       window.clearInterval(id)
       const was = localStorage.getItem(WALLS_KEY)
       if (follow && was) {
@@ -348,6 +378,7 @@ export default function Tour() {
         : step === 'tub' || step === 'soak' || step === 'shower' ? r.stage === 'bathe' && r.bath === (step === 'soak' ? 'tub' : step) && !me.walking
         : step === 'wash' ? r.stage === 'wash' && me.activity === 'wash'
         : step === 'read' ? me.activity === 'read' && !me.walking
+        : step === 'choose' ? me.activity === 'choose' && !me.walking && !!r.chosen
         : me.activity === DOING[step] && (!me.walking || step === 'call')
       // the devices come on once she gets there
       if (at && !undo) undo = switchDevices(step)
@@ -365,6 +396,15 @@ export default function Tour() {
     }
   }, [ready, step, queue.at, queue.run, queue.steps.length, night, setStep])
 
+  // the outfit she changed into at the wardrobe becomes the panel's choice (and the address's)
+  useEffect(() => {
+    if (step !== 'choose') return
+    return useView.subscribe((s) => {
+      const o = s.outfits[0] as WomanOutfit
+      if (WOMAN_OUTFITS.includes(o)) setOutfit(o)
+    })
+  }, [step])
+
   const play = (steps: TourStep[], all: boolean) => setQueue((q) => ({ steps, at: 0, all, run: q.run + 1 }))
   const current: Routine | null = step === 'wake' ? (queue.steps.slice(queue.at).find((s) => s !== 'wake') as Routine | undefined) ?? null : (step ?? null)
   const SUB: Record<string, string> = {
@@ -373,6 +413,8 @@ export default function Tour() {
     bedDress: 'changing for bed',
     wakeChange: 'getting dressed',
     wakeDress: 'getting dressed',
+    chooseChange: 'changing outfits',
+    chooseDress: 'changing outfits',
     change: 'into a towel',
     towel: 'to the water',
     bathe: '',
