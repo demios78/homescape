@@ -17,12 +17,13 @@ import { isRoutine, useTour, type TourStep } from '@/scene/tour'
 
 /**
  * Routine tour (development): #tour?outfit=<id> in the address bar opens the sample home with the realistic woman alone. A
- * click on a routine plays it (she gets up and dresses first when needed, the tour switches to the floor it happens on) and
- * she keeps at it; "Play all" runs every routine in turn. The panel also picks her day outfit and nightwear and can keep
- * her centered on screen. People.tsx reads the step (scene/tour.ts) instead of HA; the devices a routine needs (the TV, the
+ * click on a routine plays it (she finishes what she is doing, then goes straight to it in what she wears; in family friendly
+ * mode she dresses first when that does not suit it; the tour switches to the floor it happens on) and she keeps at it;
+ * "Play all" runs every routine in turn. The panel also picks her day outfit and nightwear and can keep her centered on
+ * screen. People.tsx reads the step (scene/tour.ts) instead of HA; the devices a routine needs (the TV, the
  * coffee machine, the front door...) are switched in the sample home's demo layer only.
  */
-type Routine = Exclude<TourStep, 'wake'>
+type Routine = TourStep
 const GROUPS: { name: string; items: { step: Routine; label: string }[] }[] = [
   {
     name: 'Morning and evening',
@@ -101,7 +102,6 @@ const NIGHTWEAR: { k: Outfit | null; label: string }[] = [
   { k: 'nightgown', label: 'Nightgown' },
   { k: 'pajamas', label: 'Pajamas' },
 ]
-const NIGHT = ['chemise', 'nightgown', 'pajamas']
 const SWIMSUIT: { k: Outfit | null; label: string }[] = [
   { k: null, label: 'Each time' },
   { k: 'bikini', label: 'Polka dot' },
@@ -121,8 +121,10 @@ const OUTFIT_GROUPS: { name: string; list: WomanOutfit[] }[] = [
   { name: 'Swimwear', list: SWIM },
 ]
 /** How long each routine shows in "Play all" once she is at it (s), and the most a step may take */
-const HOLD = (s: TourStep) => (s === 'wake' ? 2 : s === 'swim' ? 16 : s === 'sleep' || s === 'readBed' || s === 'tub' || s === 'soak' || s === 'shower' || s === 'read' || s === 'lounge' || s === 'hotTub' ? 12 : 10)
+const HOLD = (s: TourStep) => (s === 'swim' ? 16 : s === 'sleep' || s === 'readBed' || s === 'tub' || s === 'soak' || s === 'shower' || s === 'read' || s === 'lounge' || s === 'hotTub' ? 12 : 10)
 const MAX_STEP = 100
+/** The most she may take finishing what she was doing before the tour switches to the next routine's floor (s) */
+const SWITCH_MAX = 40
 const FOLLOW_KEY = 'homescape-tour-follow'
 const WALLS_KEY = 'homescape-tour-walls'
 const MIN_KEY = 'homescape-tour-min'
@@ -139,9 +141,8 @@ const SIGHT_STEP = 15
 /** Distances tried when no angle sees her head from the usual one */
 const NEARER = [CLOSE, 3.2, 2.2, 1.5]
 
-/** The steps to play a routine: up and dressed first, except for going to bed */
-const stepsFor = (r: Routine): TourStep[] => (r === 'sleep' || r === 'readBed' ? [r] : ['wake', r])
-const ALL: TourStep[] = ROUTINES.flatMap((r) => stepsFor(r.step))
+/** Every routine in turn ("Play all"): from one straight to the next (People.tsx decides what she wears between them) */
+const ALL: TourStep[] = ROUTINES.map((r) => r.step)
 
 /** What she does once she is at a routine's spot (the tour moves on after she has been at it for a while) */
 const DOING: Record<RoutineKind, Activity> = {
@@ -153,7 +154,6 @@ const DOING: Record<RoutineKind, Activity> = {
 
 /** Whether this floor has what the step needs */
 function hasStep(level: Level, step: TourStep): boolean {
-  if (step === 'wake') return true
   if (isRoutine(step)) return routineSpot(level, step) != null
   if (step === 'sleep') return routineSpot(level, 'readBed') != null
   if (step === 'read') return readSeat(level) != null
@@ -427,11 +427,9 @@ export default function Tour() {
   const [sub, setSub] = useState('')
   useEffect(() => {
     if (!ready || !step) return
-    // to the floor the routine happens on (getting dressed stays where she is)
-    if (step !== 'wake') {
-      const lvl = levelFor(step)
-      if (lvl && lvl !== useLayout.getState().levelId) useLayout.getState().setLevel(lvl)
-    }
+    // the floor the routine happens on: the tour goes there once she has finished what she was doing (out of the bath or
+    // the pool, dressed when family friendly mode wants it) and is on her feet, at the latest after SWITCH_MAX
+    const lvl = levelFor(step)
     setStep(step)
     // yoga in an exercise outfit (her own outfit back afterwards)
     const own = useView.getState().outfits[0]
@@ -443,9 +441,9 @@ export default function Tour() {
       const me = peopleDebug.persons[0]
       const r = peopleDebug.routine
       const now = performance.now()
+      if (lvl && lvl !== useLayout.getState().levelId && ((!r?.stage && me?.pose === 'stand') || now - start > SWITCH_MAX * 1000)) useLayout.getState().setLevel(lvl)
       const at = !me || !r ? false
         : step === 'sleep' ? me.pose === 'lie' && me.activity === 'sleep' && (!nightWorn || r.outfit === nightWorn)
-        : step === 'wake' ? !r.stage && !NIGHT.includes(r.outfit) && !me.walking
         : step === 'tub' || step === 'soak' || step === 'shower' ? r.stage === 'bathe' && r.bath === (step === 'soak' ? 'tub' : step) && !me.walking
         : step === 'wash' ? r.stage === 'wash' && me.activity === 'wash'
         : step === 'read' ? me.activity === 'read' && !me.walking
@@ -479,7 +477,7 @@ export default function Tour() {
   }, [step])
 
   const play = (steps: TourStep[], all: boolean) => setQueue((q) => ({ steps, at: 0, all, run: q.run + 1 }))
-  const current: Routine | null = step === 'wake' ? (queue.steps.slice(queue.at).find((s) => s !== 'wake') as Routine | undefined) ?? null : (step ?? null)
+  const current: Routine | null = step ?? null
   const SUB: Record<string, string> = {
     walking: 'walking there',
     bedChange: 'changing for bed',
@@ -502,6 +500,7 @@ export default function Tour() {
     swim: '',
     tubIn: '',
     swimDry: 'towel on',
+    swimOut: 'out of the water',
     swimHome: 'getting dressed',
   }
   const btn = (on: boolean) => `min-h-8 truncate rounded-lg px-2 text-[12px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
@@ -558,7 +557,7 @@ export default function Tour() {
                         id={`tour-step-${r.step}`}
                         aria-pressed={on}
                         className={`flex min-h-8 items-center justify-between gap-2 rounded-lg px-2.5 text-left text-[12.5px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`}
-                        onClick={() => play(stepsFor(r.step), false)}
+                        onClick={() => play([r.step], false)}
                       >
                         <span className="truncate">{r.label}</span>
                         {note && <span className="shrink-0 text-[11px] font-medium opacity-80">{note}</span>}

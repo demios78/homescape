@@ -79,6 +79,8 @@ export interface PeoplePlan {
   /** Room whose kitchen sink someone is washing dishes at because the faucet runs (also in active) */
   sink: string | null
   spots: Spot[]
+  /** The routine tour has nothing for her here yet: she stays where she is (scene/People.tsx) */
+  hold?: boolean
 }
 
 /** Motion and presence sensors */

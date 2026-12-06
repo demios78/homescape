@@ -10,7 +10,7 @@ import { useWaterRunning } from './kit/water'
 import { bathSpots, changeSpot, dressingSpot, faucetSpots, hotTubSpots, planPeople, poolSpots, readSeat, route, routineSpot, swimChangeSpot, tourBed, type Activity, type Bath, type PeoplePlan, type PoolSpots, type Pose, type Spot } from '@/model/people'
 import type { Level } from '@/model/types'
 import * as THREE from 'three'
-import { isRevealing, isWoman, type PersonOutfit, useView, WOMAN_OUTFITS } from './camera'
+import { isRevealing, isWoman, MODEST_OUTFIT, type PersonOutfit, useView, WOMAN_OUTFITS } from './camera'
 import { markShadows } from './frame'
 import { Human } from './Human'
 import { animateHuman, type HumanRefs } from './humanAnim'
@@ -69,7 +69,7 @@ interface Walker {
 }
 
 /** Test and debug (window.__homescape.people()): the last plan and each person's position, pose and activity. */
-export const peopleDebug: { plan: PeoplePlan | null; routine: { stage: Stage | null; bath?: Bath['kind'] | null; outfit: string; chosen?: boolean } | null; persons: { x: number; z: number; pose: Pose; walking: boolean; roomId: string | null; activity: Activity; heading: number; act: number }[] } = { plan: null, routine: null, persons: [] }
+export const peopleDebug: { plan: PeoplePlan | null; routine: { stage: Stage | null; bath?: Bath['kind'] | null; outfit: string; chosen?: boolean; towel?: boolean } | null; persons: { x: number; z: number; pose: Pose; walking: boolean; roomId: string | null; activity: Activity; heading: number; act: number }[] } = { plan: null, routine: null, persons: [] }
 
 const same = (a: Spot | undefined, b: Spot) => Boolean(a) && Math.abs(a!.x - b.x) < 0.01 && Math.abs(a!.z - b.z) < 0.01 && a!.pose === b.pose
 
@@ -289,9 +289,10 @@ function useBaseModule(need: boolean) {
 }
 /**
  * At the pool: into a swimsuit at the nearest wardrobe (swimChange, swimDress), swimming laps (swim) or in the hot tub
- * (tubIn), then a towel on at the water (swimDry), back to the wardrobe in it and into her day clothes (swimHome)
+ * (tubIn), then a towel on at the water (swimDry), back to the wardrobe in it and into her day clothes (swimHome); in the
+ * routine tour, when she goes on to the next routine in her swimsuit, just out of the water (swimOut)
  */
-type PoolStage = 'swimChange' | 'swimDress' | 'swim' | 'tubIn' | 'swimDry' | 'swimHome'
+type PoolStage = 'swimChange' | 'swimDress' | 'swim' | 'tubIn' | 'swimDry' | 'swimHome' | 'swimOut'
 type Stage = 'wash' | 'change' | 'towel' | 'bathe' | 'dry' | 'bathDress' | 'bedChange' | 'bedDress' | 'bedSlippers' | 'bedSit' | 'bedLie' | 'wakeChange' | 'wakeDress' | 'chooseChange' | 'chooseDress' | PoolStage
 interface Routine {
   stage: Stage
@@ -331,6 +332,7 @@ const WEAR: Record<Stage, 'clothes' | 'barefoot' | 'towel' | 'none'> = {
   swim: 'clothes',
   tubIn: 'clothes',
   swimDry: 'clothes',
+  swimOut: 'clothes',
   // the swimsuit under the towel on the way back
   swimHome: 'towel',
 }
@@ -480,6 +482,9 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   // whether she already changed into a new outfit during this "choose" step
   const chosen = useRef(false)
   useEffect(() => void (chosen.current = false), [tour])
+  // the routine tour moved on while she was in her towel: she goes on in it (scene/tour.ts; see tickRoutine > dressFor)
+  // until a routine changes her or family friendly mode wants her dressed
+  const towelled = useRef(false)
   const bed = useRef<Spot | null>(null)
   const assign = useRef(() => {})
   const tubWater = useRef<THREE.Mesh>(null)
@@ -502,6 +507,21 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     const k = keep ? plan.spots.findIndex((s) => same(s, keep)) : -1
     const spots =
       away < 0 ? plan.spots.slice(0, MAX) : k >= 0 ? plan.spots.filter((_, j) => j !== k).slice(0, MAX - 1) : plan.spots.slice(0, Math.max(0, Math.min(MAX, plan.spots.length) - 1))
+    // the routine tour with nothing for her on this floor (her own routine starts from where she is, or the tour is about to
+    // switch floors): she stops and stands where she is instead of roaming to a window or a desk
+    const me = wi >= 0 ? ws[wi] : null
+    if (plan.hold && me && away < 0) {
+      const at = me.from && (me.sit > 0 || me.lie > 0) ? me.from : { x: me.x, z: me.z }
+      if (me.target.pose !== 'stand' || me.target.activity !== 'idle' || me.path.length) {
+        me.target = { x: at.x, z: at.z, y: 0, rot: me.heading, pose: 'stand', roomId: me.target.roomId, activity: 'idle' }
+        me.app = { x: at.x, z: at.z }
+        me.path = []
+      }
+      ws.forEach((_, i) => void (i !== wi && (ws[i] = null)))
+      peopleDebug.plan = plan
+      invalidate()
+      return
+    }
     const free = new Set(ws.map((w, i) => (w && i !== away ? i : -1)).filter((i) => i >= 0))
     const assigned = new Set<number>()
     for (const s of spots) {
@@ -554,6 +574,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   // another person in her outfits (or none): the routine starts over
   useEffect(() => {
     routine.current = null
+    towelled.current = false
   }, [wi])
 
   /** Her routine for this frame: starts, advances or ends it (walking her to the next spot) */
@@ -577,19 +598,86 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     }
     const near = <S,>(list: S[], at: (s: S) => { x: number; z: number }): S =>
       [...list].sort((a, b) => Math.hypot(at(a).x - w!.x, at(a).z - w!.z) - Math.hypot(at(b).x - w!.x, at(b).z - w!.z))[0]
+    // the kind of bath the tour asks for (when the home has it), else any
+    const bathKind = (): Bath['kind'] | null => {
+      const kind = tour === 'soak' ? 'tub' : tour
+      return (kind === 'tub' || kind === 'shower') && baths.some((b) => b.kind === kind) ? kind : null
+    }
+    // the water still runs for this bath (in the tour: the step asks for this kind of bath)
+    const bathOn = (b: Bath) => water === 'shower' && (!tour || (bathKind() ?? b.kind) === b.kind)
+    const fam = useView.getState().family
+    // the next routine changes her itself: nightwear for bed, a swimsuit at the pool, a towel for the bath, a new outfit
+    const changesHer = bedTour || want != null || tour === 'choose' || water === 'shower'
+    // Between routines in the tour she goes on in what she wears. In family friendly mode she dresses first when that does
+    // not suit the next routine: a towel, or a swimsuit away from the pool; pajamas are fine indoors, not for answering the
+    // door or in the garden. Outside the tour she gets dressed as always.
+    const dressFor = (what: 'towel' | 'swim' | 'night') => !tour || (fam && !changesHer && (what !== 'night' || tour === 'door' || tour === 'garden'))
+    // her day outfit (family friendly: never a revealing one)
+    const day = () => garment(fam && isRevealing(outfits[wi]) ? MODEST_OUTFIT : outfits[wi])
+    // where she is now, as a spot (for the wardrobe nearest to her)
+    const here = (): Spot => ({ ...w!.target, x: w!.x, z: w!.z })
     const toBath = () => {
       // shower and tub take turns when the home has both
       const kinds = [...new Set(baths.map((b) => b.kind))]
-      const want = tour === 'soak' ? 'tub' : tour
-      const kind = (want === 'tub' || want === 'shower') && kinds.includes(want) ? want : kinds[turns.current++ % kinds.length]
+      const kind = bathKind() ?? kinds[turns.current++ % kinds.length]
       const bath = near(baths.filter((b) => b.kind === kind), (b) => b.change)
-      // she undresses into the towel at the first closet on the way (or just inside the bathroom door)
+      // she undresses into the towel at the first closet on the way (or just inside the bathroom door); already in her towel
+      // (the tour moved on from another bath) she goes straight to the water
       const spot = dressingSpot(level, { x: w!.x, z: w!.z }, bath)
-      go('change', bath, { ...spot, activity: 'undress' }, undefined, undefined, spot)
+      if (towelled.current) go('towel', bath, { ...bath.towel, activity: 'towelOff' }, undefined, undefined, spot)
+      else go('change', bath, { ...spot, activity: 'undress' }, undefined, undefined, spot)
     }
     // out of the water: the towel on beside the shower or tub, then back to the dressing spot to dress
     const dry = (bath: Bath) => go('dry', bath, { ...bath.towel, activity: 'towelOn' })
-    const dressUp = (bath: Bath) => go('bathDress', bath, { ...(R?.dress ?? bath.change), activity: 'dressOn' })
+    const dressUp = (bath: Bath) => {
+      // a swimsuit under the towel comes off too (the tour went from the pool to the bath)
+      if (swimwear) {
+        setSwim({ wi, outfit: null })
+        worn.current = nightwear ?? day()
+      }
+      go('bathDress', bath, { ...(R?.dress ?? bath.change), activity: 'dressOn' })
+    }
+    // done with the bath: dressed again, or (the tour moved on) on to the next routine in the towel
+    const wrap = (bath: Bath) => {
+      if (dressFor('towel')) dressUp(bath)
+      else {
+        towelled.current = true
+        end()
+      }
+    }
+    // out of her clothes (or her towel): what she changes into, dressing in it at `s`
+    type Change = 'bedChange' | 'wakeChange' | 'chooseChange' | 'swimChange'
+    const changeInto = (stage: Change, s: Spot, path?: { x: number; z: number }[], keep?: Spot) => {
+      if (stage === 'chooseChange') {
+        // a different outfit each time (the next one stored as her outfit, so the tour panel and a reload keep it)
+        const own = outfits[wi]
+        const list = PICKS.filter((o) => o !== own && !(fam && isRevealing(o)))
+        const next = list[Math.floor(Math.random() * list.length)]
+        chosen.current = true
+        if (tour) {
+          setNight({ wi, outfit: null })
+          setSwim({ wi, outfit: null })
+        }
+        worn.current = garment(next)
+        useView.getState().setOutfit(wi, next)
+        go('chooseDress', null, { ...s, activity: 'dressOn' }, path, keep)
+      } else if (stage === 'swimChange') {
+        const next = fam ? FAMILY_SWIM : (tourSwim ?? SWIMSUITS[swims.current++ % SWIMSUITS.length])
+        if (tour) setNight({ wi, outfit: null })
+        setSwim({ wi, outfit: next })
+        worn.current = next
+        go('swimDress', null, { ...s, activity: 'dressOn' }, path, keep)
+      } else {
+        const next = stage === 'bedChange' ? (tourNight ?? (fam ? FAMILY_NIGHT : NIGHTWEAR[nights.current++ % NIGHTWEAR.length])) : null
+        setNight({ wi, outfit: next })
+        if (tour) setSwim({ wi, outfit: null })
+        worn.current = next ?? (tour ? day() : garment(outfits[wi]))
+        go(stage === 'bedChange' ? 'bedDress' : 'wakeDress', null, { ...s, activity: 'dressOn' }, path, keep)
+      }
+    }
+    // a change of clothes at `s`: out of them first (in her towel she only dresses)
+    const startChange = (stage: Change, s: Spot, keep: Spot, path?: { x: number; z: number }[]) =>
+      towelled.current ? changeInto(stage, s, path, keep) : go(stage, null, { ...s, activity: 'undress' }, path, keep)
     // into bed: beside it on her side, facing out; slippers off there (when she wears them), then she sits on the edge
     const toBed = (bedSpot: Spot) => {
       const ax = Math.cos(bedSpot.rot)
@@ -629,43 +717,50 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       if (R) end()
       return
     }
-    // the tour moved on: a change for bed (or out of bed) not wanted any more stops before she swaps clothes
-    if (R && ((tour && !bedTour && R.stage === 'bedChange') || (bedTour && R.stage === 'wakeChange'))) {
+    // mid-way through an action (out of her clothes, the towel coming off): she finishes it before anything else
+    const inAct = (a: Activity) => w.activity === a && w.target.activity === a && w.act > 0 && !w.path.length
+    // the tour moved on: a change of clothes not wanted any more stops before she swaps them (once under way she finishes)
+    const unwanted = (R?.stage === 'bedChange' && !bedTour) || (R?.stage === 'wakeChange' && !dressFor('night')) || (R?.stage === 'swimChange' && !want) || (R?.stage === 'chooseChange' && tour !== 'choose')
+    if (R && tour && unwanted && !inAct('undress')) {
       end()
       return
     }
     // getting into bed when the bed is no longer her spot (morning, the tour moved on): the plan takes her from there
+    // (her slippers coming off finish first)
     const intoBed = R?.stage === 'bedSlippers' || R?.stage === 'bedSit' || R?.stage === 'bedLie'
-    if (intoBed && (!R.keep || (tour && !bedTour) || !plan.spots.some((s) => same(s, R.keep!)))) {
+    if (intoBed && (!R.keep || (tour && !bedTour) || !plan.spots.some((s) => same(s, R.keep!))) && !(tour && inAct('slippersOff'))) {
       end()
       return
     }
     if (!R) {
       if (water === 'sink' && faucets.length) go('wash', null, { ...near(faucets, (f) => f), activity: 'wash' })
-      // the pool: into a swimsuit first; at the pool edge into the water, at the hot tub into it; done there: a towel on
-      else if (want && !swimwear && !nightwear && (w.target.use === 'lounger' || w.target.use === 'pool' || w.target.use === 'hotTub'))
-        go('swimChange', null, { ...swimChangeSpot(level, w.target), activity: 'undress' }, undefined, w.target)
+      // the pool: into a swimsuit first (in the tour also out of nightwear); at the pool edge into the water, at the hot tub
+      // into it; done there: a towel on
+      else if (want && !swimwear && (!nightwear || tour) && (w.target.use === 'lounger' || w.target.use === 'pool' || w.target.use === 'hotTub'))
+        startChange('swimChange', swimChangeSpot(level, w.target), w.target)
       else if (want === 'swim' && swimwear && pool && w.target.use === 'pool' && doing(w, 'idle', t) > 0.4) go('swim', null, w.target, [], w.target)
       else if (want === 'hotTub' && swimwear && hotTub && w.target.use === 'hotTub' && w.target.pose === 'stand' && doing(w, 'idle', t) > 0.4)
         go('tubIn', null, hotTub.seat, [], w.target)
-      else if (swimwear && !want) {
+      else if (swimwear && !want && dressFor('swim')) {
         // off the lounger she stands up where she got on
         const at = (w.sit > 0.5 || w.lie > 0.5) && w.from ? w.from : { x: w.x, z: w.z }
         go('swimDry', null, { ...at, y: 0, rot: w.heading, pose: 'stand', roomId: w.target.roomId, activity: 'towelOn' }, [])
       }
-      // choosing an outfit: after looking a dress over, she changes into it right there at the wardrobe
-      else if (tour === 'choose' && !chosen.current && !nightwear && doing(w, 'choose', t) > CHOOSE_TIME)
-        go('chooseChange', null, { ...w.target, activity: 'undress' }, [], w.target)
+      // choosing an outfit: after looking a dress over, she changes into it right there at the wardrobe (from nightwear too)
+      else if (tour === 'choose' && !chosen.current && doing(w, 'choose', t) > CHOOSE_TIME) startChange('chooseChange', w.target, w.target, [])
       else if (water === 'shower' && baths.length) toBath()
+      // in her towel when the next routine wants her dressed (family friendly): at the wardrobe nearest to her
+      else if (towelled.current && dressFor('towel')) go('bathDress', null, { ...swimChangeSpot(level, here()), activity: 'dressOn' })
       // bedtime: to the wardrobe first, out of her clothes and into nightwear; in the morning the other way round
-      // (the tour's night dress picked while she is in another one: she changes again)
+      // (the tour's night dress picked while she is in another one, or her towel on: she changes again)
       // (lying anywhere but a bed, on a sun lounger, is not bedtime)
-      else if ((!nightwear || (tourNight && nightwear !== tourNight)) && w.target.pose === 'lie' && w.target.use === 'bed') {
+      else if ((!nightwear || towelled.current || (tourNight && nightwear !== tourNight)) && w.target.pose === 'lie' && w.target.use === 'bed') {
         bed.current = w.target
-        go('bedChange', null, { ...changeSpot(level, w.target), activity: 'undress' }, undefined, w.target)
+        startChange('bedChange', changeSpot(level, w.target), w.target)
       } else if (nightwear && w.target.pose === 'lie' && w.target.use === 'bed' && w.lie < 0.5 && w.sit < 0.5 && !w.swing) toBed(w.target)
-      else if (nightwear && w.target.pose !== 'lie')
-        go('wakeChange', null, { ...changeSpot(level, bed.current ?? w.target), activity: 'undress' }, undefined, w.target)
+      // (in the tour, at the wardrobe nearest to her: the tour may have taken her to another floor since)
+      else if (nightwear && w.target.pose !== 'lie' && dressFor('night'))
+        startChange('wakeChange', tour ? swimChangeSpot(level, here()) : changeSpot(level, bed.current ?? w.target), w.target)
       if (routine.current) assign.current()
       return
     }
@@ -674,55 +769,39 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     switch (R.stage) {
       case 'bedChange':
       case 'wakeChange':
-        if (changed('undress')) {
-          const next = R.stage === 'bedChange' ? (tourNight ?? (useView.getState().family ? FAMILY_NIGHT : NIGHTWEAR[nights.current++ % NIGHTWEAR.length])) : null
-          setNight({ wi, outfit: next })
-          worn.current = next ?? garment(outfits[wi])
-          go(R.stage === 'bedChange' ? 'bedDress' : 'wakeDress', null, { ...w.target, activity: 'dressOn' }, [])
-        }
+      case 'chooseChange':
+      case 'swimChange':
+        if (changed('undress')) changeInto(R.stage, w.target, [])
         break
       case 'bedDress':
-        if (changed('dressOn')) toBed(R.keep ?? w.target)
+        // (the tour moved on while she changed: she does not get into bed)
+        if (changed('dressOn')) {
+          if (tour && !bedTour) end()
+          else toBed(R.keep ?? w.target)
+        }
         break
       case 'wakeDress':
-        if (changed('dressOn')) end()
-        break
-      case 'chooseChange':
-        if (changed('undress')) {
-          // a different outfit each time (the next one stored as her outfit, so the tour panel and a reload keep it)
-          const own = outfits[wi]
-          const list = PICKS.filter((o) => o !== own && !(useView.getState().family && isRevealing(o)))
-          const next = list[Math.floor(Math.random() * list.length)]
-          chosen.current = true
-          worn.current = garment(next)
-          useView.getState().setOutfit(wi, next)
-          go('chooseDress', null, { ...w.target, activity: 'dressOn' }, [])
-        }
-        break
       case 'chooseDress':
-        if (changed('dressOn')) end()
-        break
-      case 'swimChange':
-        if (changed('undress')) {
-          const next = useView.getState().family ? FAMILY_SWIM : (tourSwim ?? SWIMSUITS[swims.current++ % SWIMSUITS.length])
-          setSwim({ wi, outfit: next })
-          worn.current = next
-          go('swimDress', null, { ...w.target, activity: 'dressOn' }, [])
-        }
-        break
       case 'swimDress':
+      case 'swimHome':
+      case 'bathDress':
         if (changed('dressOn')) end()
         break
       case 'swim':
-        // done swimming: back to the ladder, out, and the towel on at the edge
+        // done swimming: back to the ladder, out, and the towel on at the edge (in the tour, on to the next routine in her
+        // swimsuit unless the clothing rule wants her dressed)
         if (want !== 'swim' && pool && !R.exit) {
           const p = swimAt(pool, (t - R.since) * SWIM_SPEED)
           R.exit = { t, x: p.x, z: p.z }
         }
-        if (R.exit && pool && swimAt(pool, 0, { from: R.exit, s: (t - R.exit.t) * SWIM_SPEED }).done) go('swimDry', null, { ...pool.edge, activity: 'towelOn' }, [])
+        if (R.exit && pool && swimAt(pool, 0, { from: R.exit, s: (t - R.exit.t) * SWIM_SPEED }).done)
+          go(dressFor('swim') ? 'swimDry' : 'swimOut', null, { ...pool.edge, activity: dressFor('swim') ? 'towelOn' : 'idle' }, [])
         break
       case 'tubIn':
-        if (want !== 'hotTub' && hotTub) go('swimDry', null, { ...hotTub.side, activity: 'towelOn' })
+        if (want !== 'hotTub' && hotTub) go(dressFor('swim') ? 'swimDry' : 'swimOut', null, { ...hotTub.side, activity: dressFor('swim') ? 'towelOn' : 'idle' })
+        break
+      case 'swimOut':
+        if (doing(w, 'idle', t) > 0.2) end()
         break
       case 'swimDry':
         if (doing(w, 'towelOn', t) > base.TOWEL_ON_TIME + 1) {
@@ -731,9 +810,6 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
           worn.current = nightwear ?? garment(outfits[wi])
           go('swimHome', null, { ...swimChangeSpot(level, w.target), activity: 'dressOn' })
         }
-        break
-      case 'swimHome':
-        if (changed('dressOn')) end()
         break
       case 'bedSlippers':
         if (doing(w, 'slippersOff', t) > base.SLIPPERS_OFF_TIME + 0.2) go('bedSit', null, R.dress!, [])
@@ -750,26 +826,28 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         break
       case 'change': {
         const done = changed('undress')
-        if (water !== 'shower') {
-          if (done) dressUp(bath)
-          else end()
+        if (!bathOn(bath)) {
+          if (done) wrap(bath)
+          else if (!tour || !inAct('undress')) end()
         } else if (done) go('towel', bath, { ...bath.towel, activity: 'towelOff' })
         break
       }
-      case 'towel':
-        if (water !== 'shower') dressUp(bath)
-        else if (doing(w, 'towelOff', t) > base.TOWEL_OFF_TIME + 0.3)
-          // into the cabin straight from its door; into the tub sitting down from beside it
-          go('bathe', bath, bath.bathe, bath.kind === 'shower' ? [{ x: bath.bathe.x, z: bath.bathe.z }] : [])
+      case 'towel': {
+        const off = doing(w, 'towelOff', t) > base.TOWEL_OFF_TIME + 0.3
+        // into the cabin straight from its door; into the tub sitting down from beside it
+        if (bathOn(bath)) {
+          if (off) go('bathe', bath, bath.bathe, bath.kind === 'shower' ? [{ x: bath.bathe.x, z: bath.bathe.z }] : [])
+        }
+        // the tour moved on as the towel came off: it goes back on
+        else if (tour && off) dry(bath)
+        else if (!tour || !inAct('towelOff')) wrap(bath)
         break
+      }
       case 'bathe':
-        if (water !== 'shower') dry(bath)
+        if (!bathOn(bath)) dry(bath)
         break
       case 'dry':
-        if (doing(w, 'towelOn', t) > base.TOWEL_ON_TIME + DRY_TIME) dressUp(bath)
-        break
-      case 'bathDress':
-        if (changed('dressOn')) end()
+        if (doing(w, 'towelOn', t) > base.TOWEL_ON_TIME + (tour ? 0.3 : DRY_TIME)) wrap(bath)
         break
     }
   }
@@ -780,7 +858,11 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     const t = state.clock.elapsedTime
     tickRoutine(t)
     const R = routine.current
-    peopleDebug.routine = R ? { stage: R.stage, bath: R.bath?.kind ?? null, outfit: worn.current, chosen: chosen.current } : { stage: null, outfit: worn.current, chosen: chosen.current }
+    // her towel stays on until a routine takes it off (dressing, or at the water)
+    const her = wi >= 0 ? walkers.current[wi] : null
+    if (towelled.current && her && !her.path.length && (her.activity === 'dressOn' || her.activity === 'towelOff') && her.act > 0.5) towelled.current = false
+    const towel = towelled.current
+    peopleDebug.routine = { stage: R?.stage ?? null, bath: R?.bath?.kind ?? null, outfit: worn.current, chosen: chosen.current, towel }
     // water in the tub while she soaks (the tub draws its own only with a bound sensor)
     const tw = tubWater.current
     if (tw) {
@@ -841,7 +923,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         // the blanket is the duvet of the bed she lies in
         if (w.lie > 0.5) base.setBlanket(r, duvetAt(level, w))
         // barefoot on the yoga mat (her shoes stay beside it)
-        base.animateBase(r, { ...anim, leg: base.BASE_LEG }, R ? WEAR[R.stage] : w.activity === 'yoga' ? 'barefoot' : 'clothes', useView.getState().family)
+        base.animateBase(r, { ...anim, leg: base.BASE_LEG }, towel ? 'towel' : R ? WEAR[R.stage] : w.activity === 'yoga' ? 'barefoot' : 'clothes', useView.getState().family)
       }
       else animateHuman(r, anim)
     })
@@ -926,6 +1008,9 @@ export function usePeoplePlan() {
     const seat = tour === 'read' ? readSeat(level) : tour === 'sleep' ? tourBed(level) : tour === 'swim' || tour === 'hotTub' ? poolSeat(tour) : isRoutine(tour) ? routineSpot(level, tour, now) : null
     // (the tour shows her alone: nobody else for motion in other rooms)
     if (seat) return { ...p, count: 1, spots: [seat] }
+    // nothing for her here (a bath or the sink: her own routine starts where she is; or the tour is about to switch
+    // floors): she waits where she is rather than roaming (Crowd)
+    if (tour) return { ...p, count: 1, spots: p.spots.slice(0, 1), hold: true }
     // her time at the pool in everyday life: her spot first, the others where the plan puts them
     const life = !tour && poolTime && p.mode === 'home' ? poolSeat(poolTime) : null
     return life ? { ...p, spots: [life, ...p.spots.filter((s) => !same(s, life))].slice(0, Math.max(1, p.spots.length)) } : p
