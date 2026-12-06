@@ -305,7 +305,14 @@ interface Routine {
   since: number
   /** Swimming: when she started back to the ladder (clock) and from where */
   exit?: { t: number; x: number; z: number }
+  /** A change of outfit started in her towel: dressing unwraps it first */
+  towel?: boolean
 }
+/**
+ * Whether undressing ends in the towel and dressing starts from it: the bath (and dressing after it, or after the pool in
+ * the towel she dried off with); a plain change of outfit has no towel
+ */
+const towelOf = (R: Routine | null) => !R || R.stage === 'change' || R.stage === 'bathDress' || R.stage === 'swimHome' || Boolean(R.towel)
 /** Seconds she stays in her towel at the bath after wrapping it on, before walking off to dress */
 const DRY_TIME = 4
 const WEAR: Record<Stage, 'clothes' | 'barefoot' | 'towel' | 'none'> = {
@@ -648,6 +655,12 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     // out of her clothes (or her towel): what she changes into, dressing in it at `s`
     type Change = 'bedChange' | 'wakeChange' | 'chooseChange' | 'swimChange'
     const changeInto = (stage: Change, s: Spot, path?: { x: number; z: number }[], keep?: Spot) => {
+      // (started in her towel: dressing unwraps it; after undressing she has none)
+      const fromTowel = towelled.current
+      changeTo(stage, s, path, keep)
+      routine.current!.towel = fromTowel
+    }
+    const changeTo = (stage: Change, s: Spot, path?: { x: number; z: number }[], keep?: Spot) => {
       if (stage === 'chooseChange') {
         // a different outfit each time (the next one stored as her outfit, so the tour panel and a reload keep it)
         const own = outfits[wi]
@@ -765,7 +778,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       return
     }
     const bath = R.bath!
-    const changed = (a: Activity) => doing(w, a, t) > base.undressTime(worn.current) + 0.4
+    const changed = (a: Activity) => doing(w, a, t) > base.undressTime(worn.current, towelOf(R)) + 0.4
     switch (R.stage) {
       case 'bedChange':
       case 'wakeChange':
@@ -923,7 +936,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         // the blanket is the duvet of the bed she lies in
         if (w.lie > 0.5) base.setBlanket(r, duvetAt(level, w))
         // barefoot on the yoga mat (her shoes stay beside it)
-        base.animateBase(r, { ...anim, leg: base.BASE_LEG }, towel ? 'towel' : R ? WEAR[R.stage] : w.activity === 'yoga' ? 'barefoot' : 'clothes', useView.getState().family)
+        base.animateBase(r, { ...anim, leg: base.BASE_LEG }, towel ? 'towel' : R ? WEAR[R.stage] : w.activity === 'yoga' ? 'barefoot' : 'clothes', useView.getState().family, towelOf(R))
       }
       else animateHuman(r, anim)
     })
