@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1-dm.76 (demios78 fork)
+
+- New realistic woman character for the people at home, with day outfits (summer outfits, a reindeer sweater, ball gowns including a fairy gown with wings and a tiara), matching high heels, nightwear and slippers.
+- Her daily routines: teeth and skincare, hair and makeup, choosing an outfit (she really changes into it), showering, a bath, washing hands, getting into bed under a blanket, reading in bed and more.
+- Four swimsuits (polka dot bikini, one piece, striped bandeau, crochet bikini) and pool routines: swimming laps, lounging by the pool and soaking in the hot tub. She changes into a swimsuit first and back into her day outfit afterwards, with a towel. By day in good weather she may go swimming or lounging, in the evening to the hot tub.
+- A routine tour (#tour) plays each routine on its own or all in turn, with outfit, nightwear and swimsuit pickers; it is minimized on phones.
+- The tour camera keeps her centered in a level view of her front and swings clockwise when furniture hides her head; the view check runs in a background worker so it no longer causes stutter.
+- Auto camera: an optional mode that flies the camera to whatever changes in the home (the eye button in the tool column).
+
 ## 0.2.1-dm.75 (demios78 fork)
 
 - While the kitchen faucet runs (the water meter's flow is in the sink range), a person comes to the kitchen sink and washes dishes, even late at night.

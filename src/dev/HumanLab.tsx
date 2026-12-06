@@ -15,7 +15,7 @@ import { type Outfit, OUTFITS } from '@/scene/baseOutfits'
  * the rest of the app is not loaded. Query: #characters?is=cook (same activity for all), ?walk (all walk), ?close=2
  * (close-up of the 2nd person's face), ?side (side view), ?back (from behind), ?gown (everyone in the gothic gown), ?suit (everyone in the pinstripe suit),
  * ?base (the experimental skinned base mesh character, scene/BaseHuman.tsx): ?outfit=crop|hoodie|gown|none (default: one
- * each), ?routine (undressing into a towel twice, showering, soaking in a tub), ?is=towelOff, ?wear=towel.
+ * each), ?routine (undressing into a towel twice, showering, soaking in a tub), ?is=towelOff, ?wear=towel, ?family (the censor block while she changes).
  */
 
 interface Slot {
@@ -49,6 +49,8 @@ const query = new URLSearchParams(location.hash.split('?')[1] ?? '')
 const OUTFIT = query.get('outfit')
 const AT = query.has('at') ? Number(query.get('at')) : null
 const WEAR = (query.get('wear') ?? 'clothes') as 'clothes' | 'towel' | 'none'
+/** ?family: the family friendly censor block while she changes */
+const FAMILY = query.has('family')
 
 function Person({ i, slot }: { i: number; slot: Slot }) {
   const refs = useRef<HumanRefs | null>(null)
@@ -79,7 +81,7 @@ function Person({ i, slot }: { i: number; slot: Slot }) {
       seed: i * 1.7,
       leg: BASE ? BASE_LEG : undefined,
     }
-    if (BASE) animateBase(r, s, WEAR)
+    if (BASE) animateBase(r, s, WEAR, FAMILY)
     else animateHuman(r, s)
   })
   return (

@@ -5,12 +5,14 @@ import { useHa } from '@/ha/store'
 import { bindingsOf } from '@/model/bindings'
 import { frontDoor, roomAt } from '@/model/geometry'
 import { useLayout } from '@/model/layoutStore'
-import { bathSpots, faucetSpots, readSeat, routineSpot, type Activity, type Pose, type RoutineKind } from '@/model/people'
+import { bathSpots, faucetSpots, hotTubSpots, poolSpots, readSeat, routineSpot, type Activity, type Pose, type RoutineKind } from '@/model/people'
 import type { Item, ItemKind, Level } from '@/model/types'
 import { ONE_PIECE, type Outfit } from '@/scene/baseOutfits'
-import { cameraApi, WOMAN_OUTFITS, useView, type WomanOutfit } from '@/scene/camera'
+import { cameraApi, isRevealing, MODEST_OUTFIT, WOMAN_OUTFITS, useView, type WomanOutfit } from '@/scene/camera'
 import { peopleDebug } from '@/scene/People'
-import { sightClear } from '@/dev/sceneProbe'
+import type { BufferGeometry } from 'three'
+import { nearbyMeshes } from '@/dev/sceneProbe'
+import type { SightJob, SightResult } from '@/dev/sightWorker'
 import { isRoutine, useTour, type TourStep } from '@/scene/tour'
 
 /**
@@ -81,9 +83,14 @@ const GROUPS: { name: string; items: { step: Routine; label: string }[] }[] = [
   },
   {
     name: 'Outside',
+    items: [{ step: 'garden', label: 'Gardening' }],
+  },
+  {
+    name: 'Pool',
     items: [
-      { step: 'garden', label: 'Gardening' },
-      { step: 'lounge', label: 'On the sun lounger' },
+      { step: 'lounge', label: 'Lounging by the pool' },
+      { step: 'swim', label: 'Swimming laps' },
+      { step: 'hotTub', label: 'Soaking in the hot tub' },
     ],
   },
 ]
@@ -95,16 +102,26 @@ const NIGHTWEAR: { k: Outfit | null; label: string }[] = [
   { k: 'pajamas', label: 'Pajamas' },
 ]
 const NIGHT = ['chemise', 'nightgown', 'pajamas']
+const SWIMSUIT: { k: Outfit | null; label: string }[] = [
+  { k: null, label: 'Each time' },
+  { k: 'bikini', label: 'Polka dot' },
+  { k: 'onePiece', label: 'One piece' },
+  { k: 'strapless', label: 'Bandeau' },
+  { k: 'knitBikini', label: 'Crochet' },
+  { k: 'swimSet', label: 'Rash guard' },
+]
 /** Her outfits by kind (the tour's outfit picker) */
 const EXERCISE: WomanOutfit[] = ['w-sportBrown', 'w-tennisDress', 'w-yogaBlue']
-const DRESSES = WOMAN_OUTFITS.filter((o) => (ONE_PIECE.includes(o.slice(2) as Outfit) || o === 'w-bodycon' || o === 'w-denimDress') && !EXERCISE.includes(o))
+const SWIM: WomanOutfit[] = ['w-bikini', 'w-onePiece', 'w-strapless', 'w-knitBikini', 'w-swimSet']
+const DRESSES = WOMAN_OUTFITS.filter((o) => (ONE_PIECE.includes(o.slice(2) as Outfit) || o === 'w-bodycon' || o === 'w-denimDress') && !EXERCISE.includes(o) && !SWIM.includes(o))
 const OUTFIT_GROUPS: { name: string; list: WomanOutfit[] }[] = [
-  { name: 'Everyday', list: WOMAN_OUTFITS.filter((o) => !DRESSES.includes(o) && !EXERCISE.includes(o)) },
+  { name: 'Everyday', list: WOMAN_OUTFITS.filter((o) => !DRESSES.includes(o) && !EXERCISE.includes(o) && !SWIM.includes(o)) },
   { name: 'Dresses', list: DRESSES },
   { name: 'Exercise', list: EXERCISE },
+  { name: 'Swimwear', list: SWIM },
 ]
 /** How long each routine shows in "Play all" once she is at it (s), and the most a step may take */
-const HOLD = (s: TourStep) => (s === 'wake' ? 2 : s === 'sleep' || s === 'readBed' || s === 'tub' || s === 'soak' || s === 'shower' || s === 'read' ? 12 : 10)
+const HOLD = (s: TourStep) => (s === 'wake' ? 2 : s === 'swim' ? 16 : s === 'sleep' || s === 'readBed' || s === 'tub' || s === 'soak' || s === 'shower' || s === 'read' || s === 'lounge' || s === 'hotTub' ? 12 : 10)
 const MAX_STEP = 100
 const FOLLOW_KEY = 'homescape-tour-follow'
 const WALLS_KEY = 'homescape-tour-walls'
@@ -117,7 +134,7 @@ const LEVEL = Math.PI / 2
 const EYE: Record<Pose, number> = { stand: 1.2, sit: 0.9, lie: 0.75 }
 const HEAD: Record<Pose, number> = { stand: 1.55, sit: 1.15, lie: 0.65 }
 /** How often the sight test runs (ms) and its clockwise step (degrees) */
-const SIGHT_MS = 250
+const SIGHT_MS = 2000
 const SIGHT_STEP = 15
 /** Distances tried when no angle sees her head from the usual one */
 const NEARER = [CLOSE, 3.2, 2.2, 1.5]
@@ -141,6 +158,8 @@ function hasStep(level: Level, step: TourStep): boolean {
   if (step === 'sleep') return routineSpot(level, 'readBed') != null
   if (step === 'read') return readSeat(level) != null
   if (step === 'wash') return faucetSpots(level).length > 0
+  if (step === 'swim') return poolSpots(level) != null
+  if (step === 'hotTub') return hotTubSpots(level) != null
   const kind = step === 'shower' ? 'shower' : 'tub'
   return bathSpots(level).some((b) => b.kind === kind)
 }
@@ -155,7 +174,9 @@ function levelFor(step: TourStep): string | null {
 }
 
 /** The sample home's devices a routine switches (demo layer only): what to turn on while she is at it */
-const DEVICE: Partial<Record<RoutineKind, ItemKind[]>> = {
+const DEVICE: Partial<Record<TourStep, ItemKind[]>> = {
+  hotTub: ['hotTub'],
+  swim: ['pool'],
   tv: ['tv'],
   snack: ['tv'],
   coffee: ['coffeeMachine'],
@@ -182,10 +203,10 @@ const hook = () => (window as unknown as { __homescape?: Hook }).__homescape
 function switchDevices(step: TourStep): () => void {
   const level = useLayout.getState().layout?.levels.find((l) => l.id === useLayout.getState().levelId)
   const h = hook()
-  if (!level || !h || !isRoutine(step)) return () => {}
+  if (!level || !h) return () => {}
   const entities = useHa.getState().entities
   const undo: (() => void)[] = []
-  const spot = routineSpot(level, step)
+  const spot = isRoutine(step) ? routineSpot(level, step) : step === 'hotTub' ? hotTubSpots(level)?.side : step === 'swim' ? poolSpots(level)?.edge : null
   const turn = (id: string, on: boolean) => {
     const [domain] = id.split('.')
     void h.call(domain === 'media_player' || domain === 'switch' || domain === 'light' || domain === 'valve' || domain === 'fan' ? domain : 'homeassistant', on ? 'turn_on' : 'turn_off', { entity_id: id })
@@ -228,7 +249,8 @@ function switchDevices(step: TourStep): () => void {
 export default function Tour() {
   const [ready, setReady] = useState(false)
   const [queue, setQueue] = useState<{ steps: TourStep[]; at: number; all: boolean; run: number }>({ steps: ALL, at: 0, all: true, run: 0 })
-  const [outfit, setOutfit] = useState(outfitOf)
+  // family friendly: a revealing outfit in the address gives way to the modest one
+  const [outfit, setOutfit] = useState(() => (useView.getState().family && isRevealing(outfitOf()) ? MODEST_OUTFIT : outfitOf()))
   const [follow, setFollow] = useState(() => localStorage.getItem(FOLLOW_KEY) !== '0')
   // minimized to its title row (starts that way on phones)
   const [min, setMin] = useState(() => {
@@ -249,8 +271,13 @@ export default function Tour() {
   const setStep = useTour((s) => s.setStep)
   const night = useTour((s) => s.night)
   const setNight = useTour((s) => s.setNight)
+  const swimsuit = useTour((s) => s.swimsuit)
+  const setSwimsuit = useTour((s) => s.setSwimsuit)
   const slippers = useTour((s) => s.slippers)
   const setSlippers = useTour((s) => s.setSlippers)
+  const family = useView((s) => s.family)
+  // the night dress she actually wears (family friendly turns a revealing pick into pajamas, scene/People.tsx)
+  const nightWorn = family && night && isRevealing(night) ? 'pajamas' : night
 
   // the sample home upstairs (bedrooms and bathrooms), her alone, view mode
   useEffect(() => {
@@ -294,9 +321,20 @@ export default function Tour() {
     let raf = 0
     let last = performance.now()
     let checked = 0
+    // the sight test runs in a worker; its answer (the first clear spot) is taken when it comes
+    let asked = 0
+    // geometries the worker already has (each is sent once)
+    const sent = new WeakSet<BufferGeometry>()
+    const answers = new Map<number, { offset: number; dist: number }[]>()
+    const worker = follow ? new Worker(new URL('./sightWorker.ts', import.meta.url), { type: 'module' }) : null
+    if (worker) worker.onmessage = (e: MessageEvent<SightResult>) => {
+      const spots = answers.get(e.data.id)
+      answers.delete(e.data.id)
+      const best = spots && e.data.clear >= 0 ? spots[e.data.clear] : null
+      if (best) ({ offset, dist } = best)
+    }
     let offset = 0
     let dist = CLOSE
-    let pending = { offset: 0, dist: CLOSE, count: 0 }
     const track = () => {
       raf = requestAnimationFrame(track)
       const me = peopleDebug.persons[0]
@@ -308,25 +346,28 @@ export default function Tour() {
       // she is centered between this panel and the right panel
       const panel = document.getElementById('tour-panel')?.getBoundingClientRect()
       const leftPx = panel && panel.height > 80 ? panel.right : 0
-      // a few times a second: the smallest clockwise turn from her front that sees her head (settles over two checks)
+      // every two seconds: the smallest clockwise turn from her front that sees her head (the glide eases to it)
       if (now - checked > SIGHT_MS) {
         checked = now
         const head: [number, number, number] = [me.x, HEAD[me.pose], me.z]
-        // (in a small room no angle may clear the furniture from afar: then nearer)
-        let best = { offset, dist }
-        search: for (const d of NEARER) {
+        // the lines from each camera spot to her head, best first: clockwise from her front, then nearer (in a small room
+        // no angle may clear the furniture from afar); the worker tests them and answers with the first clear one
+        const spots: { offset: number; dist: number }[] = []
+        const lines: number[] = []
+        for (const d of NEARER) {
+          // from where the camera really is: shifted sideways along its right vector (cos a, 0, -sin a) by the focal offset
+          const side = cameraApi.glideSide(d, leftPx)
           for (let o = 0; o < 360; o += SIGHT_STEP) {
             const a = me.heading - (o * Math.PI) / 180
-            // from where the camera really is: shifted sideways along its right vector (cos a, 0, -sin a) by the focal offset
-            const side = cameraApi.glideSide(d, leftPx)
-            if (sightClear([me.x + Math.sin(a) * d + Math.cos(a) * side, eye, me.z + Math.cos(a) * d - Math.sin(a) * side], head)) {
-              best = { offset: o, dist: d }
-              break search
-            }
+            spots.push({ offset: o, dist: d })
+            lines.push(me.x + Math.sin(a) * d + Math.cos(a) * side, eye, me.z + Math.cos(a) * d - Math.sin(a) * side, ...head)
           }
         }
-        pending = best.offset === pending.offset && best.dist === pending.dist ? { ...best, count: pending.count + 1 } : { ...best, count: 1 }
-        if (pending.count >= 2) ({ offset, dist } = best)
+        // only meshes near the lines can block them: within the farthest camera spot (its distance and sideways shift)
+        const { geos, meshes } = nearbyMeshes(head, Math.hypot(CLOSE, cameraApi.glideSide(CLOSE, leftPx)) + 0.5, sent)
+        const job: SightJob = { id: ++asked, geos, meshes, lines: new Float32Array(lines), near: 0.3 }
+        answers.set(job.id, spots)
+        worker?.postMessage(job, [meshes.buffer, job.lines.buffer, ...geos.map((g) => g.tris.buffer)])
       }
       cameraApi.glide(me.x, eye, me.z, me.heading - (offset * Math.PI) / 180, LEVEL, dist, dt, leftPx)
     }
@@ -341,6 +382,7 @@ export default function Tour() {
         }, 500)
     return () => {
       cancelAnimationFrame(raf)
+      worker?.terminate()
       cameraApi.endGlide()
       window.clearInterval(id)
       const was = localStorage.getItem(WALLS_KEY)
@@ -373,11 +415,13 @@ export default function Tour() {
       const r = peopleDebug.routine
       const now = performance.now()
       const at = !me || !r ? false
-        : step === 'sleep' ? me.pose === 'lie' && me.activity === 'sleep' && (!night || r.outfit === night)
+        : step === 'sleep' ? me.pose === 'lie' && me.activity === 'sleep' && (!nightWorn || r.outfit === nightWorn)
         : step === 'wake' ? !r.stage && !NIGHT.includes(r.outfit) && !me.walking
         : step === 'tub' || step === 'soak' || step === 'shower' ? r.stage === 'bathe' && r.bath === (step === 'soak' ? 'tub' : step) && !me.walking
         : step === 'wash' ? r.stage === 'wash' && me.activity === 'wash'
         : step === 'read' ? me.activity === 'read' && !me.walking
+        : step === 'swim' ? r.stage === 'swim'
+        : step === 'hotTub' ? r.stage === 'tubIn' && me.pose === 'sit'
         : step === 'choose' ? me.activity === 'choose' && !me.walking && !!r.chosen
         : me.activity === DOING[step] && (!me.walking || step === 'call')
       // the devices come on once she gets there
@@ -394,7 +438,7 @@ export default function Tour() {
       undo?.()
       if (step === 'yoga' && useView.getState().outfits[0] !== own) useView.getState().setOutfit(0, own)
     }
-  }, [ready, step, queue.at, queue.run, queue.steps.length, night, setStep])
+  }, [ready, step, queue.at, queue.run, queue.steps.length, nightWorn, setStep])
 
   // the outfit she changed into at the wardrobe becomes the panel's choice (and the address's)
   useEffect(() => {
@@ -424,8 +468,18 @@ export default function Tour() {
     bedSit: 'into bed',
     bedLie: 'into bed',
     wash: '',
+    swimChange: 'into a swimsuit',
+    swimDress: 'into a swimsuit',
+    swim: '',
+    tubIn: '',
+    swimDry: 'towel on',
+    swimHome: 'getting dressed',
   }
   const btn = (on: boolean) => `min-h-8 truncate rounded-lg px-2 text-[12px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
+  // revealing options while family friendly is on: dimmed, disabled, with a note
+  const off = (o: string | null) => family && !!o && isRevealing(o)
+  const dim = (o: string | null) => (off(o) ? 'cursor-not-allowed opacity-35' : '')
+  const note = (o: string | null, label: string) => (off(o) ? `${label} (unavailable in family friendly mode)` : label)
   const head = (g: string, extra?: string) => {
     const isOpen = open.includes(g)
     return (
@@ -494,7 +548,7 @@ export default function Tour() {
                     <span className="px-1 text-[11px] font-medium text-ink-3">{og.name}</span>
                     <div className="grid grid-cols-3 gap-1">
                       {og.list.map((o) => (
-                        <button key={o} type="button" id={`tour-${o}`} className={btn(o === outfit)} onClick={() => setOutfit(o)} title={o.slice(2)}>
+                        <button key={o} type="button" id={`tour-${o}`} className={`${btn(o === outfit)} ${dim(o)}`} disabled={family && isRevealing(o)} onClick={() => setOutfit(o)} title={note(o, o.slice(2))}>
                           {o.slice(2)}
                         </button>
                       ))}
@@ -509,7 +563,19 @@ export default function Tour() {
             {open.includes('Nightwear') && (
               <div className="grid grid-cols-4 gap-1">
                 {NIGHTWEAR.map((n) => (
-                  <button key={n.label} type="button" id={`tour-night-${n.k ?? 'auto'}`} className={btn(night === n.k)} onClick={() => setNight(n.k)} title={n.label}>
+                  <button key={n.label} type="button" id={`tour-night-${n.k ?? 'auto'}`} className={`${btn(night === n.k)} ${dim(n.k)}`} disabled={family && !!n.k && isRevealing(n.k)} onClick={() => setNight(n.k)} title={note(n.k, n.label)}>
+                    {n.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="grid gap-1">
+            {head('Swimsuit', SWIMSUIT.find((n) => n.k === swimsuit)?.label)}
+            {open.includes('Swimsuit') && (
+              <div className="grid grid-cols-3 gap-1">
+                {SWIMSUIT.map((n) => (
+                  <button key={n.label} type="button" id={`tour-swim-${n.k ?? 'auto'}`} className={`${btn(swimsuit === n.k)} ${dim(n.k)}`} disabled={family && !!n.k && isRevealing(n.k)} onClick={() => setSwimsuit(n.k)} title={note(n.k, n.label)}>
                     {n.label}
                   </button>
                 ))}
@@ -520,6 +586,11 @@ export default function Tour() {
             Slippers with nightwear
             <input type="checkbox" id="tour-slippers" checked={slippers} onChange={(e) => setSlippers(e.target.checked)} className="size-4 accent-[var(--color-brand,#3346c4)]" />
           </label>
+          <label className="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg bg-surface-2 px-2.5 text-[12.5px] font-semibold text-ink-2">
+            Family friendly
+            <input type="checkbox" id="tour-family" checked={family} onChange={(e) => (useView.getState().setFamily(e.target.checked), e.target.checked && isRevealing(outfit) && setOutfit(MODEST_OUTFIT))} className="size-4 accent-[var(--color-brand,#3346c4)]" />
+          </label>
+          {family && <p className="px-1 text-[11px] leading-relaxed text-ink-3">Revealing outfits are unavailable; she changes behind a pixelated block.</p>}
           <label className="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg bg-surface-2 px-2.5 text-[12.5px] font-semibold text-ink-2">
             Keep her centered
             <input type="checkbox" id="tour-follow" checked={follow} onChange={(e) => setFollow(e.target.checked)} className="size-4 accent-[var(--color-brand,#3346c4)]" />

@@ -72,10 +72,21 @@ const OUTFITS_KEY = 'homescape-outfits'
 /** What each household member wears (scene/humanModel.ts > Outfit; kept as plain strings so this file stays free of three) */
 export type PersonOutfit = 'casual' | 'gown' | 'suit' | WomanOutfit
 /** The realistic woman (scene/BaseHuman.tsx) in one of her outfits (scene/baseOutfits.ts) */
-export type WomanOutfit = 'w-crop' | 'w-hoodie' | 'w-gown' | 'w-sundress' | 'w-henley' | 'w-lbd' | 'w-houndstooth' | 'w-knit' | 'w-redCorset' | 'w-faire' | 'w-cottonCorset' | 'w-bustier' | 'w-underbust' | 'w-reindeer' | 'w-romper' | 'w-paisleyHalter' | 'w-offShoulder' | 'w-bohoSet' | 'w-camiShorts' | 'w-sportBrown' | 'w-tennisDress' | 'w-yogaBlue' | 'w-laceUp' | 'w-ribTank' | 'w-laceBlouse' | 'w-motoJacket' | 'w-tubeJacket' | 'w-brownJacket' | 'w-bodycon' | 'w-denimDress' | 'w-tommie' | 'w-bustierJumpsuit' | 'w-mangoDress' | 'w-vestSuit' | 'w-pebbleDress' | 'w-tropicalDress' | 'w-roseGown' | 'w-stripeTop' | 'w-satinLace' | 'w-plaidCami' | 'w-blueBallGown' | 'w-fairyGown'
-export const WOMAN_OUTFITS: WomanOutfit[] = ['w-crop', 'w-hoodie', 'w-gown', 'w-sundress', 'w-henley', 'w-lbd', 'w-houndstooth', 'w-knit', 'w-redCorset', 'w-faire', 'w-cottonCorset', 'w-bustier', 'w-underbust', 'w-reindeer', 'w-romper', 'w-paisleyHalter', 'w-offShoulder', 'w-bohoSet', 'w-camiShorts', 'w-sportBrown', 'w-tennisDress', 'w-yogaBlue', 'w-laceUp', 'w-ribTank', 'w-laceBlouse', 'w-motoJacket', 'w-tubeJacket', 'w-brownJacket', 'w-bodycon', 'w-denimDress', 'w-tommie', 'w-bustierJumpsuit', 'w-mangoDress', 'w-vestSuit', 'w-pebbleDress', 'w-tropicalDress', 'w-roseGown', 'w-stripeTop', 'w-satinLace', 'w-plaidCami', 'w-blueBallGown', 'w-fairyGown']
+export type WomanOutfit = 'w-crop' | 'w-hoodie' | 'w-gown' | 'w-sundress' | 'w-henley' | 'w-lbd' | 'w-houndstooth' | 'w-knit' | 'w-redCorset' | 'w-faire' | 'w-cottonCorset' | 'w-bustier' | 'w-underbust' | 'w-reindeer' | 'w-romper' | 'w-paisleyHalter' | 'w-offShoulder' | 'w-bohoSet' | 'w-camiShorts' | 'w-sportBrown' | 'w-tennisDress' | 'w-yogaBlue' | 'w-laceUp' | 'w-ribTank' | 'w-laceBlouse' | 'w-motoJacket' | 'w-tubeJacket' | 'w-brownJacket' | 'w-bodycon' | 'w-denimDress' | 'w-tommie' | 'w-bustierJumpsuit' | 'w-mangoDress' | 'w-vestSuit' | 'w-pebbleDress' | 'w-tropicalDress' | 'w-roseGown' | 'w-stripeTop' | 'w-satinLace' | 'w-plaidCami' | 'w-blueBallGown' | 'w-fairyGown' | 'w-bikini' | 'w-onePiece' | 'w-strapless' | 'w-knitBikini' | 'w-swimSet'
+export const WOMAN_OUTFITS: WomanOutfit[] = ['w-crop', 'w-hoodie', 'w-gown', 'w-sundress', 'w-henley', 'w-lbd', 'w-houndstooth', 'w-knit', 'w-redCorset', 'w-faire', 'w-cottonCorset', 'w-bustier', 'w-underbust', 'w-reindeer', 'w-romper', 'w-paisleyHalter', 'w-offShoulder', 'w-bohoSet', 'w-camiShorts', 'w-sportBrown', 'w-tennisDress', 'w-yogaBlue', 'w-laceUp', 'w-ribTank', 'w-laceBlouse', 'w-motoJacket', 'w-tubeJacket', 'w-brownJacket', 'w-bodycon', 'w-denimDress', 'w-tommie', 'w-bustierJumpsuit', 'w-mangoDress', 'w-vestSuit', 'w-pebbleDress', 'w-tropicalDress', 'w-roseGown', 'w-stripeTop', 'w-satinLace', 'w-plaidCami', 'w-blueBallGown', 'w-fairyGown', 'w-bikini', 'w-onePiece', 'w-strapless', 'w-knitBikini', 'w-swimSet']
 export const isWoman = (o: PersonOutfit | undefined): o is WomanOutfit => Boolean(o?.startsWith('w-'))
 const KNOWN: PersonOutfit[] = ['gown', 'suit', ...WOMAN_OUTFITS]
+const FAMILY_KEY = 'homescape-family'
+/**
+ * Her outfits (scene/baseOutfits.ts names) that show cleavage or a lot of skin: low or plunging necklines, corsets and
+ * bustiers worn as tops, bare midriff sets, the reindeer sweater's window, the chemise and nightgown, the swimsuits but
+ * the rash guard set. Family friendly mode never offers or picks them.
+ */
+export const REVEALING = ['gown', 'sundress', 'chemise', 'nightgown', 'redCorset', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'bohoSet', 'camiShorts', 'sportBrown', 'laceUp', 'ribTank', 'laceBlouse', 'brownJacket', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'pebbleDress', 'stripeTop', 'bikini', 'onePiece', 'strapless', 'knitBikini']
+/** Whether family friendly mode hides an outfit (either a woman outfit or one of her garment sets) */
+export const isRevealing = (o: string) => REVEALING.includes(o.startsWith('w-') ? o.slice(2) : o)
+/** What she changes into when family friendly mode turns on while she wears a revealing outfit */
+export const MODEST_OUTFIT: WomanOutfit = 'w-henley'
 function readOutfits(): PersonOutfit[] {
   try {
     const v = JSON.parse(readPref(OUTFITS_KEY) ?? '[]') as unknown
@@ -163,6 +174,9 @@ interface ViewState {
   setStreet: (kind: keyof StreetKinds, on: boolean) => void
   setResidents: (n: number) => void
   setOutfit: (slot: number, outfit: PersonOutfit) => void
+  /** Family friendly: no revealing outfits, changing clothes behind a pixelated block */
+  family: boolean
+  setFamily: (on: boolean) => void
   setLowerFloors: (on: boolean) => void
   setLabels: (on: boolean) => void
   setAutoCamera: (on: boolean) => void
@@ -184,6 +198,7 @@ export const useView = create<ViewState>()((set, get) => ({
   street: readStreet(),
   residents: Math.min(4, Math.max(1, Number(readPref(RESIDENTS_KEY)) || 2)),
   outfits: readOutfits(),
+  family: readPref(FAMILY_KEY) === '1',
   lowerFloors: readPref(LOWER_KEY) !== '0',
   labels: readPref(LABELS_KEY) !== '0',
   autoCamera: readPref(AUTO_KEY) === '1',
@@ -222,9 +237,20 @@ export const useView = create<ViewState>()((set, get) => ({
     set({ residents })
   },
   setOutfit: (slot, outfit) => {
+    if (get().family && isRevealing(outfit)) return
     const outfits = get().outfits.map((o, i) => (i === slot ? outfit : o))
     writePref(OUTFITS_KEY, JSON.stringify(outfits))
     set({ outfits })
+  },
+  setFamily: (family) => {
+    writePref(FAMILY_KEY, family ? '1' : '0')
+    set({ family })
+    // whoever wears a revealing outfit changes into a modest one
+    if (family && get().outfits.some((o) => isWoman(o) && isRevealing(o))) {
+      const outfits = get().outfits.map((o) => (isWoman(o) && isRevealing(o) ? MODEST_OUTFIT : o))
+      writePref(OUTFITS_KEY, JSON.stringify(outfits))
+      set({ outfits })
+    }
   },
   setLowerFloors: (lowerFloors) => {
     writePref(LOWER_KEY, lowerFloors ? '1' : '0')

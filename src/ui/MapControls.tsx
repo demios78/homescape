@@ -1,6 +1,6 @@
 import { Box, BrickWall, CircleHelp, Hand, House, Map, Minus, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, ScanEye, Tag, Users, Warehouse, X } from 'lucide-react'
 import { useState } from 'react'
-import { cameraApi, type PersonOutfit, type StreetKinds, toggleRoof, useView } from '@/scene/camera'
+import { cameraApi, isRevealing, type PersonOutfit, type StreetKinds, toggleRoof, useView } from '@/scene/camera'
 import { usePeoplePlan } from '@/scene/People'
 import { t, tn } from '@/i18n'
 import { usePanel } from './panelState'
@@ -114,6 +114,11 @@ const WOMAN: [PersonOutfit, string, string][] = [
   ['w-roseGown', t('Rose corset gown'), t('Woman: black strapless corset with ivory rosettes over a floor length ivory pleated skirt')],
   ['w-blueBallGown', t('Blue ball gown'), t('Woman: strapless royal blue ball gown with golden roses on the bodice')],
   ['w-fairyGown', t('Fairy ball gown'), t('Woman: sky blue ball gown with golden roses on a golden vine, a tiara and fairy wings')],
+  ['w-bikini', t('Polka dot bikini'), t('Woman: coral polka dot triangle bikini with halter ties and a tie side bottom')],
+  ['w-onePiece', t('One piece swimsuit'), t('Woman: glossy cherry red scoop neck swimsuit with high cut legs and a low back')],
+  ['w-strapless', t('Striped bandeau bikini'), t('Woman: navy and white striped strapless bandeau with a twist front and a mid rise bottom')],
+  ['w-knitBikini', t('Crochet bikini'), t('Woman: cream crochet triangle bikini with blush scalloped edges and tie sides')],
+  ['w-swimSet', t('Rash guard swim set'), t('Woman: teal long sleeve rash guard and navy swim shorts')],
   ['w-stripeTop', t('Striped lace top'), t('Woman: cropped multicolor striped rib knit with brown lace trim, a drawstring tie and blue jeans')],
   ['w-satinLace', t('Satin and lace set'), t('Woman: black satin long sleeve peplum blouse and mermaid maxi skirt edged in white lace')],
   ['w-plaidCami', t('Plaid cami and pencil skirt'), t('Woman: fitted brown plaid camisole with gold buttons and a black pencil skirt')],
@@ -136,6 +141,7 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
   const setResidents = useView((s) => s.setResidents)
   const outfits = useView((s) => s.outfits)
   const setOutfit = useView((s) => s.setOutfit)
+  const family = useView((s) => s.family)
   const street = useView((s) => s.street)
   const setStreet = useView((s) => s.setStreet)
   const { plan, level } = usePeoplePlan()
@@ -171,6 +177,22 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
       </div>
       <div className="grid gap-1.5" id="people-outfits">
         <span className="text-[12px] font-semibold text-ink-2">{t('Outfits')}</span>
+        <div className="flex items-center justify-between gap-3">
+          <span className={`text-[12.5px] ${family ? 'text-ink' : 'text-ink-3'}`}>{t('Family friendly')}</span>
+          <button
+            type="button"
+            id="family-toggle"
+            role="switch"
+            aria-checked={family}
+            aria-label={t('Family friendly')}
+            title={t('Family friendly: no revealing outfits, and changing clothes happens behind a pixelated block')}
+            onClick={() => useView.getState().setFamily(!family)}
+            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${family ? 'bg-brand' : 'bg-line'}`}
+          >
+            <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-[left] ${family ? 'left-[18px]' : 'left-0.5'}`} />
+          </button>
+        </div>
+        {family && <p className="text-[11px] leading-relaxed text-ink-3">{t('Revealing outfits are unavailable while family friendly is on.')}</p>}
         {Array.from({ length: residents }, (_, i) => (
           <div key={i} className="grid gap-1">
             <span className="truncate text-[11.5px] text-ink-3">{t('Person {n}', { n: i + 1 })}</span>
@@ -183,11 +205,22 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
             </div>
             <span className="truncate text-[11px] text-ink-3">{t('Realistic woman')}</span>
             <div className="grid grid-cols-4 gap-1.5">
-              {WOMAN.map(([k, label, full]) => (
-                <button key={k} type="button" id={`outfit-${i}-${k}`} title={full} className={`${seg(outfits[i] === k)} truncate px-1`} onClick={() => setOutfit(i, k)}>
-                  {label}
-                </button>
-              ))}
+              {WOMAN.map(([k, label, full]) => {
+                const off = family && isRevealing(k)
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    id={`outfit-${i}-${k}`}
+                    title={off ? t('{outfit} (unavailable in family friendly mode)', { outfit: full }) : full}
+                    disabled={off}
+                    className={`${seg(outfits[i] === k)} truncate px-1 ${off ? 'cursor-not-allowed opacity-35' : ''}`}
+                    onClick={() => setOutfit(i, k)}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
             </div>
           </div>
         ))}

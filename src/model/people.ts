@@ -44,6 +44,9 @@ export type Activity = 'idle' | 'tv' | 'snack' | 'drink' | 'phone' | 'read' | 't
   | 'makeBed'
   | 'yoga'
   | 'lounge'
+  // at the pool (in a swimsuit): swimming laps, soaking in the hot tub
+  | 'swim'
+  | 'hotTub'
 export interface Spot {
   x: number
   z: number
@@ -929,6 +932,56 @@ export function dressingSpot(level: Level, from: { x: number; z: number }, bath:
     })
     .sort((a, b) => a.off - b.off)
   return doors[0]?.s ?? bath.change
+}
+
+/**
+ * The pool (the first on this floor): where she stands at its edge by the ladder before getting in and after getting out,
+ * and her lane: swimming laps along its length, from end to end (world points, `lane` at water level)
+ */
+export interface PoolSpots {
+  item: Item
+  edge: Spot
+  /** In the water at the ladder */
+  ladder: { x: number; z: number }
+  /** The two ends of her lane */
+  lane: [{ x: number; z: number }, { x: number; z: number }]
+}
+export function poolSpots(level: Level): PoolSpots | null {
+  const it = level.items.find((i) => i.kind === 'pool')
+  if (!it) return null
+  const w = Math.max(1, it.len ?? 4)
+  const d = Math.max(1, it.len2 ?? 2.5)
+  const roomId = roomAt(level.rooms, it.x, it.z)?.id ?? null
+  // the ladder hangs on the back edge (local -z), 0.7 m in from the right end (kit/outdoor.tsx > Pool)
+  const lx = w / 2 - 0.7
+  const end = Math.max(0.3, w / 2 - 0.9)
+  const lz = Math.min(0.4, d / 2 - 0.5)
+  return {
+    item: it,
+    edge: { ...local(it, lx, -d / 2 - 0.4), y: 0, rot: it.rot, pose: 'stand', roomId, use: 'pool', activity: 'idle' },
+    ladder: local(it, lx, -d / 2 + 0.55),
+    lane: [local(it, -end, -lz), local(it, end, -lz)],
+  }
+}
+/** The hot tub (the first on this floor): standing beside it (front, local +z) and sitting on its bench inside, facing out */
+export function hotTubSpots(level: Level): { item: Item; side: Spot; seat: Spot } | null {
+  const it = level.items.find((i) => i.kind === 'hotTub')
+  if (!it) return null
+  const roomId = roomAt(level.rooms, it.x, it.z)?.id ?? null
+  return {
+    item: it,
+    side: { ...local(it, 0, 1.35), y: 0, rot: it.rot + Math.PI, pose: 'stand', roomId, use: 'hotTub', activity: 'idle' },
+    // her back to the far side, the bench under the water (the water at her chest)
+    seat: { ...local(it, 0, -0.42), y: 0.42, lean: 0.15, rot: it.rot, pose: 'sit', roomId, use: 'hotTub', activity: 'hotTub' },
+  }
+}
+/** Where she changes for the pool: in front of the wardrobe or dresser nearest to it on this floor, else as for bed */
+export function swimChangeSpot(level: Level, near: Spot): Spot {
+  const KINDS: ItemKind[] = ['wardrobe', 'wardrobeSingle', 'dresser']
+  const all = level.items.filter((i) => KINDS.includes(i.kind) && roomAt(level.rooms, i.x, i.z))
+  const it = all.sort((a, b) => Math.hypot(a.x - near.x, a.z - near.z) - Math.hypot(b.x - near.x, b.z - near.z))[0]
+  if (!it) return changeSpot(level, near)
+  return { ...local(it, 0, sizeOf(it.kind, it.len)[1] / 2 + 0.45), y: 0, rot: it.rot, pose: 'stand', roomId: roomAt(level.rooms, it.x, it.z)?.id ?? null, use: it.kind }
 }
 
 export function changeSpot(level: Level, bed: Spot): Spot {
