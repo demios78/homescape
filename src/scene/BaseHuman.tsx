@@ -635,8 +635,8 @@ function build(): Base {
 }
 
 /** The mosaic's blocks across and down: each a few centimeters of her */
-const MOSAIC_W = 12
-const MOSAIC_H = 20
+const MOSAIC_W = 6
+const MOSAIC_H = 10
 /** The layer her own meshes are drawn on for the mosaic pass (the scene's lights join it while it shows) */
 const MOSAIC_LAYER = 7
 
