@@ -856,9 +856,12 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 /** 0-1 over [a, b] */
 const span = (t: number, a: number, b: number) => ss(a, b, t)
 
-/** Seconds the undressing takes: the top over the head, the trousers down (if separate), then the towel wrapped on */
-export function undressTime(outfit: Outfit | null) {
-  return outfit && ONE_PIECE.includes(outfit) ? 5.4 : 8.2
+/**
+ * Seconds the undressing takes: the top over the head, the trousers down (if separate), then the towel wrapped on (for
+ * the bath; a change of outfit has no towel)
+ */
+export function undressTime(outfit: Outfit | null, towel = true) {
+  return (outfit && ONE_PIECE.includes(outfit) ? 5.4 : 8.2) - (towel ? 0 : TOWEL_ON_TIME)
 }
 /** Seconds to bend down, step out of her slippers beside the bed and stand up again */
 export const SLIPPERS_OFF_TIME = 2.4
@@ -902,8 +905,8 @@ function bend(r: HumanRefs, lean: number, crouch: number) {
   r.head.rotation.x += lean * 0.3
 }
 
-/** Undressing: poses and what comes off when (t in seconds from the start) */
-function undress(b: Base, t: number, look: Look) {
+/** Undressing: poses and what comes off when (t in seconds from the start); `towel`: wrapped on at the end */
+function undress(b: Base, t: number, look: Look, towel = true) {
   const r = b.refs
   const gs = b.dressed?.garments ?? []
   const tops = gs.filter((g) => g.off === 'up')
@@ -930,11 +933,12 @@ function undress(b: Base, t: number, look: Look) {
     for (const g of bottoms) look.peel.set(g, span(t2, 0.65, 2.05))
     t2 -= 2.8
   }
+  look.shoes = t < 0.35 ? 1 : 0
+  if (!towel) return
   // the towel: opened behind the back, wrapped around to the front, the end tucked in at the chest
   const open = span(t2, 0, 0.5) * (1 - span(t2, 2.0, 2.5))
   const wrapT = span(t2, 0.45, 1.75)
   look.towel = t2 < 0 ? 0 : 0.12 * span(t2, 0, 0.45) + 0.88 * wrapT
-  look.shoes = t < 0.35 ? 1 : 0
   for (const i of [0, 1]) {
     const tuck = span(t2, 1.75, 2.0) * (i === 0 ? 1 : 0)
     const x = lerp(0.42, 0.02, wrapT) + (i === 0 ? -0.02 : 0.05) * tuck
@@ -1184,9 +1188,10 @@ export function setOutfit(r: HumanRefs, outfit: Outfit | null, slippers = true) 
 
 /**
  * humanAnim for the base character: the pose, the hands moved to where the stylized skeleton's hands are, fingers
- * curled to the grip; the bathroom routine's own poses; what she wears (`wear` outside the routine).
+ * curled to the grip; the bathroom routine's own poses; what she wears (`wear` outside the routine). `towel`: undressing
+ * ends in the towel and dressing starts from it (the bath); off for a plain change of outfit.
  */
-export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes', censor = false) {
+export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes', censor = false, towel = true) {
   animateHuman(r, s)
   const b = bases.get(r)
   if (!b) return
@@ -1196,9 +1201,9 @@ export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes', 
   const routine = s.activity === 'undress' || s.activity === 'dressOn' || s.activity === 'towelOff' || s.activity === 'towelOn' || s.activity === 'shower' || s.activity === 'soak' || s.activity === 'slippersOff'
   if (routine && s.walk < 0.5) {
     r.root.updateMatrixWorld(true)
-    if (s.activity === 'undress') undress(b, s.actAge, look)
+    if (s.activity === 'undress') undress(b, s.actAge, look, towel)
     // dressing: the undressing backwards (the towel unwraps, then the clothes go on)
-    if (s.activity === 'dressOn') undress(b, Math.max(0, undressTime(b.outfit) - s.actAge), look)
+    if (s.activity === 'dressOn') undress(b, Math.max(0, undressTime(b.outfit, towel) - s.actAge), look, towel)
     if (s.activity === 'towelOn') undress(b, undressTime(b.outfit) - TOWEL_ON_TIME + Math.min(s.actAge, TOWEL_ON_TIME), look)
     if (s.activity === 'towelOff') {
       all(1)
