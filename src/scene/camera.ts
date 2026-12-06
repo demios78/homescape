@@ -309,8 +309,31 @@ if (typeof window !== 'undefined')
 /** Whether the last press was a finger (or a pen) */
 export const isTouchPointer = () => pointerKind.last === 'touch' || pointerKind.last === 'pen'
 
+/**
+ * The person moving the camera themselves (a drag, the wheel, touch): the routine tour's follow camera stops easing the
+ * angles and distance meanwhile and takes the result as its new view of her. `at` is the last input (ms), so the wheel's
+ * smoothing and a drag's release settle first.
+ */
+const userInput = { dragging: false, at: 0 }
+const onStart = () => ((userInput.dragging = true), (userInput.at = performance.now()))
+const onEnd = () => ((userInput.dragging = false), (userInput.at = performance.now()))
+const onControl = () => void (userInput.at = performance.now())
+if (typeof window !== 'undefined') window.addEventListener('wheel', onControl, { capture: true, passive: true })
+/** How long after the last input the camera counts as still moved by the person (ms) */
+const INPUT_SETTLE = 600
+
 export function registerControls(c: CameraControlsImpl | null) {
+  if (controls) {
+    controls.removeEventListener('controlstart', onStart)
+    controls.removeEventListener('controlend', onEnd)
+    controls.removeEventListener('control', onControl)
+  }
   controls = c
+  if (c) {
+    c.addEventListener('controlstart', onStart)
+    c.addEventListener('controlend', onEnd)
+    c.addEventListener('control', onControl)
+  }
 }
 
 function viewport() {
@@ -525,6 +548,13 @@ export const cameraApi = {
     const f = panelOffset(dist)
     void controls.setFocalOffset(f[0] - cameraApi.glideShift(dist, leftPx), f[1], f[2], false)
   },
+  /** `glide` while the person moves the camera: the target keeps following the point, the angles and distance are theirs */
+  glideTarget: (x: number, y: number, z: number, leftPx = 0) => {
+    if (!controls || useView.getState().plan) return
+    void controls.moveTo(x, y, z, false)
+    const f = panelOffset(controls.distance)
+    void controls.setFocalOffset(f[0] - cameraApi.glideShift(controls.distance, leftPx), f[1], f[2], false)
+  },
   /**
    * Sideways focal shift (m) that centers the point between a panel `leftPx` wide on the left and the right panel, as
    * the camera's right vector times it moves the camera (a sight test from the real camera position)
@@ -535,6 +565,10 @@ export const cameraApi = {
   },
   /** The full sideways focal offset `glide` uses (m along the camera's right vector) */
   glideSide: (d: number, leftPx: number) => panelOffset(d)[0] - cameraApi.glideShift(d, leftPx),
+  /** Whether the person is moving the camera (or just did: the motion is still settling) */
+  userMoving: () => userInput.dragging || performance.now() - userInput.at < INPUT_SETTLE,
+  /** The camera's current orbit angles and distance (the follow camera adopts them after the person moves it) */
+  orbit: () => (controls ? { azimuth: controls.azimuthAngle, polar: controls.polarAngle, distance: controls.distance } : null),
   /** Puts back the polar and distance limits `glide` changed */
   endGlide: () => {
     if (controls && levelLimit != null) {

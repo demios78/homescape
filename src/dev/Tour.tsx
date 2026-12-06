@@ -331,8 +331,14 @@ export default function Tour() {
       const spots = answers.get(e.data.id)
       answers.delete(e.data.id)
       const best = spots && e.data.clear >= 0 ? spots[e.data.clear] : null
-      if (best) ({ offset, dist } = best)
+      // not while the person is moving the camera (their view wins)
+      if (best && !cameraApi.userMoving()) ({ offset, dist } = best)
     }
+    // the view of her: level from her front at CLOSE until the person turns, tilts or zooms the camera; then their angle
+    // relative to her heading (radians), their polar angle and distance (turning following off and on resets it)
+    const base = { turn: 0, polar: LEVEL, dist: CLOSE }
+    let moving = false
+    // the sight test's answer: a further clockwise turn from that view (degrees) and the distance
     let offset = 0
     let dist = CLOSE
     const track = () => {
@@ -346,6 +352,25 @@ export default function Tour() {
       // she is centered between this panel and the right panel
       const panel = document.getElementById('tour-panel')?.getBoundingClientRect()
       const leftPx = panel && panel.height > 80 ? panel.right : 0
+      // the person moving the camera: only the target follows her; once they let go, their view becomes the baseline
+      if (cameraApi.userMoving()) {
+        moving = true
+        cameraApi.glideTarget(me.x, eye, me.z, leftPx)
+        return
+      }
+      if (moving) {
+        moving = false
+        const o = cameraApi.orbit()
+        if (o) {
+          const turn = me.heading - o.azimuth
+          base.turn = Math.atan2(Math.sin(turn), Math.cos(turn))
+          base.polar = o.polar
+          base.dist = o.distance
+          offset = 0
+          dist = o.distance
+          checked = 0
+        }
+      }
       // every two seconds: the smallest clockwise turn from her front that sees her head (the glide eases to it)
       if (now - checked > SIGHT_MS) {
         checked = now
@@ -354,22 +379,26 @@ export default function Tour() {
         // no angle may clear the furniture from afar); the worker tests them and answers with the first clear one
         const spots: { offset: number; dist: number }[] = []
         const lines: number[] = []
-        for (const d of NEARER) {
+        // at the chosen distance and tilt (the camera's height from the polar angle), then the nearer ones
+        const far = Math.max(base.dist, CLOSE)
+        for (const d of [base.dist, ...NEARER.filter((n) => n < base.dist - 0.3)]) {
           // from where the camera really is: shifted sideways along its right vector (cos a, 0, -sin a) by the focal offset
           const side = cameraApi.glideSide(d, leftPx)
+          const flat = d * Math.sin(base.polar)
+          const y = eye + d * Math.cos(base.polar)
           for (let o = 0; o < 360; o += SIGHT_STEP) {
-            const a = me.heading - (o * Math.PI) / 180
+            const a = me.heading - base.turn - (o * Math.PI) / 180
             spots.push({ offset: o, dist: d })
-            lines.push(me.x + Math.sin(a) * d + Math.cos(a) * side, eye, me.z + Math.cos(a) * d - Math.sin(a) * side, ...head)
+            lines.push(me.x + Math.sin(a) * flat + Math.cos(a) * side, y, me.z + Math.cos(a) * flat - Math.sin(a) * side, ...head)
           }
         }
         // only meshes near the lines can block them: within the farthest camera spot (its distance and sideways shift)
-        const { geos, meshes } = nearbyMeshes(head, Math.hypot(CLOSE, cameraApi.glideSide(CLOSE, leftPx)) + 0.5, sent)
+        const { geos, meshes } = nearbyMeshes(head, Math.hypot(far, cameraApi.glideSide(far, leftPx)) + 0.5, sent)
         const job: SightJob = { id: ++asked, geos, meshes, lines: new Float32Array(lines), near: 0.3 }
         answers.set(job.id, spots)
         worker?.postMessage(job, [meshes.buffer, job.lines.buffer, ...geos.map((g) => g.tris.buffer)])
       }
-      cameraApi.glide(me.x, eye, me.z, me.heading - (offset * Math.PI) / 180, LEVEL, dist, dt, leftPx)
+      cameraApi.glide(me.x, eye, me.z, me.heading - base.turn - (offset * Math.PI) / 180, base.polar, dist, dt, leftPx)
     }
     const id = follow
       ? (track(), 0)
