@@ -3946,12 +3946,18 @@ function cupField(p: V) {
   return Math.min(p.y - CUP.base, CUP.apex - p.y, CUP.half * (1 - t) - Math.abs(Math.abs(p.x) - CUP.cx), p.z - 0.04)
 }
 /** A swim brief: from the leg openings (cut higher at the front by `rise`) up to `top`; the back stays fuller */
+/** Crotch height (m) where the front leg openings meet */
+const CROTCH = 0.905
 function brief(top: (p: V) => number, rise: number) {
   return (p: V) => {
     const ax = Math.abs(p.x)
-    // front to back over a wide band (a sharp switch flared the edge at her sides)
-    const fr = ss(-0.07, 0.07, p.z)
-    const leg = 0.88 + (rise * fr + 0.075 * (1 - fr)) * ss(0.02, 0.13, ax)
+    // front: the leg opening follows the groin crease, a diagonal from the crotch up to the hip tie (the thighs stay bare);
+    // back: the full seat, the leg line under the buttock. The switch sits behind the side of her thigh, so nothing of the
+    // front reaches onto it
+    const fr = ss(-0.06, -0.01, p.z)
+    const front = CROTCH + (0.88 + rise - CROTCH) * Math.min(1, Math.max(0, (ax - 0.014) / 0.126))
+    const back = 0.88 + 0.075 * ss(0.02, 0.13, ax)
+    const leg = front * fr + back * (1 - fr)
     return Math.min(top(p) - p.y, p.y - leg, 0.2 - ax)
   }
 }
