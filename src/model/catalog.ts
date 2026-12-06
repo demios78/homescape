@@ -1529,11 +1529,11 @@ export interface ItemPreset {
 }
 /**
  * Large tall furniture that is cut short with low interior walls and in plan view (scene/lowCut.ts), so the rooms behind
- * it show. Lamps, plants, doors, windows and small wall devices stay whole.
+ * it show. Lamps, plants, doors, windows, small wall devices and the (mostly glass) shower stay whole.
  */
 const LOW_CUT = new Set<ItemKind>([
   'wardrobe', 'wardrobeSingle', 'bookshelf', 'kitchenCounter', 'fridge', 'uprightFreezer', 'storageRack', 'wallCabinetShelf',
-  'wallShelfUnit', 'displayShelf', 'coffeeHutch', 'dresser', 'shower', 'shutterMirror', 'chevalMirror',
+  'wallShelfUnit', 'displayShelf', 'coffeeHutch', 'dresser', 'shutterMirror', 'chevalMirror',
 ])
 export function lowCutKind(kind: ItemKind, variant?: string) {
   if (kind === 'oven') return variant === 'tall'
