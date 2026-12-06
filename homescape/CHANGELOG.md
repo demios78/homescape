@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1-dm.77 (demios78 fork)
+
+- Family friendly mode (People panel, the phone menu and the routine tour): revealing outfits are unavailable and never chosen, she sleeps in pajamas and swims in a new rash guard swim set, and while she changes, bathes or showers a live pixelated block covers her.
+- The bikini bottoms' front leg openings follow the groin crease, with full coverage at the back.
+- The routine tour's "Keep her centered" camera can now be zoomed, tilted and turned; it keeps that view as she moves and still swings clockwise when furniture hides her head.
+- With low interior walls and in the plan view, tall furniture (wardrobes, bookcases and shelves, kitchen wall cabinets, fridge, freezer, tall oven, tall mirrors) is cut short so the rooms behind it show; the glass shower stays whole.
+
 ## 0.2.1-dm.76 (demios78 fork)
 
 - New realistic woman character for the people at home, with day outfits (summer outfits, a reindeer sweater, ball gowns including a fairy gown with wings and a tiara), matching high heels, nightwear and slippers.
