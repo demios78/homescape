@@ -66,7 +66,8 @@ export function sightClear(a: [number, number, number], b: [number, number, numb
   if (!s) return true
   const meshes: THREE.Object3D[] = []
   s.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh && solid(o)) meshes.push(o)
+    // fat lines (a leash) are meshes too, but cannot be raycast without a camera and block nothing
+    if ((o as THREE.Mesh).isMesh && !('isLineSegments2' in o) && solid(o)) meshes.push(o)
   })
   const A = new THREE.Vector3(...a)
   const B = new THREE.Vector3(...b)

@@ -5,7 +5,7 @@ import { useHa } from '@/ha/store'
 import { bindingsOf } from '@/model/bindings'
 import { frontDoor, roomAt } from '@/model/geometry'
 import { useLayout } from '@/model/layoutStore'
-import { bathSpots, faucetSpots, readSeat, routineSpot, type Activity, type Pose, type RoutineKind } from '@/model/people'
+import { bathSpots, faucetSpots, hotTubSpots, poolSpots, readSeat, routineSpot, type Activity, type Pose, type RoutineKind } from '@/model/people'
 import type { Item, ItemKind, Level } from '@/model/types'
 import { ONE_PIECE, type Outfit } from '@/scene/baseOutfits'
 import { cameraApi, WOMAN_OUTFITS, useView, type WomanOutfit } from '@/scene/camera'
@@ -81,9 +81,14 @@ const GROUPS: { name: string; items: { step: Routine; label: string }[] }[] = [
   },
   {
     name: 'Outside',
+    items: [{ step: 'garden', label: 'Gardening' }],
+  },
+  {
+    name: 'Pool',
     items: [
-      { step: 'garden', label: 'Gardening' },
-      { step: 'lounge', label: 'On the sun lounger' },
+      { step: 'lounge', label: 'Lounging by the pool' },
+      { step: 'swim', label: 'Swimming laps' },
+      { step: 'hotTub', label: 'Soaking in the hot tub' },
     ],
   },
 ]
@@ -95,16 +100,25 @@ const NIGHTWEAR: { k: Outfit | null; label: string }[] = [
   { k: 'pajamas', label: 'Pajamas' },
 ]
 const NIGHT = ['chemise', 'nightgown', 'pajamas']
+const SWIMSUIT: { k: Outfit | null; label: string }[] = [
+  { k: null, label: 'Each time' },
+  { k: 'bikini', label: 'Polka dot' },
+  { k: 'onePiece', label: 'One piece' },
+  { k: 'strapless', label: 'Bandeau' },
+  { k: 'knitBikini', label: 'Crochet' },
+]
 /** Her outfits by kind (the tour's outfit picker) */
 const EXERCISE: WomanOutfit[] = ['w-sportBrown', 'w-tennisDress', 'w-yogaBlue']
-const DRESSES = WOMAN_OUTFITS.filter((o) => (ONE_PIECE.includes(o.slice(2) as Outfit) || o === 'w-bodycon' || o === 'w-denimDress') && !EXERCISE.includes(o))
+const SWIM: WomanOutfit[] = ['w-bikini', 'w-onePiece', 'w-strapless', 'w-knitBikini']
+const DRESSES = WOMAN_OUTFITS.filter((o) => (ONE_PIECE.includes(o.slice(2) as Outfit) || o === 'w-bodycon' || o === 'w-denimDress') && !EXERCISE.includes(o) && !SWIM.includes(o))
 const OUTFIT_GROUPS: { name: string; list: WomanOutfit[] }[] = [
-  { name: 'Everyday', list: WOMAN_OUTFITS.filter((o) => !DRESSES.includes(o) && !EXERCISE.includes(o)) },
+  { name: 'Everyday', list: WOMAN_OUTFITS.filter((o) => !DRESSES.includes(o) && !EXERCISE.includes(o) && !SWIM.includes(o)) },
   { name: 'Dresses', list: DRESSES },
   { name: 'Exercise', list: EXERCISE },
+  { name: 'Swimwear', list: SWIM },
 ]
 /** How long each routine shows in "Play all" once she is at it (s), and the most a step may take */
-const HOLD = (s: TourStep) => (s === 'wake' ? 2 : s === 'sleep' || s === 'readBed' || s === 'tub' || s === 'soak' || s === 'shower' || s === 'read' ? 12 : 10)
+const HOLD = (s: TourStep) => (s === 'wake' ? 2 : s === 'swim' ? 16 : s === 'sleep' || s === 'readBed' || s === 'tub' || s === 'soak' || s === 'shower' || s === 'read' || s === 'lounge' || s === 'hotTub' ? 12 : 10)
 const MAX_STEP = 100
 const FOLLOW_KEY = 'homescape-tour-follow'
 const WALLS_KEY = 'homescape-tour-walls'
@@ -141,6 +155,8 @@ function hasStep(level: Level, step: TourStep): boolean {
   if (step === 'sleep') return routineSpot(level, 'readBed') != null
   if (step === 'read') return readSeat(level) != null
   if (step === 'wash') return faucetSpots(level).length > 0
+  if (step === 'swim') return poolSpots(level) != null
+  if (step === 'hotTub') return hotTubSpots(level) != null
   const kind = step === 'shower' ? 'shower' : 'tub'
   return bathSpots(level).some((b) => b.kind === kind)
 }
@@ -155,7 +171,9 @@ function levelFor(step: TourStep): string | null {
 }
 
 /** The sample home's devices a routine switches (demo layer only): what to turn on while she is at it */
-const DEVICE: Partial<Record<RoutineKind, ItemKind[]>> = {
+const DEVICE: Partial<Record<TourStep, ItemKind[]>> = {
+  hotTub: ['hotTub'],
+  swim: ['pool'],
   tv: ['tv'],
   snack: ['tv'],
   coffee: ['coffeeMachine'],
@@ -182,10 +200,10 @@ const hook = () => (window as unknown as { __homescape?: Hook }).__homescape
 function switchDevices(step: TourStep): () => void {
   const level = useLayout.getState().layout?.levels.find((l) => l.id === useLayout.getState().levelId)
   const h = hook()
-  if (!level || !h || !isRoutine(step)) return () => {}
+  if (!level || !h) return () => {}
   const entities = useHa.getState().entities
   const undo: (() => void)[] = []
-  const spot = routineSpot(level, step)
+  const spot = isRoutine(step) ? routineSpot(level, step) : step === 'hotTub' ? hotTubSpots(level)?.side : step === 'swim' ? poolSpots(level)?.edge : null
   const turn = (id: string, on: boolean) => {
     const [domain] = id.split('.')
     void h.call(domain === 'media_player' || domain === 'switch' || domain === 'light' || domain === 'valve' || domain === 'fan' ? domain : 'homeassistant', on ? 'turn_on' : 'turn_off', { entity_id: id })
@@ -249,6 +267,8 @@ export default function Tour() {
   const setStep = useTour((s) => s.setStep)
   const night = useTour((s) => s.night)
   const setNight = useTour((s) => s.setNight)
+  const swimsuit = useTour((s) => s.swimsuit)
+  const setSwimsuit = useTour((s) => s.setSwimsuit)
   const slippers = useTour((s) => s.slippers)
   const setSlippers = useTour((s) => s.setSlippers)
 
@@ -378,6 +398,8 @@ export default function Tour() {
         : step === 'tub' || step === 'soak' || step === 'shower' ? r.stage === 'bathe' && r.bath === (step === 'soak' ? 'tub' : step) && !me.walking
         : step === 'wash' ? r.stage === 'wash' && me.activity === 'wash'
         : step === 'read' ? me.activity === 'read' && !me.walking
+        : step === 'swim' ? r.stage === 'swim'
+        : step === 'hotTub' ? r.stage === 'tubIn' && me.pose === 'sit'
         : step === 'choose' ? me.activity === 'choose' && !me.walking && !!r.chosen
         : me.activity === DOING[step] && (!me.walking || step === 'call')
       // the devices come on once she gets there
@@ -424,6 +446,12 @@ export default function Tour() {
     bedSit: 'into bed',
     bedLie: 'into bed',
     wash: '',
+    swimChange: 'into a swimsuit',
+    swimDress: 'into a swimsuit',
+    swim: '',
+    tubIn: '',
+    swimDry: 'towel on',
+    swimHome: 'getting dressed',
   }
   const btn = (on: boolean) => `min-h-8 truncate rounded-lg px-2 text-[12px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
   const head = (g: string, extra?: string) => {
@@ -510,6 +538,18 @@ export default function Tour() {
               <div className="grid grid-cols-4 gap-1">
                 {NIGHTWEAR.map((n) => (
                   <button key={n.label} type="button" id={`tour-night-${n.k ?? 'auto'}`} className={btn(night === n.k)} onClick={() => setNight(n.k)} title={n.label}>
+                    {n.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="grid gap-1">
+            {head('Swimsuit', SWIMSUIT.find((n) => n.k === swimsuit)?.label)}
+            {open.includes('Swimsuit') && (
+              <div className="grid grid-cols-3 gap-1">
+                {SWIMSUIT.map((n) => (
+                  <button key={n.label} type="button" id={`tour-swim-${n.k ?? 'auto'}`} className={btn(swimsuit === n.k)} onClick={() => setSwimsuit(n.k)} title={n.label}>
                     {n.label}
                   </button>
                 ))}

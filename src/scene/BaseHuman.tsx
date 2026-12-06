@@ -982,6 +982,43 @@ function soak(b: Base, seat: number, t: number) {
   }
 }
 
+/**
+ * Front crawl (her root is turned face down along the lane, so her own y points ahead and +z down into the water): the
+ * arms take turns, pulling under her from overhead to the hip and swinging back over the water, a small flutter kick,
+ * the body rolling toward the pulling arm and the head lifted to look ahead.
+ */
+function swimStroke(b: Base, t: number) {
+  const r = b.refs
+  const a = t * 3.1
+  r.spine.rotation.y = 0.16 * Math.sin(a)
+  r.chest.rotation.y = 0.12 * Math.sin(a)
+  r.head.rotation.x = -0.55
+  r.neck.rotation.x = -0.25
+  r.head.rotation.y = -0.12 * Math.sin(a)
+  for (const i of [0, 1]) {
+    const k = Math.sin(t * 8.5 + i * Math.PI)
+    r.thigh[i].rotation.x = 0.06 + 0.22 * k
+    r.thigh[i].rotation.z = (i ? 1 : -1) * 0.05
+    r.knee[i].rotation.x = 0.12 + 0.16 * Math.max(0, -k)
+    r.foot[i].rotation.x = 0.75
+    // the stroke: phase 0 overhead, the pull under her (z > 0) back to the hip, then over the water (z < 0) to overhead
+    const p = a + i * Math.PI
+    const pull = Math.sin(p) > 0
+    const y = 1.42 + 0.52 * Math.cos(p)
+    const z = pull ? 0.24 * Math.sin(p) : 0.2 * Math.sin(p)
+    handTo(b, i, pull ? 0.12 : 0.2, y, z, [0.8, 0, pull ? 0.2 : -0.6], 1)
+  }
+}
+
+/** In the hot tub: sitting on the bench leaning back, arms out along the rim, breathing slowly */
+function hotTubPose(b: Base, seat: number, t: number) {
+  const r = b.refs
+  r.spine.rotation.x -= 0.22
+  r.chest.rotation.x += 0.02 * Math.sin(t * 1.2)
+  r.head.rotation.x += 0.18
+  for (const i of [0, 1]) handTo(b, i, 0.52, seat + 0.46, -0.16, [0.9, -0.2, -0.4], 1)
+}
+
 function applyLook(b: Base, look: Look) {
   const covered: number[] = []
   for (const g of b.dressed?.garments ?? []) {
@@ -1067,6 +1104,12 @@ export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes') 
       soak(b, s.seatY, s.t)
     }
     if (s.activity === 'slippersOff') slippersOff(b, s.actAge, look)
+  } else if (s.activity === 'swim' || (s.activity === 'hotTub' && s.sit > 0.5 && s.walk < 0.5)) {
+    // swimwear stays on; barefoot
+    all(0)
+    r.root.updateMatrixWorld(true)
+    if (s.activity === 'swim') swimStroke(b, s.t)
+    else hotTubPose(b, s.seatY, s.t)
   } else {
     all(wear === 'clothes' || wear === 'barefoot' ? 0 : 1)
     look.towel = wear === 'towel' ? 1 : 0
@@ -1108,6 +1151,8 @@ export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes') 
     const origin = v3.setFromMatrixPosition(r.root.matrixWorld)
     b.clip.set(axis.clone().negate(), axis.dot(origin) + edge + 0.02)
   }
+  // in the hot tub the water (a translucent surface 0.82 m up) hides her from the chest down
+  if (s.activity === 'hotTub' && s.sit > 0.5) b.clip.set(v1.set(0, 1, 0), -(v3.setFromMatrixPosition(r.root.matrixWorld).y + 0.8))
   applyLook(b, look)
   // stepping out of her shoes leaves them on the floor; putting the same pair on picks them up
   const on = look.shoes > 0.5 && Boolean(b.dressed?.shoes)
