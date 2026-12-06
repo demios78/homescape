@@ -57,42 +57,49 @@ function solid(o: THREE.Object3D) {
 }
 
 /**
- * A sight tester for the routine tour's camera looking for her head: the solid visible meshes within `radius` of `center`
- * are gathered once (walking the scene per ray cost the frame rate), then each call tells whether the straight line from
- * a to b is free of them, ignoring the last `near` meters before b (the person there). Tested both ways, so a camera
- * inside furniture counts as blocked.
+ * The solid visible meshes within `radius` of `center`, for the routine tour's sight test in a worker (sightWorker.ts):
+ * each as its geometry's id and world matrix, plus the local triangles (9 floats each) of geometries the worker has not
+ * had yet (`sent` remembers them), so furniture is copied once and later checks only send matrices. Skinned meshes
+ * (people, pets) move and never block the view.
  */
-export function sightTester(center: [number, number, number], radius: number) {
+export function nearbyMeshes(center: [number, number, number], radius: number, sent: WeakSet<THREE.BufferGeometry>) {
   const s = scene()
-  if (!s) return () => true
+  const geos: { id: number; tris: Float32Array }[] = []
+  const meshes: number[] = []
+  if (!s) return { geos, meshes: new Float32Array(0) }
   const c = new THREE.Vector3(...center)
   const sphere = new THREE.Sphere()
-  const meshes: THREE.Object3D[] = []
-  s.updateMatrixWorld()
-  s.traverse((o) => {
-    // fat lines (a leash) are meshes too, but cannot be raycast without a camera and block nothing
-    if (!(o as THREE.Mesh).isMesh || 'isLineSegments2' in o || !solid(o)) return
-    const m = o as THREE.Mesh
-    const local = (m as THREE.InstancedMesh).isInstancedMesh ? ((m as THREE.InstancedMesh).computeBoundingSphere(), (m as THREE.InstancedMesh).boundingSphere) : (m.geometry.boundingSphere ?? (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere))
-    if (local && sphere.copy(local).applyMatrix4(m.matrixWorld).center.distanceTo(c) - sphere.radius > radius) return
-    meshes.push(o)
-  })
-  const r = new THREE.Raycaster()
-  const A = new THREE.Vector3()
-  const B = new THREE.Vector3()
-  const dir = new THREE.Vector3()
-  return (a: [number, number, number], b: [number, number, number], near = 0.3) => {
-    A.set(...a)
-    B.set(...b)
-    const len = A.distanceTo(B)
-    if (len <= near) return true
-    r.set(A, dir.subVectors(B, A).normalize())
-    r.near = 0
-    r.far = len - near
-    if (r.intersectObjects(meshes, false).some((h) => visible(h.object))) return false
-    r.set(B, dir.negate())
-    r.near = near
-    r.far = len
-    return !r.intersectObjects(meshes, false).some((h) => visible(h.object))
+  const im = new THREE.Matrix4()
+  const add = (g: THREE.BufferGeometry, mat: THREE.Matrix4) => {
+    const pos = g.attributes.position
+    if (!pos) return
+    const local = g.boundingSphere ?? (g.computeBoundingSphere(), g.boundingSphere)
+    if (local && sphere.copy(local).applyMatrix4(mat).center.distanceTo(c) - sphere.radius > radius) return
+    if (!sent.has(g)) {
+      sent.add(g)
+      const idx = g.index
+      const n = idx ? idx.count : pos.count
+      const tris = new Float32Array(n * 3)
+      for (let k = 0; k < n; k++) {
+        const v = idx ? idx.getX(k) : k
+        tris[k * 3] = pos.getX(v)
+        tris[k * 3 + 1] = pos.getY(v)
+        tris[k * 3 + 2] = pos.getZ(v)
+      }
+      geos.push({ id: g.id, tris })
+    }
+    meshes.push(g.id, ...mat.elements)
   }
+  s.traverse((o) => {
+    const m = o as THREE.Mesh
+    // fat lines (a leash) are meshes too and block nothing
+    if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || 'isLineSegments2' in o || !solid(o) || !visible(o)) return
+    const inst = m as THREE.InstancedMesh
+    if (!inst.isInstancedMesh) return add(m.geometry, m.matrixWorld)
+    for (let k = 0; k < inst.count; k++) {
+      inst.getMatrixAt(k, im)
+      add(m.geometry, im.premultiply(m.matrixWorld))
+    }
+  })
+  return { geos, meshes: new Float32Array(meshes) }
 }

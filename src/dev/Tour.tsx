@@ -10,7 +10,9 @@ import type { Item, ItemKind, Level } from '@/model/types'
 import { ONE_PIECE, type Outfit } from '@/scene/baseOutfits'
 import { cameraApi, WOMAN_OUTFITS, useView, type WomanOutfit } from '@/scene/camera'
 import { peopleDebug } from '@/scene/People'
-import { sightTester } from '@/dev/sceneProbe'
+import type { BufferGeometry } from 'three'
+import { nearbyMeshes } from '@/dev/sceneProbe'
+import type { SightJob, SightResult } from '@/dev/sightWorker'
 import { isRoutine, useTour, type TourStep } from '@/scene/tour'
 
 /**
@@ -314,6 +316,18 @@ export default function Tour() {
     let raf = 0
     let last = performance.now()
     let checked = 0
+    // the sight test runs in a worker; its answer (the first clear spot) is taken when it comes
+    let asked = 0
+    // geometries the worker already has (each is sent once)
+    const sent = new WeakSet<BufferGeometry>()
+    const answers = new Map<number, { offset: number; dist: number }[]>()
+    const worker = follow ? new Worker(new URL('./sightWorker.ts', import.meta.url), { type: 'module' }) : null
+    if (worker) worker.onmessage = (e: MessageEvent<SightResult>) => {
+      const spots = answers.get(e.data.id)
+      answers.delete(e.data.id)
+      const best = spots && e.data.clear >= 0 ? spots[e.data.clear] : null
+      if (best) ({ offset, dist } = best)
+    }
     let offset = 0
     let dist = CLOSE
     const track = () => {
@@ -331,22 +345,24 @@ export default function Tour() {
       if (now - checked > SIGHT_MS) {
         checked = now
         const head: [number, number, number] = [me.x, HEAD[me.pose], me.z]
-        // (in a small room no angle may clear the furniture from afar: then nearer)
-        let best = { offset, dist }
-        // only meshes near the lines can block them: within the farthest camera spot (its distance and sideways shift)
-        const sightClear = sightTester(head, Math.hypot(CLOSE, cameraApi.glideSide(CLOSE, leftPx)) + 0.5)
-        search: for (const d of NEARER) {
+        // the lines from each camera spot to her head, best first: clockwise from her front, then nearer (in a small room
+        // no angle may clear the furniture from afar); the worker tests them and answers with the first clear one
+        const spots: { offset: number; dist: number }[] = []
+        const lines: number[] = []
+        for (const d of NEARER) {
+          // from where the camera really is: shifted sideways along its right vector (cos a, 0, -sin a) by the focal offset
+          const side = cameraApi.glideSide(d, leftPx)
           for (let o = 0; o < 360; o += SIGHT_STEP) {
             const a = me.heading - (o * Math.PI) / 180
-            // from where the camera really is: shifted sideways along its right vector (cos a, 0, -sin a) by the focal offset
-            const side = cameraApi.glideSide(d, leftPx)
-            if (sightClear([me.x + Math.sin(a) * d + Math.cos(a) * side, eye, me.z + Math.cos(a) * d - Math.sin(a) * side], head)) {
-              best = { offset: o, dist: d }
-              break search
-            }
+            spots.push({ offset: o, dist: d })
+            lines.push(me.x + Math.sin(a) * d + Math.cos(a) * side, eye, me.z + Math.cos(a) * d - Math.sin(a) * side, ...head)
           }
         }
-        ;({ offset, dist } = best)
+        // only meshes near the lines can block them: within the farthest camera spot (its distance and sideways shift)
+        const { geos, meshes } = nearbyMeshes(head, Math.hypot(CLOSE, cameraApi.glideSide(CLOSE, leftPx)) + 0.5, sent)
+        const job: SightJob = { id: ++asked, geos, meshes, lines: new Float32Array(lines), near: 0.3 }
+        answers.set(job.id, spots)
+        worker?.postMessage(job, [meshes.buffer, job.lines.buffer, ...geos.map((g) => g.tris.buffer)])
       }
       cameraApi.glide(me.x, eye, me.z, me.heading - (offset * Math.PI) / 180, LEVEL, dist, dt, leftPx)
     }
@@ -361,6 +377,7 @@ export default function Tour() {
         }, 500)
     return () => {
       cancelAnimationFrame(raf)
+      worker?.terminate()
       cameraApi.endGlide()
       window.clearInterval(id)
       const was = localStorage.getItem(WALLS_KEY)
