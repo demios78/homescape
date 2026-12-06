@@ -1527,6 +1527,20 @@ export interface ItemPreset {
   sub: string
   extra: Partial<Pick<Item, 'len' | 'len2' | 'y' | 'variant' | 'mount'>>
 }
+/**
+ * Large tall furniture that is cut short with low interior walls and in plan view (scene/lowCut.ts), so the rooms behind
+ * it show. Lamps, plants, doors, windows and small wall devices stay whole.
+ */
+const LOW_CUT = new Set<ItemKind>([
+  'wardrobe', 'wardrobeSingle', 'bookshelf', 'kitchenCounter', 'fridge', 'uprightFreezer', 'storageRack', 'wallCabinetShelf',
+  'wallShelfUnit', 'displayShelf', 'coffeeHutch', 'dresser', 'shower', 'shutterMirror', 'chevalMirror',
+])
+export function lowCutKind(kind: ItemKind, variant?: string) {
+  if (kind === 'oven') return variant === 'tall'
+  if (kind === 'mirror') return variant !== 'small'
+  return LOW_CUT.has(kind)
+}
+
 export const ITEM_PRESETS: ItemPreset[] = [
   { id: 'windowFull', kind: 'window', label: t('Full-height window'), sub: `${formatNumber(1.2)} × ${formatNumber(2.1)} m`, extra: { len2: 2.1, y: -0.82 } },
   // The power strip can hang on the wall too

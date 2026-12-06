@@ -9,7 +9,8 @@ import { useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
 import { isWallMounted, localFootprints, mountRange } from '@/model/rules'
 import { checkMount, mountY } from '@/ui/mount'
-import { cameraApi, cameraKey } from './camera'
+import { cameraApi, cameraKey, useView } from './camera'
+import { CUT_H, isCutRoot } from './lowCut'
 import type { Item } from '@/model/types'
 import { C } from './kit/palette'
 import { perf } from './perf'
@@ -76,17 +77,26 @@ const OUTLINE_SCALE = { value: 0.003 }
 function outlineMaterial(color: string) {
   return new THREE.ShaderMaterial({
     uniforms: { uColor: { value: new THREE.Color(color) }, uPx: OUTLINE_SCALE },
+    // Clipping: the outline of furniture cut short with low walls follows the cut (scene/lowCut.ts)
+    clipping: true,
     vertexShader: /* glsl */ `
       uniform float uPx;
+      #include <clipping_planes_pars_vertex>
       void main() {
         vec4 mv = modelViewMatrix * vec4( position, 1.0 );
         vec3 n = normalize( normalMatrix * normal );
         mv.xyz += n * uPx * max( -mv.z, 0.1 );
+        vec4 mvPosition = mv;
+        #include <clipping_planes_vertex>
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
-      void main() { gl_FragColor = vec4( uColor, 1.0 ); }`,
+      #include <clipping_planes_pars_fragment>
+      void main() {
+        #include <clipping_planes_fragment>
+        gl_FragColor = vec4( uColor, 1.0 );
+      }`,
     side: THREE.BackSide,
     polygonOffset: true,
     polygonOffsetFactor: 6,
@@ -221,16 +231,19 @@ export function ItemSelection({ item, mode, bad, target, frame }: { item: Item; 
   const measure = useRef(false)
 
   // When the item changes (size, kind, color) measure again in the next frame: meshes are built and matrices up to date by then.
+  const low = useView((s) => (s.innerWalls === 'low' || s.plan) && !s.fps)
   useEffect(() => {
     measure.current = true
     invalidate()
-  }, [show, mode, item, invalidate])
+  }, [show, mode, item, low, invalidate])
   useFrame(() => {
     if (!measure.current) return
     measure.current = false
     if (!show || !target.current || !frame.current) return setData(null)
     const meshes = solidMeshes(target.current)
     const box = boxIn(meshes, frame.current)
+    // Furniture cut short with low walls: the box ends at the cut
+    if (box && low && isCutRoot(item.id)) box.max.y = Math.max(box.min.y + 0.05, Math.min(box.max.y, CUT_H))
     setData(box ? { meshes, box } : null)
   })
 

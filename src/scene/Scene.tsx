@@ -11,7 +11,8 @@ import type { Item, Level } from '@/model/types'
 import { rectsOf } from '@/model/geometry'
 import { setGridHoles } from '@/model/pets'
 import { stairwellsOf } from '@/model/stairwell'
-import { cameraApi, FOV, useView } from './camera'
+import { cameraApi, FOV, roofView, useView } from './camera'
+import { applyCut, CUT_H, CUT_OFF, cutPlane } from './lowCut'
 import { CameraRig } from './CameraRig'
 import { Ground, RoomHandles } from './EditLayer'
 import { HomeFlight } from './HomeFlight'
@@ -479,6 +480,26 @@ function SunDisc({ dir, at, warmth }: { dir: [number, number, number]; at: { x: 
 }
 
 /** Computes the room lights from the lamps that are on (when the plan, HA state or day/night changes); daylight too in walk mode. */
+/** Eases the low furniture cut (scene/lowCut.ts) like the walls: with low interior walls or in plan view, never in the walk or under the roof */
+function LowCut() {
+  const low = useView((s) => (s.innerWalls === 'low' || s.plan) && !s.fps)
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => invalidate(), [low, invalidate])
+  useFrame((state, dt) => {
+    const target = low && !roofView.covered ? CUT_H : CUT_OFF
+    const d = target - cutPlane.constant
+    if (Math.abs(d) > 0.003) {
+      cutPlane.constant += d * Math.min(1, dt * 8)
+      markShadows(1)
+      state.invalidate()
+    } else cutPlane.constant = target
+    // Material clipping planes only work with local clipping on (BaseHuman turns it on too)
+    if (cutPlane.constant < CUT_OFF) state.gl.localClippingEnabled = true
+    applyCut()
+  })
+  return null
+}
+
 function RoomLightSync({ night, real }: { night: boolean; real: RealSun | null }) {
   const level = useLayout((s) => activeLevel(s))
   const entities = useHa((s) => s.entities)
@@ -562,6 +583,7 @@ function Contents() {
       <Weather />
       <RoomLightSync night={night} real={real} />
       <AlarmFlash />
+      <LowCut />
       <People />
       <Pets />
       <StreetLife />

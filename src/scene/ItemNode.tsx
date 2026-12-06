@@ -10,7 +10,7 @@ import type { HassEntity } from '@/ha/types'
 import { toggle } from '@/ha/actions'
 import { t } from '@/i18n'
 import { isBound } from '@/model/bindings'
-import { CATALOG, isLightKind, sizeOf } from '@/model/catalog'
+import { CATALOG, isLightKind, lowCutKind, sizeOf } from '@/model/catalog'
 import { doorSides, isAperture, isOutdoor, snap, wallSnap } from '@/model/geometry'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
@@ -24,6 +24,8 @@ import { useFps } from './fps'
 import { pointAt, quickTarget, useQuick } from '@/ui/quickState'
 import { quickObjects } from './hoverTargets'
 import { ItemSelection } from './Selection'
+import { addCutRoot, removeCutRoot } from './lowCut'
+import { kick } from './frame'
 import { OFF_VISUAL, type Visual } from './kit/visual'
 import { binsDebug, useBinOpen, useBins } from './bins'
 
@@ -97,6 +99,27 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false }: 
     [len, drawers, top, body, fedAt, shape, sash, variant, len2, led, ledEntity, intensity, mount, beam, sinkAt, driven, fronts, uppers, bar, fullAt],
   )
   useCursor(hover && interactive && !busy())
+  // Low walls cut tall furniture short (scene/lowCut.ts), and what stands in it or on it, on the active floor only
+  const cut = useLayout((s) => {
+    if (still) return false
+    if (lowCutKind(item.kind, item.variant)) return true
+    const items = lvOf(s)?.items ?? []
+    const box = containerOf(items, item)?.box
+    if (box && lowCutKind(box.kind, box.variant)) return true
+    if ((item.y ?? 0) < 0.3) return false
+    const under = surfaceAt(items, item.x, item.z, item.id)?.item
+    return Boolean(under && lowCutKind(under.kind, under.variant))
+  })
+  useEffect(() => {
+    const g = inner.current
+    if (!cut || !g) return
+    addCutRoot(item.id, g)
+    kick()
+    return () => {
+      removeCutRoot(item.id)
+      kick()
+    }
+  }, [cut, item.id])
   // If the quick on/off pill opens on this item, it is placed by this group's body (scene/QuickAnchor.tsx)
   useEffect(() => {
     const o = inner.current
