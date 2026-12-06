@@ -25,7 +25,13 @@ interface TourState {
   poolTime: PoolTime | null
   /** Slippers with her nightwear (she steps out of them beside the bed); off: barefoot */
   slippers: boolean
+  /**
+   * The floor her routine happens on (the tour sets it once she has finished what she was doing): the plan puts her spot
+   * there and she walks over by the stairs; the viewed floor follows once she is a third of the way along them.
+   */
+  floor: string | null
   setStep: (step: TourStep | null) => void
+  setFloor: (floor: string | null) => void
   setNight: (night: Outfit | null) => void
   setSwimsuit: (swimsuit: Outfit | null) => void
   setPoolTime: (poolTime: PoolTime | null) => void
@@ -39,7 +45,9 @@ export const useTour = create<TourState>((set) => ({
   swimsuit: null,
   poolTime: null,
   slippers: localStorage.getItem(SLIPPERS_KEY) !== '0',
-  setStep: (step) => set({ step }),
+  setStep: (step) => set(step ? { step } : { step, floor: null }),
+  floor: null,
+  setFloor: (floor) => set({ floor }),
   setNight: (night) => set({ night }),
   setSwimsuit: (swimsuit) => set({ swimsuit }),
   setPoolTime: (poolTime) => set({ poolTime }),

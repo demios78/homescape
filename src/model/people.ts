@@ -81,6 +81,8 @@ export interface PeoplePlan {
   spots: Spot[]
   /** The routine tour has nothing for her here yet: she stays where she is (scene/People.tsx) */
   hold?: boolean
+  /** The level the spots are on (the routine tour may plan her on another floor than the viewed one; else the viewed one) */
+  levelId?: string
 }
 
 /** Motion and presence sensors */

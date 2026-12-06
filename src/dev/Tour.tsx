@@ -433,8 +433,9 @@ export default function Tour() {
   const [sub, setSub] = useState('')
   useEffect(() => {
     if (!ready || !step) return
-    // the floor the routine happens on: the tour goes there once she has finished what she was doing (out of the bath or
-    // the pool, dressed when family friendly mode wants it) and is on her feet, at the latest after SWITCH_MAX
+    // the floor the routine happens on: once she has finished what she was doing (out of the bath or the pool, dressed when
+    // family friendly mode wants it) and is on her feet, at the latest after SWITCH_MAX, her spot moves there and she walks
+    // over by the stairs; the view follows when she is a third of the way along them (people.ts > routeAcross)
     const lvl = levelFor(step)
     setStep(step)
     // yoga in an exercise outfit (her own outfit back afterwards)
@@ -447,7 +448,13 @@ export default function Tour() {
       const me = peopleDebug.persons[0]
       const r = peopleDebug.routine
       const now = performance.now()
-      if (lvl && lvl !== useLayout.getState().levelId && ((!r?.stage && me?.pose === 'stand') || now - start > SWITCH_MAX * 1000)) useLayout.getState().setLevel(lvl)
+      const T = useTour.getState()
+      if (lvl && lvl !== useLayout.getState().levelId) {
+        if (T.floor !== lvl && ((!r?.stage && me?.pose === 'stand') || now - start > SWITCH_MAX * 1000)) T.setFloor(lvl)
+        // (without stairs on her way: once she is on that floor; stuck: after twice SWITCH_MAX)
+        const along = me && ((me.stairsTo === lvl && me.stairsDone >= 1 / 3) || (me.levelId === lvl && !me.climbing))
+        if (T.floor === lvl && (along || now - start > SWITCH_MAX * 2000)) useLayout.getState().setLevel(lvl)
+      } else if (lvl && T.floor !== lvl) T.setFloor(lvl)
       const at = !me || !r ? false
         : step === 'sleep' ? me.pose === 'lie' && me.activity === 'sleep' && (!nightWorn || r.outfit === nightWorn)
         : step === 'tub' || step === 'soak' || step === 'shower' ? r.stage === 'bathe' && r.bath === (step === 'soak' ? 'tub' : step) && !me.walking

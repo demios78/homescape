@@ -4,7 +4,7 @@ import { play } from '@/audio/engine'
 import { stepAt } from '@/audio/floor'
 import { passDoors } from './doorTraffic'
 import { useHa } from '@/ha/store'
-import { besideDoor, frontDoor } from '@/model/geometry'
+import { besideDoor, frontDoor, roomAt } from '@/model/geometry'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { useWaterRunning } from './kit/water'
 import { bathSpots, changeSpot, dressingSpot, faucetSpots, hotTubSpots, planPeople, poolSpots, readSeat, routeAcross, routineSpot, stairMiddle, stairRise, swimChangeSpot, tourBed, type Activity, type Bath, type Climb, type PeoplePlan, type PoolSpots, type Pose, type Spot, type WayPoint } from '@/model/people'
@@ -102,6 +102,9 @@ export const peopleDebug: {
     fast: boolean
     /** Off the viewed floor on the way to the stairs: the middle of the stairs they will appear on (y above the viewed floor) */
     stairs: { x: number; y: number; z: number } | null
+    /** On the stairs: the level they are heading for, and how far along the steps (0 to 1) */
+    stairsTo: string | null
+    stairsDone: number
   }[]
 } = { plan: null, routine: null, persons: [] }
 
@@ -570,6 +573,8 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   useAmbient(true)
   const stored = useLayout((s) => s.layout?.levels) ?? NO_LEVELS
   const levels = useMemo(() => (stored.length ? stored : [level]), [stored, level])
+  // the level the plan's spots are on (the routine tour may plan her on the next routine's floor)
+  const goal = levels.find((l) => l.id === plan.levelId) ?? level
   const elevation = (id: string) => levels.find((l) => l.id === id)?.elevation ?? 0
 
   // When the plan changes: give each spot to the nearest person (someone already there stays), set up a walking route if needed
@@ -589,7 +594,22 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     const me = wi >= 0 ? ws[wi] : null
     if (plan.hold && me && away < 0) {
       const at = me.from && (me.sit > 0 || me.lie > 0) ? me.from : { x: me.x, z: me.z }
-      if (me.target.pose !== 'stand' || me.target.activity !== 'idle' || me.path.length) {
+      // her next routine is on another floor: she walks there by the stairs and waits at the top or the bottom of them
+      const off = me.levelId !== goal.id || me.climb
+      const way = off ? pathTo(levels, goal, me, at, { x: at.x, z: at.z, y: 0, rot: me.heading, pose: 'stand', roomId: null }) : []
+      let k = way.length - 1
+      while (k >= 0 && !(way[k].at?.level === goal.id && !way[k].at?.climb)) k--
+      if (k >= 0) {
+        const end = way[k]
+        // facing on along the stairs
+        const prev = way[k - 1] ?? at
+        const rot = Math.atan2(end.x - prev.x, end.z - prev.z)
+        if (Math.hypot(me.target.x - end.x, me.target.z - end.z) > 0.01 || me.target.activity !== 'idle') {
+          me.target = { x: end.x, z: end.z, y: 0, rot, pose: 'stand', roomId: roomAt(goal.rooms, end.x, end.z)?.id ?? null, activity: 'idle' }
+          me.app = { x: end.x, z: end.z }
+          me.path = way.slice(0, k + 1)
+        }
+      } else if (me.target.pose !== 'stand' || me.target.activity !== 'idle' || me.path.length) {
         me.target = { x: at.x, z: at.z, y: 0, rot: me.heading, pose: 'stand', roomId: me.target.roomId, activity: 'idle' }
         me.app = { x: at.x, z: at.z }
         me.path = []
@@ -622,7 +642,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         if (best < 0) continue
         const start = firstTime || !door ? { x: s.x, z: s.z } : door
         const w = newWalker(s, start, firstTime || !door, best, firstTime || !door ? level.id : door.levelId)
-        if (!firstTime && door) w.path = pathTo(levels, level, w, start, { ...s, ...w.app })
+        if (!firstTime && door) w.path = pathTo(levels, goal, w, start, { ...s, ...w.app })
         ws[best] = w
       } else {
         free.delete(best)
@@ -634,7 +654,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
           const from = w.from && (w.sit > 0 || w.lie > 0) ? w.from : { x: w.x, z: w.z }
           w.target = s
           w.app = approach(s, from)
-          w.path = pathTo(levels, level, w, from, { ...s, ...w.app })
+          w.path = pathTo(levels, goal, w, from, { ...s, ...w.app })
         } else w.target = s
       }
       assigned.add(best)
@@ -647,7 +667,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     invalidate()
     }
     assign.current()
-  }, [plan, level, levels, invalidate, wi, tour, poolTime])
+  }, [plan, level, levels, goal, invalidate, wi, tour, poolTime])
   // another person in her outfits (or none): the routine starts over
   useEffect(() => {
     routine.current = null
@@ -663,7 +683,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       const from = w!.from && (w!.sit > 0 || w!.lie > 0) ? w!.from : { x: w!.x, z: w!.z }
       w!.target = s
       w!.app = path && !path.length ? { x: w!.x, z: w!.z } : approach(s, from)
-      w!.path = path ?? pathTo(levels, level, w!, from, { ...s, ...w!.app })
+      w!.path = path ?? pathTo(levels, goal, w!, from, { ...s, ...w!.app })
     }
     const go = (stage: Stage, bath: Bath | null, s: Spot, path?: { x: number; z: number }[], keep?: Spot, dress?: Spot) => {
       routine.current = { stage, bath, since: t, keep: keep ?? R?.keep, dress: dress ?? R?.dress }
@@ -802,7 +822,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     }
     // the view moved to another floor while she was at a routine: it ends there and the plan walks her over by the stairs;
     // a new routine waits until she is on the viewed floor
-    const onFloor = w.levelId === level.id && !w.climb
+    const onFloor = w.levelId === level.id && !w.climb && goal.id === level.id
     if (R && !onFloor) {
       end()
       return
@@ -1040,6 +1060,9 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       // hurrying off the viewed floor: the stairs they head for
       const next = w && !w.climb ? w.path.find((p) => p.at?.climb)?.at?.climb : null
       const mid = next ? stairMiddle(next.item) : null
+      // on the stairs: the level they are heading for and how far along the steps they are (0 to 1)
+      const to = w?.climb ? (w.path.find((p) => p.at && !p.at.climb)?.at?.level ?? null) : null
+      const rise = w?.climb ? stairRise(w.climb.item, w.x, w.z, 1) : 0
       return w
         ? [
             {
@@ -1057,6 +1080,8 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
               visible: Boolean(shown[i]),
               fast: !shown[i] && w.path.length > 0,
               stairs: next && mid ? { ...mid, y: (elevation(next.lower) - ae + 0.5) * FLOOR_H } : null,
+              stairsTo: to,
+              stairsDone: to && w.climb ? (to === w.climb.upper ? rise : 1 - rise) : 0,
             },
           ]
         : []
@@ -1088,7 +1113,11 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
 /** The people plan (alarm mode, motion sensors, household, time). Used by the scene and the People panel in the toolbar. */
 export function usePeoplePlan() {
   const residents = useView((s) => s.residents)
-  const level = useLayout((s) => activeLevel(s))
+  const viewed = useLayout((s) => activeLevel(s))
+  // the routine tour plans her on the floor of her next routine (she walks there by the stairs; the view follows)
+  const floor = useTour((s) => s.floor)
+  const levels = useLayout((s) => s.layout?.levels)
+  const level = (floor && levels?.find((l) => l.id === floor)) || viewed
   const entities = useHa((s) => s.entities)
   const registry = useHa((s) => s.registry)
   // Clock for the wait after motion ends and for bedtime (every 15 s)
@@ -1109,7 +1138,7 @@ export function usePeoplePlan() {
   const outfits = useView((s) => s.outfits)
   const woman = outfits.slice(0, residents).some(isWoman)
   const faucet = useWaterRunning() === 'sink' && !woman
-  const plan = useMemo(() => {
+  const planned = useMemo(() => {
     if (!level) return null
     const p = planPeople({ level, entities, registry, alarm, now: at, residents, faucet })
     // a fresh light or motion would keep her up: the tour puts her in bed or in a chair itself
@@ -1126,7 +1155,8 @@ export function usePeoplePlan() {
     const life = !tour && poolTime && p.mode === 'home' ? poolSeat(poolTime) : null
     return life ? { ...p, spots: [life, ...p.spots.filter((s) => !same(s, life))].slice(0, Math.max(1, p.spots.length)) } : p
   }, [level, entities, registry, alarm, at, now, residents, faucet, tour, poolTime])
-  return { plan, level }
+  const plan = useMemo(() => (planned && level ? { ...planned, levelId: level.id } : planned), [planned, level])
+  return { plan, level: viewed }
 }
 
 /** Draws the people (in view mode, when enabled). */
