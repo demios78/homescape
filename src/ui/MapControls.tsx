@@ -139,7 +139,6 @@ const WOMAN: [PersonOutfit, string, string][] = [
   ['w-swimSet', t('Rash guard swim set'), t('Woman: teal long sleeve rash guard and navy swim shorts')],
   ['w-stripeTop', t('Striped lace top'), t('Woman: cropped multicolor striped rib knit with brown lace trim, a drawstring tie and blue jeans')],
   ['w-satinLace', t('Satin and lace set'), t('Woman: black satin long sleeve peplum blouse and mermaid maxi skirt edged in white lace')],
-  ['w-plaidCami', t('Plaid cami and pencil skirt'), t('Woman: fitted brown plaid camisole with gold buttons and a black pencil skirt')],
 ]
 
 const STREET_ROWS: [keyof StreetKinds, string][] = [
