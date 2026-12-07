@@ -5999,8 +5999,11 @@ function genie(rig: BodyRig): Dressed {
   const BELT = 0.975
   const pants = shell(rig, {
     field: (p) => Math.min((p.z > 0 ? WAIST : WAIST + 0.015) - p.y, p.y - 0.06, Math.abs(p.x) < 0.2 ? 1 : -1),
-    offset: (p) => (p.y < 0.09 ? 0.007 : 0.006 + 0.05 * ss(BELT - 0.01, BELT - 0.13, p.y) * ss(0.07, 0.2, p.y)),
+    // a little further off the skin than usual: her legs show through, so nothing may touch them
+    offset: (p) => (p.y < 0.09 ? 0.009 : 0.009 + 0.05 * ss(BELT - 0.01, BELT - 0.13, p.y) * ss(0.07, 0.2, p.y)),
     color: (p) => (p.y < 0.09 && Math.sin(p.y * 700) > 0 ? '#e996aa' : GENIE_PINK),
+    // see-through: the legs and hips under them stay drawn
+    opaque: false,
     off: 'down',
     lo: 0.05,
     hi: WAIST + 0.025,
