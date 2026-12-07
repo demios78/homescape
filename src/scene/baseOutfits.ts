@@ -6318,6 +6318,77 @@ function satinSkirtTexture() {
   return satinSkirtTex
 }
 
+/**
+ * A band along part of a shell's cut edge: the shell's boundary edges whose ends pass `onEdge` (they were slid onto the cut,
+ * so the band follows it exactly however coarse the body is there), each widened `w` down the fabric and lifted `lift` off it.
+ * A band cut from the body itself (a shell with two edges 1 cm apart) dropped every body triangle taller than the band.
+ */
+function edgeBand(rig: BodyRig, g: Garment, onEdge: (p: V) => boolean, w: number, lift: number, rough: number, map: THREE.Texture, uvScale: number): Garment {
+  const src = g.mesh.geometry
+  const idx = src.index!.array
+  const R = g.rest
+  const N = src.attributes.normal
+  // boundary edges: used by one triangle only
+  const count = new Map<string, number[]>()
+  for (let t = 0; t < idx.length; t += 3) {
+    for (let j = 0; j < 3; j++) {
+      const a = idx[t + j]
+      const c = idx[t + ((j + 1) % 3)]
+      const key = a < c ? `${a},${c}` : `${c},${a}`
+      const e = count.get(key)
+      if (e) e.push(t)
+      else count.set(key, [t, a, c])
+    }
+  }
+  const at = (i: number) => new THREE.Vector3(R[i * 3], R[i * 3 + 1], R[i * 3 + 2])
+  const slot = new Map<number, number>()
+  const P: number[] = []
+  const UV: number[] = []
+  const SI: number[] = []
+  const SW: number[] = []
+  const n = new THREE.Vector3()
+  const down = new THREE.Vector3()
+  // each edge vertex once: its top point on the edge and its foot `w` down the fabric
+  const vert = (i: number) => {
+    const have = slot.get(i)
+    if (have !== undefined) return have
+    const p = at(i)
+    n.fromBufferAttribute(N, i).normalize()
+    // outward, away from the neck's axis
+    if (n.x * p.x + n.z * p.z < 0) n.negate()
+    down.set(0, -1, 0).addScaledVector(n, n.y).normalize()
+    const k = P.length / 3
+    for (const q of [p.clone().addScaledVector(n, lift), p.clone().addScaledVector(down, w).addScaledVector(n, lift)]) {
+      P.push(q.x, q.y, q.z)
+      UV.push(q.x * uvScale, q.y * uvScale)
+      for (let j = 0; j < 4; j++) {
+        SI.push(src.attributes.skinIndex.getComponent(i, j))
+        SW.push(src.attributes.skinWeight.getComponent(i, j))
+      }
+    }
+    slot.set(i, k)
+    return k
+  }
+  const I: number[] = []
+  for (const e of count.values()) {
+    if (e.length > 3) continue
+    const [, a, c] = e
+    if (!onEdge(at(a)) || !onEdge(at(c))) continue
+    const ka = vert(a)
+    const kc = vert(c)
+    I.push(ka, kc, kc + 1, ka, kc + 1, ka + 1)
+  }
+  const out = new THREE.BufferGeometry()
+  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  out.setAttribute('color', new THREE.Float32BufferAttribute(new Array(P.length).fill(1), 3))
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2))
+  out.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4))
+  out.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4))
+  out.setIndex(I)
+  out.computeVertexNormals()
+  const pos = out.attributes.position.array as Float32Array
+  return { mesh: skinned(out, material(rough, map), rig), rest: pos.slice(), off: g.off, lo: g.lo, hi: g.hi, covers: [], shell: true }
+}
 /** A boat neckline: wide and shallow, level across just under the top of her shoulders (they run at 1.39-1.40 m) and rising over the shoulder points, so the seams sit there */
 const boatLine = (p: V) => (p.z > 0 ? 1.388 : 1.398) + 0.035 * ss(0.12, 0.185, Math.abs(p.x))
 const boatNeck = (p: V) => boatLine(p) - p.y
@@ -6357,19 +6428,8 @@ function satinLace(rig: BodyRig): Dressed {
     map: lace([238, 236, 230], [196, 192, 186], [255, 255, 252]),
     uvScale: 11,
   })
-  // a narrow band of the peplum's lace binding the boat neckline
-  const neckLace = shell(rig, {
-    field: (p) => Math.min(boatNeck(p) + 0.002, p.y - boatLine(p) + 0.01, 0.17 - Math.abs(p.x)),
-    offset: () => 0.0075,
-    color: () => '#ffffff',
-    bridge: 'fit',
-    off: 'up',
-    lo: 1.36,
-    hi: 1.44,
-    rough: 0.85,
-    map: lace([238, 236, 230], [196, 192, 186], [255, 255, 252]),
-    uvScale: 11,
-  })
+  // a narrow band of the peplum's lace binding the boat neckline, built on the blouse's own cut edge so it never breaks
+  const neckLace = edgeBand(rig, blouse, (q) => q.y > 1.36 && boatNeck(q) < 0.008, 0.01, 0.0025, 0.85, lace([238, 236, 230], [196, 192, 186], [255, 255, 252]), 11)
   // the sash bow at the back waist, long tails falling over the skirt
   const bz = backZ(rig, 0, 1.02)
   const bowGeo = mergeGeos(bowGeos(new THREE.Vector3(0, 0, 0), 0.06, 0.26))
