@@ -3728,7 +3728,11 @@ interface LehengaStyle {
     arm: number
     /** How far in from the shoulder tips it stays (m), off the sleeves */
     inset?: number
+    /** Worn as a stole: around the back of her neck only, both ends hanging straight down the front (nothing down the back, off the arms) */
+    stole?: boolean
   }
+  /** The blouse in the skirt's zari embroidery, with embroidered gold trims along the neckline, the hem and the cuffs */
+  blouseWork?: boolean
   bangles: string[]
   /** Where the skirt's waistband starts (m; default 0.985, low on the hips) */
   waist?: number
@@ -3744,7 +3748,8 @@ const LEHENGA_RED: LehengaStyle = {
   blouse: '#8a0f1f',
   blouseZari: '#e0b455',
   neck: 'scoop',
-  scarf: { ground: [12, 108, 70], dots: [236, 194, 96], border: [150, 16, 34], sheer: false, veil: false, front: 0.68, back: 0.66, arm: 0.17, inset: 0.035 },
+  scarf: { ground: [12, 108, 70], dots: [236, 194, 96], border: [150, 16, 34], sheer: false, veil: false, front: 0.68, back: 0.66, arm: 0.17, inset: 0.035, stole: true },
+  blouseWork: true,
   // at the natural waist, just under the cropped blouse
   waist: 1.105,
   bangles: ['#d9ad4f', '#a3122b', '#e2bb5c', '#c41e3a'],
@@ -3821,6 +3826,46 @@ function lehengaSkirt(st: LehengaStyle) {
     return ground
   })
   lehengaTex.set(st, t)
+  return t
+}
+
+const choliTex = new Map<LehengaStyle, THREE.Texture>()
+/** The blouse's zari work, 10 cm per tile: a paisley and flowers in gold and silver, sequin buttis between, on the skirt's ground */
+function choliWork(st: LehengaStyle) {
+  const old = choliTex.get(st)
+  if (old) return old
+  const { ground, zari } = st
+  const dark: RGB = [ground[0] * 0.75, ground[1] * 0.75, ground[2] * 0.75]
+  const wrap = (v: number, n: number) => ((v % n) + n) % n
+  const t = tile(64, (i, j) => {
+    const m = paisleyColor(paisleyAt(i - 18, j - 34, 8, 1.2), [zari, dark, SILVER, zari]) ?? flowerAt(i - 48, j - 46, 7, 6, [zari, SILVER]) ?? flowerAt(wrap(i + 16, 64) - 16, j - 12, 5, 5, [zari, SILVER])
+    if (m) return m
+    // a curling vine from the paisley's tail to the flowers
+    if (Math.abs(j - 22 - 5 * Math.sin(i / 7)) < 0.9 && i > 30) return zari
+    const row = Math.floor(j / 8)
+    const dx = wrap(i + (row % 2) * 4, 8) - 4
+    const dy = wrap(j, 8) - 4
+    if (dx * dx + dy * dy < 1.6 && wrap(i * 5 + j * 3, 3) === 0) return [250, 228, 160]
+    return ground
+  })
+  choliTex.set(st, t)
+  return t
+}
+const trimTex = new Map<LehengaStyle, THREE.Texture>()
+/** Embroidered gold trim, 1.4 cm per tile: a bright flower with a silver heart on gold, ground colored beads between */
+function zariTrim(st: LehengaStyle) {
+  const old = trimTex.get(st)
+  if (old) return old
+  const { ground, zari } = st
+  const t = tile(16, (i, j) => {
+    const f = flowerAt(i - 8, j - 8, 5.5, 5, [[250, 222, 140], SILVER])
+    if (f) return f
+    const dx = Math.min(i, 16 - i)
+    const dy = Math.min(j, 16 - j)
+    if (dx * dx + dy * dy < 4) return ground
+    return (i + j) % 4 < 2 ? zari : [zari[0] * 0.82, zari[1] * 0.82, zari[2] * 0.82]
+  })
+  trimTex.set(st, t)
   return t
 }
 
@@ -3978,6 +4023,27 @@ function scarfYoke(rig: BodyRig, arm: [number, number], map: THREE.Texture, shee
   return yoke
 }
 
+/** A scarf worn as a stole: around the back of her neck and over the tops of her shoulders close to it, where the ends hanging down the front begin */
+function scarfStole(rig: BodyRig, map: THREE.Texture) {
+  return shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      const back = Math.min(0.105 - ax, p.y - 1.385, 1.465 - p.y, -0.01 - p.z)
+      const top = Math.min(ax - 0.055, 0.14 - ax, p.y - 1.38, 1.465 - p.y)
+      return Math.max(back, top)
+    },
+    offset: () => 0.016,
+    color: () => '#ffffff',
+    off: 'up',
+    lo: 1.3,
+    hi: 1.5,
+    rough: 0.75,
+    opaque: false,
+    map,
+    uvScale: 1 / 0.03,
+  })
+}
+
 /** A ring of points hugging her outline at height y, pushed out by `out`, from angle a0 to a1 */
 function hugRing(rig: BodyRig, y: number, out: number, a0 = 0, a1 = Math.PI * 2, n = 60) {
   const o = outline(rig.geo, y)
@@ -4074,28 +4140,53 @@ function bridal(rig: BodyRig, st: LehengaStyle): Dressed {
     return p.z > 0 ? 1.338 + 0.012 * ss(0, 0.045, ax) - 0.006 * ss(0.045, 0.09, ax) + 0.06 * ss(0.095, 0.13, ax) : 1.33
   }
   const neck = (p: V) => (high ? neckTop(p) - p.y : Math.max(neckTop(p) - p.y, Math.abs(p.x) - 0.13))
+  const work = st.blouseWork ? choliWork(st) : undefined
+  const body = (p: V) => Math.min(p.y - 1.12, 0.21 - Math.abs(p.x), neck(p))
   const blouse = shell(rig, {
-    field: (p) => Math.min(p.y - 1.12, 0.21 - Math.abs(p.x), neck(p)),
+    field: body,
     offset: () => 0.005,
-    color: (p) => ((neckTop(p) - p.y < (high ? 0.02 : 0.013) && (high || Math.abs(p.x) < 0.13)) || p.y < 1.133 ? st.blouseZari : st.blouse),
+    color: (p) => (work ? '#ffffff' : (neckTop(p) - p.y < (high ? 0.02 : 0.013) && (high || Math.abs(p.x) < 0.13)) || p.y < 1.133 ? st.blouseZari : st.blouse),
     bridge: 'fit',
     off: 'up',
     lo: 1.1,
     hi: 1.47,
     rough: 0.6,
     metal: 0.08,
+    map: work,
+    uvScale: 10,
   })
   const end = high ? 0.585 : 0.32
+  const arm = (p: V) => Math.min(Math.abs(p.x) - 0.2, end - Math.abs(p.x), p.y - 1.15)
   const sleeves = shell(rig, {
-    field: (p) => Math.min(Math.abs(p.x) - 0.2, end - Math.abs(p.x), p.y - 1.15),
+    field: arm,
     offset: () => 0.0055,
-    color: (p) => (Math.abs(p.x) > end - 0.025 || (high && Math.abs(Math.abs(p.x) - 0.4) < 0.008) ? st.blouseZari : st.blouse),
+    color: (p) => (work ? '#ffffff' : Math.abs(p.x) > end - 0.025 || (high && Math.abs(Math.abs(p.x) - 0.4) < 0.008) ? st.blouseZari : st.blouse),
     off: 'up',
     lo: 1.15,
     hi: 1.5,
     rough: 0.6,
     opaque: !high,
+    map: work,
+    uvScale: 10,
   })
+  // the embroidered gold trims over the zari work: along the neckline, the hem and the sleeves' cuffs
+  const trim = work
+    ? [
+        shell(rig, {
+          field: (p) => Math.max(Math.min(body(p), 0.014 - neck(p)), Math.min(body(p), 1.134 - p.y), Math.min(arm(p), Math.abs(p.x) - (end - 0.024))),
+          offset: () => 0.0075,
+          color: () => '#ffffff',
+          off: 'up',
+          lo: 1.1,
+          hi: 1.5,
+          rough: 0.45,
+          metal: 0.15,
+          opaque: false,
+          map: zariTrim(st),
+          uvScale: 1 / 0.014,
+        }),
+      ]
+    : []
   if (high) {
     const m = sleeves.mesh.material as THREE.MeshStandardMaterial
     m.transparent = true
@@ -4107,18 +4198,21 @@ function bridal(rig: BodyRig, st: LehengaStyle): Dressed {
   const { skirt, flare } = flareSkirt(rig, lehengaSkirt(st), waist)
 
   // the dupatta: what lies on her shoulders, along the upper arms and on the upper back follows the body ...
-  const yoke = scarfYoke(rig, [st.scarf.arm, st.scarf.arm], scarfCloth(st, false), st.scarf.sheer, st.scarf.inset)
+  const stole = st.scarf.stole
+  const yoke = stole ? scarfStole(rig, scarfCloth(st, false)) : scarfYoke(rig, [st.scarf.arm, st.scarf.arm], scarfCloth(st, false), st.scarf.sheer, st.scarf.inset)
   // ... and the ends hang from it: straight down from the bust, then over the skirt
   const hung = (rows: number[], a0: number, a1: number, cols: number) => hangGrid(rig, rows, a0, a1, cols, (y, k, r) => (y < waist ? flare(y, k, r) : 0) + 0.014)
   const cloth = scarfMaterial(st, scarfCloth(st, true))
   const ends: Garment[] = []
+  // a stole's ends are narrower bands down the sides of her chest, the blouse's front open between them
+  const [hi, mid, half] = stole ? [1.385, 0.84, 0.22] : [1.37, 0.72, 0.26]
   for (const s of [-1, 1]) {
-    const rows = rowsDown(1.37, st.scarf.front, Math.round((1.37 - st.scarf.front) / 0.018))
-    const [a0, a1] = [s * 0.72 - 0.26, s * 0.72 + 0.26]
+    const rows = rowsDown(hi, st.scarf.front, Math.round((hi - st.scarf.front) / 0.018))
+    const [a0, a1] = [s * mid - half, s * mid + half]
     ends.push(panel(rig, rows, a0, a1, hung(rows, a0, a1, 16), cloth, [0, 1], 1))
   }
   // the back: her right half hangs a little longer
-  for (const [a0, a1, low, u] of [[Math.PI - 0.85, Math.PI, st.scarf.back, [0, 0.5]], [Math.PI, Math.PI + 0.85, st.scarf.back - 0.07, [0.5, 1]]] as [number, number, number, [number, number]][]) {
+  for (const [a0, a1, low, u] of stole ? [] : ([[Math.PI - 0.85, Math.PI, st.scarf.back, [0, 0.5]], [Math.PI, Math.PI + 0.85, st.scarf.back - 0.07, [0.5, 1]]] as [number, number, number, [number, number]][])) {
     const rows = rowsDown(1.33, low, Math.round((1.33 - low) / 0.018))
     ends.push(panel(rig, rows, a0, a1, hung(rows, a0, a1, 16), cloth, u, 1))
   }
@@ -4141,7 +4235,7 @@ function bridal(rig: BodyRig, st: LehengaStyle): Dressed {
     ends.push(panel(rig, rows, a0, a1, R, cloth, [0, 1], 0, 4))
   }
   return {
-    garments: [blouse, sleeves, skirtGarment(skirt, 'down', 0, waist + 0.015, thighCovers(rig, 0.98, 0.01)), yoke, ...ends, ...bridalJewels(rig, st)],
+    garments: [blouse, sleeves, ...trim, skirtGarment(skirt, 'down', 0, waist + 0.015, thighCovers(rig, 0.98, 0.01)), yoke, ...ends, ...bridalJewels(rig, st)],
     skirt,
   }
 }
