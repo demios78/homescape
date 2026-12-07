@@ -10,14 +10,14 @@ import * as THREE from 'three'
  * Body triangles well inside an opaque garment are hidden (no skin poking through when a joint bends).
  */
 
-export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer' | 'romper' | 'paisleyHalter' | 'offShoulder' | 'bohoSet' | 'camiShorts' | 'sportBrown' | 'tennisDress' | 'yogaBlue' | 'laceUp' | 'ribTank' | 'laceBlouse' | 'motoJacket' | 'tubeJacket' | 'brownJacket' | 'bodycon' | 'denimDress' | 'tommie' | 'bustierJumpsuit' | 'mangoDress' | 'vestSuit' | 'pebbleDress' | 'tropicalDress' | 'roseGown' | 'stripeTop' | 'satinLace' | 'plaidCami' | 'blueBallGown' | 'fairyGown' | 'bikini' | 'onePiece' | 'strapless' | 'knitBikini' | 'swimSet' | 'lehenga' | 'lehengaGold' | 'khakiJacket' | 'scoopTee' | 'kurta' | 'paisleyKurta'
-export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'camiShorts', 'sportBrown', 'tennisDress', 'yogaBlue', 'laceUp', 'ribTank', 'laceBlouse', 'motoJacket', 'tubeJacket', 'brownJacket', 'bodycon', 'denimDress', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'pebbleDress', 'tropicalDress', 'roseGown', 'stripeTop', 'satinLace', 'plaidCami', 'blueBallGown', 'fairyGown', 'bikini', 'onePiece', 'strapless', 'knitBikini', 'swimSet', 'lehenga', 'lehengaGold', 'khakiJacket', 'scoopTee', 'kurta', 'paisleyKurta']
+export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer' | 'romper' | 'paisleyHalter' | 'offShoulder' | 'bohoSet' | 'camiShorts' | 'sportBrown' | 'tennisDress' | 'yogaBlue' | 'laceUp' | 'ribTank' | 'laceBlouse' | 'motoJacket' | 'tubeJacket' | 'brownJacket' | 'bodycon' | 'denimDress' | 'tommie' | 'bustierJumpsuit' | 'mangoDress' | 'vestSuit' | 'pebbleDress' | 'tropicalDress' | 'roseGown' | 'stripeTop' | 'satinLace' | 'plaidCami' | 'blueBallGown' | 'fairyGown' | 'bikini' | 'onePiece' | 'strapless' | 'knitBikini' | 'swimSet' | 'lehenga' | 'lehengaGold' | 'khakiJacket' | 'scoopTee' | 'kurta' | 'paisleyKurta' | 'summerDress' | 'whiteWrap'
+export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'camiShorts', 'sportBrown', 'tennisDress', 'yogaBlue', 'laceUp', 'ribTank', 'laceBlouse', 'motoJacket', 'tubeJacket', 'brownJacket', 'bodycon', 'denimDress', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'pebbleDress', 'tropicalDress', 'roseGown', 'stripeTop', 'satinLace', 'plaidCami', 'blueBallGown', 'fairyGown', 'bikini', 'onePiece', 'strapless', 'knitBikini', 'swimSet', 'lehenga', 'lehengaGold', 'khakiJacket', 'scoopTee', 'kurta', 'paisleyKurta', 'summerDress', 'whiteWrap']
 /** What she changes into for the night (a different one each night) */
 export const SLEEPWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas']
 /** What she wears to the pool and the hot tub (barefoot: no shoes) */
 export const SWIMWEAR: Outfit[] = ['bikini', 'onePiece', 'strapless', 'knitBikini', 'swimSet']
 /** Her earrings with an outfit (else small gold studs with a pearl drop) */
-export const EARRINGS: Partial<Record<Outfit, 'jhumka' | 'hoop' | 'drop'>> = { lehenga: 'jhumka', lehengaGold: 'jhumka', khakiJacket: 'hoop', scoopTee: 'hoop', paisleyKurta: 'drop' }
+export const EARRINGS: Partial<Record<Outfit, 'jhumka' | 'hoop' | 'drop'>> = { lehenga: 'jhumka', lehengaGold: 'jhumka', khakiJacket: 'hoop', scoopTee: 'hoop', paisleyKurta: 'drop', whiteWrap: 'hoop' }
 /** Outfits that come off in one piece over the head (no trousers or skirt pushed down) */
 export const ONE_PIECE: Outfit[] = ['gown', 'sundress', 'lbd', 'chemise', 'nightgown', 'romper', 'paisleyHalter', 'bustierJumpsuit', 'mangoDress', 'pebbleDress', 'tropicalDress', 'roseGown', 'blueBallGown', 'fairyGown', 'onePiece']
 
@@ -504,6 +504,8 @@ const SHOES: Partial<Record<Outfit, { style: ShoeStyle; color: string; sole?: st
   scoopTee: { style: 'thong', color: '#c8ccd3', sole: '#c49a6c' },
   kurta: { style: 'thong', color: '#c9a24e', sole: '#b88d5c' },
   paisleyKurta: { style: 'slide', color: '#f3f2ee', sole: '#e4e1da' },
+  summerDress: { style: 'thong', color: '#a9825a', sole: '#c49a6c' },
+  whiteWrap: { style: 'slide', color: '#e9e1cf', sole: '#d8cdb6' },
   stripeTop: { style: 'bootie', color: '#5a3a28' },
   satinLace: { style: 'pump', color: '#e2c2a6' },
   plaidCami: { style: 'pump', color: '#141216' },
@@ -3928,7 +3930,9 @@ function scarfYoke(rig: BodyRig, arm: [number, number], map: THREE.Texture, shee
       const back = Math.min(0.2 - ax, p.y - 1.27, 1.45 - p.y, -0.005 - p.z)
       const top = Math.min(ax - 0.07, 0.21 - ax, p.y - 1.36, 1.45 - p.y)
       const sleeve = Math.min(ax - 0.17, arm[p.x < 0 ? 0 : 1] - ax, p.y - 1.2, Math.max(p.y - 1.33, -0.012 - p.z))
-      return Math.max(back, top, sleeve)
+      // the front of the shoulder down to the armpit, where the hanging ends begin
+      const front = Math.min(ax - 0.13, 0.2 - ax, p.y - 1.29, 1.45 - p.y, p.z + 0.01)
+      return Math.max(back, top, sleeve, front)
     },
     offset: () => 0.016,
     color: () => '#ffffff',
@@ -4557,6 +4561,198 @@ function scarfStripes() {
   return stripeScarfTex
 }
 
+/* ---------- the summer dress and the white wrap dress ---------- */
+
+/**
+ * A shawl: on her shoulders, upper back and upper arms (to |x| arm in the bind pose), ends hanging down the front at
+ * angles (mid, half width, bottom) and a fall down the back to `back`, standing `out(y, k, r)` off her (the dress below)
+ */
+function shawl(rig: BodyRig, o: { yoke: THREE.Texture; cloth: THREE.Material; arm: number; ends: [number, number, number][]; back: number; out: (y: number, k: number, r: number) => number; v?: [number, number] }): Garment[] {
+  const parts = [scarfYoke(rig, [o.arm, o.arm], o.yoke, false)]
+  for (const [mid, half, low] of o.ends) {
+    const rows = rowsDown(1.37, low, Math.round((1.37 - low) / 0.018))
+    parts.push(panel(rig, rows, mid - half, mid + half, hangGrid(rig, rows, mid - half, mid + half, 14, o.out), o.cloth, [0, 1], 1, -1, o.v))
+  }
+  const rows = rowsDown(1.33, o.back, Math.round((1.33 - o.back) / 0.018))
+  parts.push(panel(rig, rows, Math.PI - 0.95, Math.PI + 0.95, hangGrid(rig, rows, Math.PI - 0.95, Math.PI + 0.95, 24, o.out), o.cloth, [0, 3], 1, -1, o.v))
+  return parts
+}
+
+const PALE: RGB = [196, 222, 240]
+let summerTex: THREE.Texture[] | null = null
+/** [the bodice's tiny diamond weave (1 cm), the flared part from the empire seam (row 0) to the hem: big pale blue outlined flowers filled with fine lines, paisleys and leaves on black, a narrow patterned border] */
+function summerCloth() {
+  if (summerTex) return summerTex
+  const H = 160
+  const flare = tileWH(128, H, (i, j) => {
+    if (j >= H - 16) {
+      const r = j - (H - 16)
+      if (r < 2 || r > 13) return CHALK
+      return Math.abs(((i % 8) - 4)) + Math.abs(r - 7.5) < 3.2 ? PALE : INK
+    }
+    // one big flower per tile, a smaller one offset, paisleys and leaves between
+    for (const [cx, cy, R] of [[44, 52, 30], [108, 122, 17]] as number[][]) {
+      const dx = ((i - cx + 192) % 128) - 64
+      const dy = j - cy
+      const r = Math.hypot(dx, dy)
+      const th = Math.atan2(dy, dx)
+      const edge = R * (0.62 + 0.38 * Math.abs(Math.cos(2.5 * th)))
+      if (r < edge + 1.2) {
+        if (r > edge - 1.2) return CHALK
+        if (r < R * 0.16) return PALE
+        if (r < R * 0.2) return INK
+        return Math.sin(th * 46) > 0.55 ? PALE : INK
+      }
+    }
+    const p = paisleyColor(paisleyAt(((i - 98 + 192) % 128) - 64, j - 40, 7, 2.2), [CHALK, INK, PALE, CHALK])
+    if (p) return p
+    for (const [cx, cy, a] of [[12, 110, 0.6], [80, 92, -0.9], [20, 18, 2.1]] as number[][]) {
+      const dx = ((i - cx + 192) % 128) - 64
+      const dy = j - cy
+      const u = (dx * Math.cos(a) + dy * Math.sin(a)) / 9
+      const v = (-dx * Math.sin(a) + dy * Math.cos(a)) / 3.4
+      if (u * u + v * v < 1) return Math.abs(v) < 0.18 ? INK : PALE
+    }
+    return INK
+  })
+  summerTex = [tile(8, (i, j) => (Math.abs((i % 8) - 4) + Math.abs((j % 8) - 4) < 2 ? [92, 84, 78] : [60, 53, 49])), flare]
+  return summerTex
+}
+let blockTex: THREE.Texture[] | null = null
+/** Deep teal cotton block printed in white: [the ground (paisleys and lace medallions, 12 cm), a panel across (wavy vine borders on both long edges)] */
+function blockPrint() {
+  if (blockTex) return blockTex
+  const TEAL: RGB = [31, 90, 102]
+  const ground = (i: number, j: number): RGB => {
+    const m = Math.hypot((i % 32) - 16, (j % 32) - 16)
+    const th = Math.atan2((j % 32) - 16, (i % 32) - 16)
+    if (Math.abs(m - 9 - 1.5 * Math.cos(th * 8)) < 1 || (m < 4 && Math.sin(th * 6) > 0) || Math.abs(m - 13) < 0.6) return CHALK
+    const p = paisleyColor(paisleyAt(((i + 16) % 32) - 16, ((j + 16) % 32) - 16, 3.5, 1.1), [CHALK, TEAL, CHALK, CHALK])
+    return p ?? TEAL
+  }
+  const panel = tileWH(64, 32, (i, j) => {
+    const e = Math.min(i, 63 - i)
+    if (e < 10) return Math.abs(e - 5 - 2.5 * Math.sin((j / 32) * Math.PI * 2)) < 0.9 || (e < 1.5) || ((j % 8) < 3 && Math.abs(e - 5 - 2.5 * Math.sin((j / 32) * Math.PI * 2)) < 2.4 && e > 6) ? CHALK : TEAL
+    return ground(i, j)
+  })
+  panel.wrapT = THREE.RepeatWrapping
+  blockTex = [tile(32, ground), panel]
+  return blockTex
+}
+
+/**
+ * Babydoll summer dress on thin spaghetti straps: an empire bodice in a dark brown diamond weave edged in white, a small
+ * bow under the bust, a loose trapeze flare to the upper thigh printed with big pale blue flowers on black; a short taupe
+ * skort below; a teal block printed shawl round her shoulders and arms; a round silver watch; tan sandals
+ */
+function summerDress(rig: BodyRig): Dressed {
+  const [weave, print] = summerCloth()
+  const SEAM = 1.17
+  const bodice = shell(rig, {
+    field: (p) => Math.min(p.y - SEAM + 0.01, 0.19 - Math.abs(p.x), Math.max((p.z > 0 ? 1.305 : 1.3) - p.y, strap(p, 0.075, 0.005))),
+    offset: () => 0.005,
+    color: () => '#ffffff',
+    bridge: 'fit',
+    off: 'up',
+    lo: SEAM - 0.02,
+    hi: 1.47,
+    rough: 0.75,
+    map: weave,
+    uvScale: 1 / 0.01,
+  })
+  // white printed trim along the neckline and under the bust, a bow at the center
+  const front = frontOver(rig)
+  const edge = along(-0.14, 0.14, 28, () => 1.302).map(([x, y]) => new THREE.Vector3(x, y, front(x, y) + 0.008))
+  const trim = followBody(rig, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge), 112, 0.0035, 5, false), () => '#f2f1ec', 0.8, 0, 'up', 1.2, 1.35)
+  const under = trims(rig, [{ geo: hipRing(rig, SEAM, 0.008, 0.0035), color: () => '#f2f1ec', bone: 2 }], 'up', 1.1, 1.25, 0.8)
+  const bow = followBody(rig, mergeGeos(bowGeos(new THREE.Vector3(0, SEAM, front(0, SEAM) + 0.012), 0.022, 0.03)), () => '#3e3632', 0.8, 0, 'up', 1.1, 1.25)
+  // the trapeze: falling from under the bust, flaring out to the upper thigh
+  const ys = rowsDown(SEAM, 0.75, 24)
+  const seam = outline(rig.geo, SEAM)
+  const flare = (y: number, k: number, r: number) => Math.max(0.01, seam.r[k] + 0.012 + (SEAM - y) * 0.34 - r) + 0.008 * Math.abs(Math.sin((k / ANG) * Math.PI * 12)) * ss(1.1, 0.8, y)
+  const map = print.clone()
+  map.repeat.set(1, ys.length / (2 * (ys.length - 1)) - 0.002)
+  map.needsUpdate = true
+  const skirt = tubeMesh(rig, ys, flare, () => '#ffffff', 0.7, material(0.8, map), 160)
+  const skort = shell(rig, {
+    field: (p) => Math.min((p.z > 0 ? 0.99 : 1.0) - p.y, p.y - 0.66, Math.abs(p.x) < 0.2 ? 1 : -1),
+    offset: (p) => 0.006 + 0.018 * ss(0.9, 0.68, p.y),
+    color: (p) => (p.y < 0.675 ? '#7c6d5c' : '#8a7a68'),
+    off: 'down',
+    lo: 0.64,
+    hi: 1.01,
+    rough: 0.9,
+  })
+  const [yoke, cloth] = blockPrint()
+  const wrap = shawl(rig, {
+    yoke,
+    cloth: material(0.9, cloth),
+    arm: 0.4,
+    ends: [[-0.95, 0.32, 0.9], [0.95, 0.32, 0.88]],
+    back: 0.86,
+    out: (y, k, r) => (y < SEAM ? flare(y, k, r) : 0) + 0.025,
+  })
+  // a big round silver watch with a white face on her left wrist (bind pose: the back of the wrist up)
+  const watch = trims(
+    rig,
+    [
+      { geo: new THREE.TorusGeometry(0.026, 0.0032, 6, 28).rotateY(Math.PI / 2).translate(0.565, 1.333, 0.006), color: () => '#c9ccd1', bone: 15 },
+      { geo: new THREE.CylinderGeometry(0.017, 0.017, 0.007, 20).translate(0.565, 1.36, 0.006), color: () => '#c9ccd1', bone: 15 },
+      { geo: new THREE.CylinderGeometry(0.014, 0.014, 0.002, 20).translate(0.565, 1.3642, 0.006), color: () => '#f6f6f4', bone: 15 },
+    ],
+    'up',
+    1.2,
+    1.45,
+    0.25,
+    0.6,
+  )
+  return { garments: [skort, bodice, trim, under, bow, skirtGarment(skirt, 'up', 0.74, SEAM, []), ...wrap, watch], skirt }
+}
+
+/** Sleeveless cream cotton wrap dress: a deep crossover V with soft gathers at the bust, a wide waistband, a full gathered skirt to the knee; the striped scarf worn as a wide shawl over both shoulders and arms; cream slides */
+function whiteWrap(rig: BodyRig): Dressed {
+  const cream = '#f1ece0'
+  const bodice = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      const arm = p.y > 1.29 ? 0.13 - ax : 0.19 - ax
+      const neck = p.z > 0 ? 1.18 + 3.4 * ax : 1.41 + 0.6 * ax
+      return Math.min(p.y - 0.98, arm, Math.min(neck, 1.47) - p.y)
+    },
+    // gathers fanning from the side seams across the bust
+    offset: (p) => 0.005 + (p.z > 0 && p.y > 1.12 && p.y < 1.3 ? 0.0025 * Math.abs(Math.sin((p.y + Math.abs(p.x) * 0.8) * 260)) : 0) + (p.y < 1.06 ? 0.003 : 0),
+    color: (p) => {
+      // the crossover edge of the top panel, the waistband
+      if (p.z > 0 && Math.abs(p.y - (1.18 + 3.4 * -p.x)) < 0.012 && p.x < 0 && p.y > 1.07) return '#e4ddcc'
+      if (p.y < 1.06) return Math.abs(p.y - 1.06) < 0.004 || p.y < 0.985 ? '#e2dbca' : '#ece6d8'
+      return Math.sin((p.y + Math.abs(p.x) * 0.8) * 260) > 0.6 && p.z > 0 && p.y > 1.12 && p.y < 1.3 ? '#e6e0d2' : cream
+    },
+    bridge: 'fit',
+    off: 'up',
+    lo: 0.96,
+    hi: 1.47,
+    rough: 0.85,
+  })
+  const ys = rowsDown(1.0, 0.48, 26)
+  const hip = outline(rig.geo, 0.9)
+  const flare = (y: number, k: number, r: number) => {
+    const a = (k / ANG) * Math.PI * 2
+    return 0.008 + Math.max(0, hip.r[k] - r) * ss(0.99, 0.9, y) + 0.3 * Math.max(0, 0.97 - y) * ss(0.99, 0.86, y) + 0.01 * Math.abs(Math.sin(a * 20)) * ss(0.97, 0.7, y)
+  }
+  const skirt = tubeMesh(rig, ys, flare, (_y, a) => (Math.sin(a * 20) > 0.5 ? '#e7e1d3' : cream), 1, material(0.85), 180)
+  const stripes = scarfStripes()
+  const wrap = shawl(rig, {
+    yoke: stripes,
+    cloth: material(0.95, stripes),
+    arm: 0.42,
+    ends: [[-1.05, 0.38, 0.92], [1.05, 0.38, 0.92]],
+    back: 0.9,
+    out: (y, k, r) => (y < 1.0 ? flare(y, k, r) : 0) + 0.028,
+    v: [1 / 0.12, 0],
+  })
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0.46, 1.02, thighCovers(rig, 0.99, 0.48)), ...wrap], skirt }
+}
+
 let stripeTex: THREE.Texture[] | null = null
 /** Thin multicolor rib knit stripes: across the body (by row) and round the sleeves (by column) */
 function knitStripes() {
@@ -5024,7 +5220,7 @@ function swimSet(rig: BodyRig): Dressed {
   return { garments: [top, shorts] }
 }
 
-const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, sportBrown, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, tubeJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, pebbleDress, tropicalDress, roseGown, stripeTop, satinLace, plaidCami, blueBallGown, fairyGown, bikini, onePiece, strapless, knitBikini, swimSet, lehenga: (rig) => bridal(rig, LEHENGA_RED), lehengaGold: (rig) => bridal(rig, LEHENGA_IVORY), khakiJacket, scoopTee, kurta, paisleyKurta }
+const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, sportBrown, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, tubeJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, pebbleDress, tropicalDress, roseGown, stripeTop, satinLace, plaidCami, blueBallGown, fairyGown, bikini, onePiece, strapless, knitBikini, swimSet, lehenga: (rig) => bridal(rig, LEHENGA_RED), lehengaGold: (rig) => bridal(rig, LEHENGA_IVORY), khakiJacket, scoopTee, kurta, paisleyKurta, summerDress, whiteWrap }
 /**
  * A lining in the skirt's color from its waist (top) to mid thigh, never below a short skirt's hem: where a stride or a
  * seat pushes her thighs through the skirt, they look like the skirt instead of skin (bohoSet's slip, for every skirt)
