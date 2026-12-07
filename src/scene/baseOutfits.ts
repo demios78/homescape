@@ -3921,10 +3921,9 @@ interface LehengaStyle {
     sheer: boolean
     /** Over the back of her head too */
     veil: boolean
-    /** Where the front ends and the back stop (m), how far along her arms it lies (|x| in the bind pose) */
+    /** Where the front ends and the back stop (m) */
     front: number
     back: number
-    arm: number
     /** How far in from the shoulder tips it stays (m), off the sleeves */
     inset?: number
     /** Worn as a stole: around the back of her neck only, both ends hanging straight down the front (nothing down the back, off the arms) */
@@ -3947,7 +3946,7 @@ const LEHENGA_RED: LehengaStyle = {
   blouse: '#8a0f1f',
   blouseZari: '#e0b455',
   neck: 'scoop',
-  scarf: { ground: [12, 108, 70], dots: [236, 194, 96], border: [150, 16, 34], sheer: false, veil: false, front: 0.68, back: 0.66, arm: 0.17, inset: 0.035, stole: true },
+  scarf: { ground: [12, 108, 70], dots: [236, 194, 96], border: [150, 16, 34], sheer: false, veil: false, front: 0.68, back: 0.66, inset: 0.035, stole: true },
   blouseWork: true,
   // at the natural waist, just under the cropped blouse
   waist: 1.105,
@@ -3962,7 +3961,7 @@ const LEHENGA_IVORY: LehengaStyle = {
   blouse: '#efe3c9',
   blouseZari: '#cfa04a',
   neck: 'high',
-  scarf: { ground: [246, 238, 220], dots: [212, 168, 76], border: [214, 170, 78], sheer: true, veil: true, front: 0.5, back: 0.46, arm: 0.56 },
+  scarf: { ground: [246, 238, 220], dots: [212, 168, 76], border: [214, 170, 78], sheer: true, veil: true, front: 0.5, back: 0.46 },
   bangles: ['#d6a84c', '#e9c66a'],
   haar: true,
 }
@@ -4112,7 +4111,7 @@ function scarfMaterial(st: LehengaStyle, map: THREE.Texture) {
  * radius and a center z; skinned like a skirt (legs: how much the thighs carry it) or rigidly to one bone. Texture u runs
  * u0 to u1 across, v is the height in tenths of a meter.
  */
-function panel(rig: BodyRig, ys: number[], a0: number, a1: number, grid: [number, number][][], mat: THREE.Material, u: [number, number], legs: number, bone = -1, v: [number, number] = [10, 0]): Garment {
+function panel(rig: BodyRig, ys: number[], a0: number, a1: number, grid: [number, number][][], mat: THREE.Material, u: [number, number], legs: number, bone = -1, v: [number, number] = [10, 0], yOf?: (j: number, c: number) => number): Garment {
   const cols = grid[0].length - 1
   const n = ys.length * (cols + 1)
   const vs = v
@@ -4121,8 +4120,10 @@ function panel(rig: BodyRig, ys: number[], a0: number, a1: number, grid: [number
   const UV = new Float32Array(n * 2)
   const SI = new Uint16Array(n * 4)
   const SW = new Float32Array(n * 4)
-  ys.forEach((y, j) => {
+  ys.forEach((row, j) => {
     for (let c = 0; c <= cols; c++) {
+      // a panel with a shaped hem gives each column its own heights
+      const y = yOf ? yOf(j, c) : row
       const a = a0 + ((a1 - a0) * c) / cols
       const [r, zc] = grid[j][c]
       const x = Math.sin(a) * r
@@ -4196,17 +4197,19 @@ function frontOver(rig: BodyRig) {
   return (x: number, y: number) => Math.max(body(x, y) + bulk(x, y), y > 1.14 && y < 1.36 ? bridgeZ(chest, x, y) + bulk(CUP_X, y) : 0)
 
 }
-/** A scarf lying on her shoulders and upper back, and along her upper arms to |x| arm[0] (right) and arm[1] (left) in the bind pose; `inset` keeps it that far in from the shoulder tips */
-function scarfYoke(rig: BodyRig, arm: [number, number], map: THREE.Texture, sheer: boolean, inset = 0) {
+/** Where a scarf lying on her shoulders stops: inside the shoulder point, so nothing lies on her arms */
+const SCARF_EDGE = 0.155
+/** A scarf lying on her shoulders and upper back, never past the shoulder points onto the arms; `inset` keeps it that far further in */
+function scarfYoke(rig: BodyRig, map: THREE.Texture, sheer: boolean, inset = 0) {
+  const edge = SCARF_EDGE - inset
   const yoke = shell(rig, {
     field: (p) => {
       const ax = Math.abs(p.x)
-      const back = Math.min(0.2 - inset - ax, p.y - 1.27, 1.45 - p.y, -0.005 - p.z)
-      const top = Math.min(ax - 0.07, 0.21 - inset - ax, p.y - 1.36, 1.45 - p.y)
-      const sleeve = Math.min(ax - 0.17, arm[p.x < 0 ? 0 : 1] - ax, p.y - 1.2, Math.max(p.y - 1.33, -0.012 - p.z))
-      // the front of the shoulder down to the armpit, where the hanging ends begin
-      const front = Math.min(ax - 0.13, 0.2 - inset - ax, p.y - 1.29, 1.45 - p.y, p.z + 0.01)
-      return Math.max(back, top, sleeve, front)
+      const back = Math.min(edge - ax, p.y - 1.27, 1.45 - p.y, -0.005 - p.z)
+      const top = Math.min(ax - 0.07, edge - ax, p.y - 1.36, 1.45 - p.y)
+      // the front of the shoulder, where the hanging ends begin
+      const front = Math.min(ax - 0.11, edge - ax, p.y - 1.31, 1.45 - p.y, p.z + 0.01)
+      return Math.max(back, top, front)
     },
     offset: () => 0.016,
     color: () => '#ffffff',
@@ -4334,7 +4337,7 @@ function flareSkirt(rig: BodyRig, map: THREE.Texture, top = 0.985) {
 
 /**
  * Bridal lehenga: a cropped blouse (choli) with gold edges, a floor length flared skirt richly embroidered in zari with
- * a deep hem band, a dupatta over both shoulders and along the upper arms, hanging down the front and the back (over
+ * a deep hem band, a dupatta over both shoulders (off the arms), hanging down the front and the back (over
  * her head as a veil in the ivory style), a gold choker and bangles; gold pumps under the skirt
  */
 function bridal(rig: BodyRig, st: LehengaStyle): Dressed {
@@ -4403,9 +4406,9 @@ function bridal(rig: BodyRig, st: LehengaStyle): Dressed {
   const waist = st.waist ?? 0.985
   const { skirt, flare } = flareSkirt(rig, lehengaSkirt(st), waist)
 
-  // the dupatta: what lies on her shoulders, along the upper arms and on the upper back follows the body ...
+  // the dupatta: what lies on her shoulders and on the upper back follows the body ...
   const stole = st.scarf.stole
-  const yoke = stole ? scarfStole(rig, scarfCloth(st, false)) : scarfYoke(rig, [st.scarf.arm, st.scarf.arm], scarfCloth(st, false), st.scarf.sheer, st.scarf.inset)
+  const yoke = stole ? scarfStole(rig, scarfCloth(st, false)) : scarfYoke(rig, scarfCloth(st, false), st.scarf.sheer, st.scarf.inset)
   // ... and the ends hang from it: straight down from the bust, then over the skirt
   const hung = (rows: number[], a0: number, a1: number, cols: number) => hangGrid(rig, rows, a0, a1, cols, (y, k, r) => (y < waist ? flare(y, k, r) : 0) + 0.014)
   const cloth = scarfMaterial(st, scarfCloth(st, true))
@@ -4614,7 +4617,7 @@ function frontRibbon(rig: BodyRig, pts: [number, number][], w: number, lift: (t:
  * Turquoise cotton kurta in staggered dark teal polka dots: fitted to the waist, a round neck with a maroon piped placket
  * and maroon leaf vines down both sides of it, three quarter sleeves with piped cuffs; front and back panels to above the
  * knee, split at the sides up to the waist, with a bandhani border; maroon churidar leggings; a crinkled maroon dupatta
- * in a loose cowl across the front, over the shoulders and her left arm, hanging down the back
+ * in a loose U across the front, over the shoulders (off the arms), both ends hanging down the back
  */
 function kurta(rig: BodyRig): Dressed {
   const [dots, border] = kurtaCloth()
@@ -4633,9 +4636,9 @@ function kurta(rig: BodyRig): Dressed {
   }
   const piping = frontCords(rig, cords, MAROON, leaves)
   const cuffs = trims(rig, [-1, 1].map((s) => ({ geo: new THREE.TorusGeometry(0.038, 0.0022, 5, 24).rotateY(Math.PI / 2).translate(s * 0.428, 1.334, 0.0), color: () => MAROON, bone: s < 0 ? 9 : 15 })), 'up', 1.2, 1.45, 0.7)
-  // the dupatta: over the shoulders and the left upper arm, a loose cowl across the front, a long fall down the back
+  // the dupatta: over the shoulders (off the arms), a loose U across the front, the ends falling down the back
   const red = crinkle()
-  const yoke = scarfYoke(rig, [0.17, 0.4], red, false)
+  const yoke = scarfYoke(rig, red, false)
   const cowl = followBody(
     rig,
     frontRibbon(rig, along(-1, 1, 30, (t) => 1.3 + 0.095 * t * t).map(([t, y]) => [t * 0.13, y]), 0.075, (t) => 0.012 + 0.02 * Math.sin(Math.PI * t)),
@@ -4878,17 +4881,37 @@ function scarfStripes() {
 /* ---------- the summer dress and the white wrap dress ---------- */
 
 /**
- * A shawl: on her shoulders, upper back and upper arms (to |x| arm in the bind pose), ends hanging down the front at
- * angles (mid, half width, bottom) and a fall down the back to `back`, standing `out(y, k, r)` off her (the dress below)
+ * A shawl: on her shoulders and upper back (never on her arms), ends hanging down the front of her chest at angles (mid,
+ * half width, bottom) and its middle hanging in a U across her back, lowest (at `back`) at the center, standing
+ * `out(y, k, r)` off her (the dress below)
  */
-function shawl(rig: BodyRig, o: { yoke: THREE.Texture; cloth: THREE.Material; arm: number; ends: [number, number, number][]; back: number; out: (y: number, k: number, r: number) => number; v?: [number, number] }): Garment[] {
-  const parts = [scarfYoke(rig, [o.arm, o.arm], o.yoke, false)]
+function shawl(rig: BodyRig, o: { yoke: THREE.Texture; cloth: THREE.Material; ends: [number, number, number][]; back: number; out: (y: number, k: number, r: number) => number; v?: [number, number] }): Garment[] {
+  const parts = [scarfYoke(rig, o.yoke, false)]
   for (const [mid, half, low] of o.ends) {
     const rows = rowsDown(1.37, low, Math.round((1.37 - low) / 0.018))
     parts.push(panel(rig, rows, mid - half, mid + half, hangGrid(rig, rows, mid - half, mid + half, 14, o.out), o.cloth, [0, 1], 1, -1, o.v))
   }
-  const rows = rowsDown(1.33, o.back, Math.round((1.33 - o.back) / 0.018))
-  parts.push(panel(rig, rows, Math.PI - 0.95, Math.PI + 0.95, hangGrid(rig, rows, Math.PI - 0.95, Math.PI + 0.95, 24, o.out), o.cloth, [0, 3], 1, -1, o.v))
+  // the U: each column hangs from the shoulders down to its own bottom, deepest in the middle of her back
+  const [a0, a1, top, cols] = [Math.PI - 0.95, Math.PI + 0.95, 1.33, 24]
+  const n = Math.round((top - o.back) / 0.018)
+  const yOf = (j: number, c: number) => {
+    const t = (2 * c) / cols - 1
+    const low = top - 0.035 - (top - 0.035 - o.back) * (1 - t * t)
+    return top - ((top - low) * j) / n
+  }
+  const grid: [number, number][][] = []
+  for (let j = 0; j <= n; j++) {
+    grid.push(
+      Array.from({ length: cols + 1 }, (_, c) => {
+        const y = yOf(j, c)
+        const ring = ringAt(rig, Math.round(y / 0.005) * 0.005)
+        const k = angleK(a0 + ((a1 - a0) * c) / cols)
+        const r = ring.r[k] + o.out(y, k, ring.r[k])
+        return [j ? Math.max(r, grid[j - 1][c][0] - 0.12 * (yOf(j - 1, c) - y)) : r, ring.zc] as [number, number]
+      }),
+    )
+  }
+  parts.push(panel(rig, rowsDown(top, o.back, n), a0, a1, grid, o.cloth, [0, 3], 1, -1, o.v, yOf))
   return parts
 }
 
@@ -4957,7 +4980,7 @@ function blockPrint() {
 /**
  * Babydoll summer dress on thin spaghetti straps: an empire bodice in a dark brown diamond weave edged in white, a small
  * bow under the bust, a loose trapeze flare to the upper thigh printed with big pale blue flowers on black; a short taupe
- * skort below; a teal block printed shawl round her shoulders and arms; a round silver watch; tan sandals
+ * skort below; a teal block printed shawl round her shoulders, hanging in a U across her back; a round silver watch; tan sandals
  */
 function summerDress(rig: BodyRig): Dressed {
   const [weave, print] = summerCloth()
@@ -5001,8 +5024,7 @@ function summerDress(rig: BodyRig): Dressed {
   const wrap = shawl(rig, {
     yoke,
     cloth: material(0.9, cloth),
-    arm: 0.4,
-    ends: [[-0.95, 0.32, 0.9], [0.95, 0.32, 0.88]],
+    ends: [[-0.72, 0.2, 0.9], [0.72, 0.2, 0.88]],
     back: 0.86,
     out: (y, k, r) => (y < SEAM ? flare(y, k, r) : 0) + 0.025,
   })
@@ -5011,7 +5033,7 @@ function summerDress(rig: BodyRig): Dressed {
   return { garments: [skort, bodice, trim, under, bow, skirtGarment(skirt, 'up', 0.74, SEAM, []), ...wrap, watch], skirt }
 }
 
-/** Sleeveless cream cotton wrap dress: a deep crossover V with soft gathers at the bust, a wide waistband, a full gathered skirt to the knee; the striped scarf worn as a wide shawl over both shoulders and arms; cream slides */
+/** Sleeveless cream cotton wrap dress: a deep crossover V with soft gathers at the bust, a wide waistband, a full gathered skirt to the knee; the striped scarf worn as a wide shawl over both shoulders, hanging in a U across her back; cream slides */
 function whiteWrap(rig: BodyRig): Dressed {
   const cream = '#f1ece0'
   const bodice = shell(rig, {
@@ -5046,8 +5068,8 @@ function whiteWrap(rig: BodyRig): Dressed {
   const wrap = shawl(rig, {
     yoke: stripes,
     cloth: material(0.95, stripes),
-    arm: 0.42,
-    ends: [[-1.05, 0.38, 0.92], [1.05, 0.38, 0.92]],
+    ends: [[-0.72, 0.24, 0.92], [0.72, 0.24, 0.92]],
+
     back: 0.9,
     out: (y, k, r) => (y < 1.0 ? flare(y, k, r) : 0) + 0.028,
     v: [1 / 0.12, 0],
