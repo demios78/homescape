@@ -10,14 +10,16 @@ import * as THREE from 'three'
  * Body triangles well inside an opaque garment are hidden (no skin poking through when a joint bends).
  */
 
-export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer' | 'romper' | 'paisleyHalter' | 'offShoulder' | 'bohoSet' | 'camiShorts' | 'sportBrown' | 'tennisDress' | 'yogaBlue' | 'laceUp' | 'ribTank' | 'laceBlouse' | 'motoJacket' | 'tubeJacket' | 'brownJacket' | 'bodycon' | 'denimDress' | 'tommie' | 'bustierJumpsuit' | 'mangoDress' | 'vestSuit' | 'pebbleDress' | 'tropicalDress' | 'roseGown' | 'stripeTop' | 'satinLace' | 'plaidCami' | 'blueBallGown' | 'fairyGown' | 'bikini' | 'onePiece' | 'strapless' | 'knitBikini' | 'swimSet' | 'lehenga' | 'lehengaGold' | 'khakiJacket' | 'scoopTee' | 'kurta' | 'paisleyKurta' | 'summerDress' | 'whiteWrap' | 'beachCoverup' | 'boPeep' | 'blueKurta' | 'floralHalter'
-export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'camiShorts', 'sportBrown', 'tennisDress', 'yogaBlue', 'laceUp', 'ribTank', 'laceBlouse', 'motoJacket', 'tubeJacket', 'brownJacket', 'bodycon', 'denimDress', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'pebbleDress', 'tropicalDress', 'roseGown', 'stripeTop', 'satinLace', 'plaidCami', 'blueBallGown', 'fairyGown', 'bikini', 'onePiece', 'strapless', 'knitBikini', 'swimSet', 'lehenga', 'lehengaGold', 'khakiJacket', 'scoopTee', 'kurta', 'paisleyKurta', 'summerDress', 'whiteWrap', 'beachCoverup', 'boPeep', 'blueKurta', 'floralHalter']
+export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer' | 'romper' | 'paisleyHalter' | 'offShoulder' | 'bohoSet' | 'camiShorts' | 'sportBrown' | 'tennisDress' | 'yogaBlue' | 'laceUp' | 'ribTank' | 'laceBlouse' | 'motoJacket' | 'tubeJacket' | 'brownJacket' | 'bodycon' | 'denimDress' | 'tommie' | 'bustierJumpsuit' | 'mangoDress' | 'vestSuit' | 'pebbleDress' | 'tropicalDress' | 'roseGown' | 'stripeTop' | 'satinLace' | 'plaidCami' | 'blueBallGown' | 'fairyGown' | 'bikini' | 'onePiece' | 'strapless' | 'knitBikini' | 'swimSet' | 'lehenga' | 'lehengaGold' | 'khakiJacket' | 'scoopTee' | 'kurta' | 'paisleyKurta' | 'summerDress' | 'whiteWrap' | 'beachCoverup' | 'boPeep' | 'blueKurta' | 'floralHalter' | 'tieredMaxi' | 'princess' | 'laceTeeMaxi' | 'sleepCami' | 'medallionTop' | 'silkSkirt' | 'blueTank'
+export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'camiShorts', 'sportBrown', 'tennisDress', 'yogaBlue', 'laceUp', 'ribTank', 'laceBlouse', 'motoJacket', 'tubeJacket', 'brownJacket', 'bodycon', 'denimDress', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'pebbleDress', 'tropicalDress', 'roseGown', 'stripeTop', 'satinLace', 'plaidCami', 'blueBallGown', 'fairyGown', 'bikini', 'onePiece', 'strapless', 'knitBikini', 'swimSet', 'lehenga', 'lehengaGold', 'khakiJacket', 'scoopTee', 'kurta', 'paisleyKurta', 'summerDress', 'whiteWrap', 'beachCoverup', 'boPeep', 'blueKurta', 'floralHalter', 'tieredMaxi', 'princess', 'laceTeeMaxi', 'sleepCami', 'medallionTop', 'silkSkirt', 'blueTank']
 /** What she changes into for the night (a different one each night) */
-export const SLEEPWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas']
+export const SLEEPWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas', 'sleepCami']
 /** What she wears to the pool and the hot tub (barefoot: no shoes) */
 export const SWIMWEAR: Outfit[] = ['bikini', 'onePiece', 'strapless', 'knitBikini', 'swimSet']
 /** Her earrings with an outfit (else small gold studs with a pearl drop) */
-export const EARRINGS: Partial<Record<Outfit, 'jhumka' | 'hoop' | 'drop'>> = { lehenga: 'jhumka', lehengaGold: 'jhumka', khakiJacket: 'hoop', scoopTee: 'hoop', paisleyKurta: 'drop', whiteWrap: 'hoop' }
+export const EARRINGS: Partial<Record<Outfit, Earring>> = { lehenga: 'jhumka', lehengaGold: 'jhumka', khakiJacket: 'hoop', scoopTee: 'hoop', paisleyKurta: 'drop', whiteWrap: 'hoop', tieredMaxi: 'dreamcatcher', princess: 'goldDrop', medallionTop: 'leaf' }
+export type Earring = 'stud' | 'jhumka' | 'hoop' | 'drop' | 'dreamcatcher' | 'goldDrop' | 'leaf'
+export const EARRING_STYLES: Earring[] = ['stud', 'jhumka', 'hoop', 'drop', 'dreamcatcher', 'goldDrop', 'leaf']
 /** Outfits that come off in one piece over the head (no trousers or skirt pushed down) */
 export const ONE_PIECE: Outfit[] = ['gown', 'sundress', 'lbd', 'chemise', 'nightgown', 'romper', 'paisleyHalter', 'bustierJumpsuit', 'mangoDress', 'pebbleDress', 'tropicalDress', 'roseGown', 'blueBallGown', 'fairyGown', 'onePiece']
 
@@ -449,7 +451,7 @@ export interface Dressed {
 /* ---------- high heels ---------- */
 
 /** Pumps, pumps with an ankle strap, ankle booties (block heel); fluffy slippers with her nightwear (open heel, a soft wedge); sneakers for exercise (a thick wedge sole) */
-type ShoeStyle = 'pump' | 'strap' | 'bootie' | 'slipper' | 'sneaker' | 'thong' | 'slide'
+type ShoeStyle = 'pump' | 'strap' | 'bootie' | 'slipper' | 'sneaker' | 'thong' | 'slide' | 'platform'
 export interface Shoes {
   meshes: THREE.SkinnedMesh[]
   /** Body triangles hidden while they are on */
@@ -509,6 +511,12 @@ const SHOES: Partial<Record<Outfit, { style: ShoeStyle; color: string; sole?: st
   boPeep: { style: 'slide', color: '#f4d4cf', sole: '#e8c3bc' },
   blueKurta: { style: 'thong', color: '#c9a24e', sole: '#b88d5c' },
   floralHalter: { style: 'thong', color: '#a9825a', sole: '#c49a6c' },
+  tieredMaxi: { style: 'platform', color: '#d8b25a', sole: '#c9a064' },
+  princess: { style: 'slide', color: '#d9ac45', sole: '#c49a3c' },
+  laceTeeMaxi: { style: 'thong', color: '#9a7350', sole: '#c49a6c' },
+  medallionTop: { style: 'thong', color: '#c8ccd3', sole: '#c49a6c' },
+  silkSkirt: { style: 'slide', color: '#e2d3b4', sole: '#d2c2a2' },
+  blueTank: { style: 'pump', color: '#d1bba3' },
   stripeTop: { style: 'bootie', color: '#5a3a28' },
   satinLace: { style: 'pump', color: '#e2c2a6' },
   plaidCami: { style: 'pump', color: '#141216' },
@@ -651,7 +659,7 @@ function shoes(rig: BodyRig, outfit: Outfit): Shoes | undefined {
   const field = (p: V) => {
     if (style === 'bootie') return 0.165 - p.y
     // a flip flop: the sole under the ball of the foot, a wide band across it and a post between the first two toes
-    if (style === 'thong') {
+    if (style === 'thong' || style === 'platform') {
       const ax = Math.abs(p.x)
       return Math.max(Math.min(0.008 - p.y, p.z - 0.0), Math.min(0.015 - Math.abs(p.z - 0.03), 0.11 - p.y), Math.min(0.004 - Math.abs(ax - 0.03), 0.04 - Math.abs(p.z - 0.06), 0.03 - p.y))
     }
@@ -665,20 +673,21 @@ function shoes(rig: BodyRig, outfit: Outfit): Shoes | undefined {
   }
   const body = shell(rig, {
     field,
-    offset: (p) => (style === 'slipper' ? (p.y < 0.012 ? 0.009 : 0.008) : p.y < 0.012 ? 0.003 : 0.0035),
-    color: (p) => (p.y < (style === 'slipper' ? 0.0 : style === 'thong' || style === 'slide' ? 0.007 : 0.004) ? sole : color),
+    offset: (p) => (style === 'slipper' ? (p.y < 0.012 ? 0.009 : 0.008) : p.y < 0.012 ? (style === 'platform' ? 0.008 : 0.003) : 0.0035),
+    color: (p) => (p.y < (style === 'slipper' ? 0.0 : style === 'platform' ? 0.014 : style === 'thong' || style === 'slide' ? 0.007 : 0.004) ? sole : color),
     rough: style === 'slipper' ? 0.97 : style === 'bootie' ? 0.55 : 0.28,
-    metal: style === 'thong' ? 0.45 : 0,
+    metal: style === 'thong' || style === 'platform' ? 0.45 : 0,
     off: 'down',
     lo: 0,
     hi: 0.17,
-    shape: style === 'thong' || style === 'slide' ? undefined : (p) => toeBox(p, style === 'slipper'),
+    shape: style === 'thong' || style === 'slide' || style === 'platform' ? undefined : (p) => toeBox(p, style === 'slipper'),
   })
   // the heels: a stiletto (block heel on booties) from under the heel cup to the floor, tilted slightly forward
   const meshes = [body.mesh]
-  const flat = style === 'slipper' || style === 'thong' || style === 'slide'
-  const top = flat ? 0.03 : style === 'bootie' ? 0.017 : 0.011
-  const bottom = flat ? 0.034 : style === 'bootie' ? 0.013 : 0.0042
+  const flat = style === 'slipper' || style === 'thong' || style === 'slide' || style === 'platform'
+  // a platform's wedge is wider
+  const top = style === 'platform' ? 0.038 : flat ? 0.03 : style === 'bootie' ? 0.017 : 0.011
+  const bottom = style === 'platform' ? 0.042 : flat ? 0.034 : style === 'bootie' ? 0.013 : 0.0042
   const mat = material(flat ? 0.97 : 0.3)
   for (const i of [0, 1]) {
     const s = i ? 1 : -1
@@ -4021,6 +4030,28 @@ function bridalJewels(rig: BodyRig, st: LehengaStyle): Garment[] {
   return out
 }
 
+/** The lehenga's skirt: a wide A-line flare from the waist to the floor, soft gores, trailing and a little uneven at the hem; `map` runs waist to hem, 1/6 of the way round */
+function flareSkirt(rig: BodyRig, map: THREE.Texture) {
+  const ys = rowsDown(0.985, 0.01, 30)
+  const hip = outline(rig.geo, 0.9)
+  const G = 16
+  const flare = (y: number, k: number, r: number) => {
+    const a = (k / ANG) * Math.PI * 2
+    const bell = 0.3 * Math.max(0, 0.93 - y) * ss(0.95, 0.75, y) + 0.05 * ss(0.8, 0.2, y)
+    const fold = 0.012 * (0.5 + 0.5 * Math.cos(a * G)) * ss(0.85, 0.5, y)
+    const trail = (0.07 * Math.max(0, -Math.cos(a)) ** 2 + 0.018 * Math.sin(a * 3 + 1)) * ss(0.3, 0, y)
+    return 0.008 + Math.max(0, hip.r[k] - r) * ss(0.97, 0.9, y) + bell + fold + trail
+  }
+  const shade = new THREE.Color('#c4c0bc')
+  const skirtMap = map.clone()
+  skirtMap.repeat.set(1, ys.length / (2 * (ys.length - 1)) - 0.002)
+  skirtMap.needsUpdate = true
+  const skirtMat = material(0.55, skirtMap)
+  skirtMat.metalness = 0.12
+  const skirt = tubeMesh(rig, ys, flare, (y, a) => `#${new THREE.Color('#ffffff').lerp(shade, 0.5 * (0.5 + 0.5 * Math.cos(a * G)) * ss(0.85, 0.5, y)).getHexString()}`, 1, skirtMat, 180)
+  return { skirt, flare }
+}
+
 /**
  * Bridal lehenga: a cropped blouse (choli) with gold edges, a floor length flared skirt richly embroidered in zari with
  * a deep hem band, a dupatta over both shoulders and along the upper arms, hanging down the front and the back (over
@@ -4063,24 +4094,7 @@ function bridal(rig: BodyRig, st: LehengaStyle): Dressed {
     m.depthWrite = false
   }
 
-  // the skirt: a wide A-line flare from the waist, soft gores, trailing and a little uneven at the hem
-  const ys = rowsDown(0.985, 0.01, 30)
-  const hip = outline(rig.geo, 0.9)
-  const G = 16
-  const flare = (y: number, k: number, r: number) => {
-    const a = (k / ANG) * Math.PI * 2
-    const bell = 0.3 * Math.max(0, 0.93 - y) * ss(0.95, 0.75, y) + 0.05 * ss(0.8, 0.2, y)
-    const fold = 0.012 * (0.5 + 0.5 * Math.cos(a * G)) * ss(0.85, 0.5, y)
-    const trail = (0.07 * Math.max(0, -Math.cos(a)) ** 2 + 0.018 * Math.sin(a * 3 + 1)) * ss(0.3, 0, y)
-    return 0.008 + Math.max(0, hip.r[k] - r) * ss(0.97, 0.9, y) + bell + fold + trail
-  }
-  const shade = new THREE.Color('#c4c0bc')
-  const skirtMap = lehengaSkirt(st).clone()
-  skirtMap.repeat.set(1, ys.length / (2 * (ys.length - 1)) - 0.002)
-  skirtMap.needsUpdate = true
-  const skirtMat = material(0.55, skirtMap)
-  skirtMat.metalness = 0.12
-  const skirt = tubeMesh(rig, ys, flare, (y, a) => `#${new THREE.Color('#ffffff').lerp(shade, 0.5 * (0.5 + 0.5 * Math.cos(a * G)) * ss(0.85, 0.5, y)).getHexString()}`, 1, skirtMat, 180)
+  const { skirt, flare } = flareSkirt(rig, lehengaSkirt(st))
 
   // the dupatta: what lies on her shoulders, along the upper arms and on the upper back follows the body ...
   const yoke = scarfYoke(rig, [st.scarf.arm, st.scarf.arm], scarfCloth(st, false), st.scarf.sheer)
@@ -4192,7 +4206,12 @@ function scoopTee(rig: BodyRig): Dressed {
     hi: 1.47,
     rough: 0.88,
   })
-  const pants = shell(rig, {
+  return { garments: [wideJeans(rig), top] }
+}
+
+/** Stone washed wide leg jeans, faded on the thighs and knees, the hems rolled up once */
+function wideJeans(rig: BodyRig) {
+  return shell(rig, {
     field: (p) => Math.min((p.z > 0 ? 0.985 : 1.0) - p.y, p.y - 0.06, Math.abs(p.x) < 0.2 ? 1 : -1),
     // relaxed and wide from the hips down; the hems rolled up once
     offset: (p) => 0.008 + 0.024 * ss(0.9, 0.4, p.y) + (p.y < 0.11 ? 0.005 : 0),
@@ -4209,7 +4228,6 @@ function scoopTee(rig: BodyRig): Dressed {
     map: denim(),
     uvScale: 40,
   })
-  return { garments: [pants, top] }
 }
 
 const TURQ: RGB = [31, 163, 168]
@@ -5145,6 +5163,466 @@ function floralHalter(rig: BodyRig): Dressed {
   return { garments: [bodice, empireTie(rig, 1.15, '#f4f4f0'), skirtGarment(skirt, 'up', 0.55, 1.16, thighCovers(rig, 1.1, 0.58)), necklace], skirt }
 }
 
+/* ---------- tiered maxi, princess costume, lace tee and maxi skirt, cami and shorts, medallion top, silk skirt, blue tank ---------- */
+
+/** A band round one wrist (s -1 her right, 1 her left; bind pose: the arm out along x), colored by the angle round the wrist */
+function wristBand(s: number, r: number, tube: number, color: (a: number) => string) {
+  return { geo: new THREE.TorusGeometry(r, tube, 6, 32).rotateY(Math.PI / 2).translate(s * 0.565, 1.333, 0.006), color: (p: V) => color(Math.atan2(p.y - 1.333, p.z - 0.006)), bone: s < 0 ? 9 : 15 }
+}
+/** A fine gold chain dipping to a tiny pendant on her chest */
+function fineChain(rig: BodyRig, color = '#dcb258') {
+  const front = frontOver(rig)
+  const chain = along(-1, 1, 24, (t) => 1.37 + 0.065 * t * t).map(([t, y]) => new THREE.Vector3(t * 0.06, y, front(t * 0.06, y) + 0.003))
+  const pendant = ball(0.0035, new THREE.Vector3(0, 1.362, front(0, 1.362) + 0.006))
+  return followBody(rig, mergeGeos([new THREE.TubeGeometry(new THREE.CatmullRomCurve3(chain), 60, 0.0008, 4, false), pendant]), () => color, 0.3, 0.5, 'up', 1.3, 1.45)
+}
+/** A fine rib: stripes 4 px wide in two tones of a color (use with a large uvScale) */
+function ribTile(c: RGB) {
+  return tile(8, (i) => (i % 4 < 2 ? c : [c[0] * 0.9, c[1] * 0.9, c[2] * 0.9]))
+}
+
+/**
+ * Marigold crinkled rayon maxi: wide tank straps, a V neck edged in small white daisies and leaves, a ribbed bodice to the
+ * waist, a self sash tied in a bow at the front, three gathered tiers to the ankle with white scalloped trim at the seams;
+ * a fine gold chain, a thin gold bracelet; dreamcatcher earrings and gold platform flip flops
+ */
+function tieredMaxi(rig: BodyRig): Dressed {
+  const MARIGOLD = '#f2b25a'
+  const neck = (p: V) => (p.z > 0 ? Math.min(1.24 + 1.7 * Math.abs(p.x), 1.33) : 1.3)
+  const bodice = shell(rig, {
+    field: (p) => Math.max(Math.min(p.y - 0.99, neck(p) - p.y, 0.19 - Math.abs(p.x)), Math.min(strap(p, 0.085, 0.022), p.y - 1.2)),
+    offset: () => 0.005,
+    color: (p) => {
+      const d = neck(p) - p.y
+      // the daisy trim along the V: white flowers, a green leaf here and there
+      if (p.z > 0 && p.y > 1.2 && d > 0 && d < 0.016 && Math.abs(p.x) < 0.12) return Math.sin(p.y * 520) > 0 ? '#fdfbf4' : Math.sin(p.y * 260) > 0 ? '#7d9a52' : MARIGOLD
+      return MARIGOLD
+    },
+    bridge: 'fit',
+    off: 'up',
+    lo: 0.97,
+    hi: 1.5,
+    rough: 0.9,
+    map: ribTile([255, 255, 255]),
+    uvScale: 60,
+  })
+  const SEAMS = [0.74, 0.42]
+  const ys = [...rowsDown(1.0, 0.1, 40), ...SEAMS.flatMap((s) => [s + 0.008, s - 0.008])].sort((a, b) => b - a)
+  const hip = outline(rig.geo, 0.9)
+  const tier = (y: number) => (y > SEAMS[0] ? 0 : y > SEAMS[1] ? 1 : 2)
+  const skirt = tubeMesh(
+    rig,
+    ys,
+    (y, k, r) => {
+      const t = tier(y)
+      return 0.01 + Math.max(0, hip.r[k] + (0.92 - y) * 0.12 - r) * ss(0.99, 0.88, y) + 0.016 * t + 0.006 * Math.abs(Math.sin((k / ANG) * Math.PI * (16 + 8 * t))) * ss(0.98, 0.85, y)
+    },
+    (y, a) => {
+      for (const s of SEAMS) {
+        const d = y - s
+        if (d < 0.009 && d > -0.009 + 0.006 * Math.abs(Math.sin(a * 30))) return '#fbfaf5'
+      }
+      return MARIGOLD
+    },
+    1,
+    material(0.92),
+    180,
+  )
+  const front = frontOver(rig)
+  const sash = followBody(rig, hipRing(rig, 1.0, 0.012, 0.007), () => MARIGOLD, 0.9, 0, 'up', 0.9, 1.1)
+  const bow = trims(rig, bowGeos(new THREE.Vector3(0, 1.0, front(0, 1.0) + 0.026), 0.05, 0.22).map((geo) => ({ geo, color: () => MARIGOLD, bone: 1 })), 'up', 0.7, 1.1, 0.9)
+  const bracelet = trims(rig, [wristBand(1, 0.027, 0.0011, () => '#dcb258')], 'up', 1.2, 1.45, 0.3, 0.6)
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0.1, 1.0, thighCovers(rig, 0.98, 0.1)), sash, bow, fineChain(rig), bracelet], skirt }
+}
+
+/** Shiny cloth with a sparkle here and there (a vertex now and then catches the light) */
+const sparkle = (p: V, base: string, spark: string) => (Math.sin(p.x * 1310 + p.z * 977) * Math.sin(p.y * 1733 + p.x * 411) > 0.93 ? spark : base)
+/**
+ * A teal princess costume: a shiny off the shoulder bandeau with small jewels and a faint swirl, an open satin bolero
+ * edged in gold braid with gold puff caps, a sparkly hip band under gold braid, baggy harem pants gathered at the ankles;
+ * a wide gold collar with a pink bead, gold cuffs and drop earrings; gold flats
+ */
+function princess(rig: BodyRig): Dressed {
+  const TEAL = '#2bb3b8'
+  const GOLDB = '#d9ac45'
+  const band = shell(rig, {
+    field: (p) => Math.min(p.y - 1.17, 1.31 - p.y, 0.2 - Math.abs(p.x)),
+    offset: () => 0.005,
+    color: (p) => {
+      if (p.z > 0 && p.y > 1.2 && Math.hypot((Math.abs(p.x) % 0.06) - 0.03, ((p.y - 1.2) % 0.05) - 0.025) < 0.006) return '#f0c860'
+      return Math.sin(p.x * 60 + Math.sin(p.y * 70) * 2) > 0.85 ? '#5fd0d2' : TEAL
+    },
+    bridge: 'fit',
+    off: 'up',
+    lo: 1.15,
+    hi: 1.33,
+    rough: 0.3,
+    metal: 0.25,
+  })
+  // the bolero: open in front, widening below the bust, short
+  const openF = (p: V) => (p.z > 0 ? Math.abs(p.x) - 0.075 - 0.25 * Math.max(0, 1.3 - p.y) : 1)
+  const vest = shell(rig, {
+    field: (p) => Math.min(p.y - 1.19, 0.195 - Math.abs(p.x), openF(p), (p.z > 0 ? 1.43 : 1.44) - p.y),
+    offset: () => 0.011,
+    color: (p) => (p.y - 1.19 < 0.012 || 0.195 - Math.abs(p.x) < 0.012 || openF(p) < 0.012 ? GOLDB : '#249ea3'),
+    off: 'up',
+    lo: 1.17,
+    hi: 1.47,
+    rough: 0.35,
+    metal: 0.15,
+  })
+  const caps = trims(rig, [-1, 1].map((s) => ({ geo: new THREE.SphereGeometry(0.045, 16, 12).scale(1, 0.75, 0.95).translate(s * 0.2, 1.36, 0.004), color: () => GOLDB, bone: s < 0 ? 8 : 14 })), 'up', 1.25, 1.47, 0.4, 0.5)
+  const hipBand = shell(rig, {
+    field: (p) => Math.min(1.0 - p.y, p.y - 0.89, Math.abs(p.x) < 0.2 ? 1 : -1),
+    offset: () => 0.016,
+    color: (p) => (p.y > 0.982 ? (Math.sin(Math.atan2(p.x, p.z) * 90) > 0 ? GOLDB : '#b98a2e') : sparkle(p, TEAL, '#b8f4f2')),
+    off: 'down',
+    lo: 0.87,
+    hi: 1.01,
+    rough: 0.3,
+    metal: 0.3,
+  })
+  const pants = shell(rig, {
+    field: (p) => Math.min(0.985 - p.y, p.y - 0.06, Math.abs(p.x) < 0.2 ? 1 : -1),
+    // baggy, gathered in at the ankles
+    offset: (p) => 0.008 + 0.03 * ss(0.95, 0.75, p.y) * ss(0.07, 0.25, p.y),
+    color: (p) => (p.y < 0.09 ? GOLDB : sparkle(p, TEAL, '#a6f2ef')),
+    off: 'down',
+    lo: 0.05,
+    hi: 1.0,
+    rough: 0.3,
+    metal: 0.2,
+  })
+  // the collar: rows of gold round her neck, a pink bead hanging at the front; gold cuffs
+  const collar: { geo: THREE.BufferGeometry; color: (p: V, k: number) => string; bone: number }[] = []
+  for (const y of [1.418, 1.428, 1.438, 1.448]) collar.push({ geo: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hugRing(rig, y, 0.005), true), 90, 0.0042, 6, true), color: () => '#e0b44e', bone: 3 })
+  const bead = hugRing(rig, 1.398, 0.013, 0, 0, 1)[0]
+  collar.push({ geo: ball(0.009, bead), color: () => '#e8559a', bone: 3 })
+  collar.push({ geo: ball(0.0035, bead.clone().setY(1.409)), color: () => '#e0b44e', bone: 3 })
+  const cuffs = [-1, 1].map((s) => ({ geo: new THREE.CylinderGeometry(0.031, 0.029, 0.035, 24, 1, true).rotateZ(Math.PI / 2).translate(s * 0.555, 1.333, 0.006), color: () => '#e0b44e', bone: s < 0 ? 9 : 15 }))
+  return { garments: [pants, hipBand, band, vest, caps, trims(rig, collar, 'up', 1.38, 1.47, 0.32, 0.5), trims(rig, cuffs, 'up', 1.2, 1.45, 0.3, 0.6)] }
+}
+
+let tribalTex: THREE.Texture | null = null
+/** The maxi skirt's print from the waist (row 0) down, 1/6 of the way round: a navy and magenta waistband, then bands repeating down to the hem */
+function tribal() {
+  if (tribalTex) return tribalTex
+  const LIME: RGB = [196, 214, 60]
+  const YEL: RGB = [246, 212, 50]
+  const NAVY: RGB = [30, 40, 110]
+  const MAG: RGB = [200, 30, 110]
+  const PURP: RGB = [110, 50, 150]
+  const TQ: RGB = [40, 180, 190]
+  const HOT: RGB = [236, 70, 150]
+  const RED: RGB = [214, 40, 50]
+  const WHITE: RGB = [248, 246, 240]
+  tribalTex = tileWH(128, 256, (i, j) => {
+    if (j < 22) return j < 2 || j > 19 ? NAVY : MAG
+    const r = (j - 22) % 117
+    // a lime band with a yellow zigzag, navy triangles under it
+    if (r < 14) {
+      const x = i % 16
+      if (r > 7 && Math.abs(x - 8) < r - 7) return NAVY
+      return Math.abs(r - 2 - Math.abs(x - 8) * 0.5) < 1.4 ? YEL : LIME
+    }
+    if (r < 16) return NAVY
+    // magenta with purple diamonds, yellow dots in them and between
+    if (r < 30) {
+      const x = (i % 16) - 8
+      const y = r - 23
+      const d = Math.abs(x) + Math.abs(y)
+      if (d < 6) return d < 1.5 ? YEL : PURP
+      return i % 16 === 0 && (r === 18 || r === 28) ? YEL : MAG
+    }
+    if (r < 32) return NAVY
+    // turquoise with a yellow scalloped line
+    if (r < 42) return Math.abs(r - 35 - 3 * Math.abs(Math.sin((i / 16) * Math.PI))) < 1.1 ? YEL : TQ
+    if (r < 44) return NAVY
+    // the wide band: big triangles and diamonds, pointing up in the top half and down in the bottom half
+    const y = r - 44
+    const up = y < 36
+    const yy = up ? y : 72 - y
+    const x = i % 32
+    const h = Math.abs(x - 16)
+    if (h < yy * 0.45) return h < yy * 0.45 - 4 ? (h < yy * 0.45 - 9 ? YEL : up ? PURP : WHITE) : up ? HOT : TQ
+    const dd = Math.min(x, 32 - x) + Math.abs(yy - 22)
+    if (dd < 12) return dd < 5 ? (dd < 2 ? YEL : WHITE) : up ? RED : PURP
+    return up ? TQ : RED
+  })
+  return tribalTex
+}
+/** Highest y of her body near (x, z) (the tops of her shoulders and arms in the bind pose) */
+function bodyTop(rig: BodyRig) {
+  const pos = rig.geo.attributes.position
+  return (x: number, z: number, r = 0.01) => {
+    let y = -1
+    for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getX(i) - x) < r && Math.abs(pos.getZ(i) - z) < r && pos.getY(i) < 1.5) y = Math.max(y, pos.getY(i))
+    return y < 0 ? 1.3 : y
+  }
+}
+/**
+ * An ivory slub cotton tee (short sleeves, round neck, tucked in) with a crochet lace applique of daisies along the top
+ * of each shoulder and upper sleeve (the tee is cut away under it, so skin shows between the flowers); a fitted jersey
+ * maxi skirt in a bold geometric tribal print with a wide waistband; a teal and silver beaded bracelet, a coral wristband
+ */
+function laceTeeMaxi(rig: BodyRig): Dressed {
+  const OAT = '#efebe2'
+  const neckTop = (p: V) => (p.z > 0 ? 1.375 + 0.05 * ss(0.02, 0.08, Math.abs(p.x)) : 1.435)
+  // where the lace lies: the top of each shoulder and upper sleeve
+  const lace = (p: V) => Math.min(Math.abs(p.x) - 0.115, 0.252 - Math.abs(p.x), p.y - (Math.abs(p.x) < 0.165 ? 1.37 : 1.352), 0.045 - Math.abs(p.z - 0.004))
+  const tee = shell(rig, {
+    field: (p) => Math.min(p.y - 0.96, 0.29 - Math.abs(p.x), Math.max(neckTop(p) - p.y, Math.abs(p.x) - 0.13), -lace(p)),
+    offset: () => 0.006,
+    // slubs: thicker threads now and then
+    color: (p) => (Math.sin(p.y * 300 + Math.sin(p.x * 80) * 3) > 0.92 ? '#e2dccf' : OAT),
+    bridge: 'fit',
+    off: 'up',
+    lo: 0.94,
+    hi: 1.47,
+    rough: 0.92,
+  })
+  const top = bodyTop(rig)
+  const daisies: { geo: THREE.BufferGeometry; color: (p: V, k: number) => string; bone: number }[] = []
+  const n = new THREE.Vector3()
+  const q = new THREE.Quaternion()
+  for (const s of [-1, 1]) {
+    let row = 0
+    for (let z = -0.032; z <= 0.04; z += 0.019, row++) {
+      for (let ax = 0.124 + (row % 2) * 0.012; ax < 0.25; ax += 0.024) {
+        const x = s * ax
+        const y = top(x, z)
+        n.set(-(top(x + 0.006, z) - top(x - 0.006, z)) / 0.012, 1, -(top(x, z + 0.006) - top(x, z - 0.006)) / 0.012).normalize()
+        q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n)
+        const parts: THREE.BufferGeometry[] = [new THREE.CircleGeometry(0.0032, 10)]
+        for (let k = 0; k < 7; k++) parts.push(new THREE.CircleGeometry(0.0042, 8).scale(0.45, 1, 1).translate(0, 0.0062, -0.0004).rotateZ((k / 7) * Math.PI * 2))
+        // a chain loop linking it to the next one
+        parts.push(new THREE.TorusGeometry(0.0045, 0.0006, 4, 12).translate(0.012, 0.004, -0.0006))
+        const geo = mergeGeos(parts).scale(1.3, 1.3, 1).applyQuaternion(q).translate(x, y + 0.0055, z)
+        daisies.push({ geo, color: () => '#fbf8ef', bone: ax < 0.165 ? 2 : s < 0 ? 8 : 14 })
+      }
+    }
+  }
+  const ys = rowsDown(1.03, 0.08, 36)
+  const hip = outline(rig.geo, 0.9)
+  const skirt = tubeMesh(
+    rig,
+    ys,
+    (y, k, r) => 0.012 + Math.max(0, hip.r[k] + (0.88 - y) * 0.07 - r) * ss(0.99, 0.9, y),
+    () => '#ffffff',
+    1,
+    (() => {
+      const t = tribal().clone()
+      t.repeat.set(1, ys.length / (2 * (ys.length - 1)) - 0.002)
+      t.needsUpdate = true
+      return material(0.8, t)
+    })(),
+    180,
+  )
+  const beads = Array.from({ length: 16 }, (_, k) => {
+    const a = (k / 16) * Math.PI * 2
+    return { geo: ball(0.0042, new THREE.Vector3(0.56, 1.333 + Math.cos(a) * 0.03, 0.006 + Math.sin(a) * 0.03)), color: () => (k % 2 ? '#c9ccd2' : '#1f8f8c'), bone: 15 }
+  })
+  const wrists = trims(rig, [...beads, wristBand(-1, 0.029, 0.004, () => '#ef7a4f')], 'up', 1.2, 1.45, 0.4, 0.3)
+  return { garments: [tee, trims(rig, daisies, 'up', 1.3, 1.47, 0.95), skirtGarment(skirt, 'down', 0.08, 1.04, thighCovers(rig, 1.0, 0.08)), wrists], skirt }
+}
+
+let sleepStripeTex: THREE.Texture | null = null
+/** Pale and mid blue and white pinstripes running down (use with uvScale 20: about 1 cm a stripe) */
+function sleepStripes() {
+  sleepStripeTex ??= tile(16, (i) => (i % 8 < 3 ? [176, 204, 232] : i % 8 === 5 ? [92, 136, 196] : [250, 251, 252]))
+  return sleepStripeTex
+}
+/** Sleepwear: a raspberry jersey cami (thin straps, a scoop neck edged in narrow lace, hip length) and blue and white striped cotton shorts; barefoot */
+function sleepCami(rig: BodyRig): Dressed {
+  const RASP = '#c9485a'
+  const line = (p: V) => (p.z > 0 ? Math.min(1.27 + 4 * p.x * p.x, 1.32) : 1.27)
+  const cami = shell(rig, {
+    field: (p) => Math.max(Math.min(p.y - 0.9, line(p) - p.y, 0.195 - Math.abs(p.x)), Math.min(strap(p, 0.088, 0.007), p.y - 1.2)),
+    offset: (p) => 0.005 + 0.02 * ss(1.15, 0.92, p.y),
+    color: (p) => (p.z > 0 && p.y > 1.2 && line(p) - p.y < 0.01 && Math.abs(p.x) < 0.1 ? '#dc7584' : RASP),
+    bridge: 'drape',
+    off: 'up',
+    lo: 0.88,
+    hi: 1.5,
+    rough: 0.9,
+  })
+  const shorts = shell(rig, {
+    field: (p) => Math.min(1.03 - p.y, p.y - 0.76, Math.abs(p.x) < 0.2 ? 1 : -1),
+    offset: (p) => 0.012 + 0.02 * ss(0.86, 0.76, p.y),
+    // the elastic waist gathered
+    color: (p) => (p.y > 1.0 ? (Math.sin(Math.atan2(p.x, p.z) * 120) > 0 ? '#eef2f7' : '#d8e0ea') : '#ffffff'),
+    off: 'down',
+    lo: 0.74,
+    hi: 1.05,
+    rough: 0.95,
+    map: sleepStripes(),
+    uvScale: 20,
+  })
+  return { garments: [cami, shorts] }
+}
+
+let medTex: THREE.Texture | null = null
+/** Suzani medallions (25 cm) on lavender: navy and cobalt petals, coral dotted and lemon rings, a green lotus heart, a navy beaded rim; small multicolor dots between */
+function medallions() {
+  if (medTex) return medTex
+  const LAV: RGB = [176, 176, 226]
+  const NAV: RGB = [34, 40, 104]
+  const COB: RGB = [52, 86, 190]
+  const COR: RGB = [240, 120, 80]
+  const LEM: RGB = [246, 226, 90]
+  const GRN: RGB = [150, 210, 140]
+  const DOTS: RGB[] = [COR, NAV, [140, 120, 200], GRN]
+  medTex = placed(512, (x, y) => {
+    let best = { r: 9, a: 0 }
+    const r0 = Math.round(y / 0.22)
+    for (let row = r0 - 1; row <= r0 + 1; row++) {
+      const off = 0.125 * (((row % 2) + 2) % 2)
+      const cx = off + Math.round((x - off) / 0.25) * 0.25
+      const dx = x - cx
+      const dy = y - row * 0.22
+      const r = Math.hypot(dx, dy) / 0.125
+      if (r < best.r) best = { r, a: Math.atan2(dy, dx) }
+    }
+    const { r, a } = best
+    if (r < 1.04) {
+      if (r > 0.94) return Math.cos(a * 60) > 0 ? NAV : LAV
+      if (r > 0.6) {
+        const pet = 0.62 + 0.3 * Math.abs(Math.cos(a * 5))
+        return r < pet ? (pet - r < 0.05 ? NAV : r < 0.68 ? NAV : COB) : LAV
+      }
+      if (r > 0.53) return LEM
+      if (r > 0.43) return Math.cos(a * 24) > 0.2 ? COR : LAV
+      if (r > 0.2) return r < 0.2 + 0.23 * Math.abs(Math.cos(a * 4)) ? NAV : LEM
+      return r < 0.08 ? LEM : GRN
+    }
+    const gx = x / 0.022 - Math.round(x / 0.022)
+    const gy = y / 0.022 - Math.round(y / 0.022)
+    if (Math.hypot(gx, gy) < 0.28) return DOTS[Math.abs(Math.round(x / 0.022) * 7 + Math.round(y / 0.022) * 3) % 4]
+    return LAV
+  })
+  return medTex
+}
+/** A fitted fine rib knit top in a suzani medallion print (crew neck band and cuffs striped in navy, elbow sleeves) and the stone washed wide jeans */
+function medallionTop(rig: BodyRig): Dressed {
+  const neckTop = (p: V) => (p.z > 0 ? 1.395 + 0.04 * ss(0.02, 0.08, Math.abs(p.x)) : 1.44)
+  const top = shell(rig, {
+    field: (p) => Math.min(p.y - 0.92, 0.41 - Math.abs(p.x), Math.max(neckTop(p) - p.y, Math.abs(p.x) - 0.13)),
+    offset: (p) => 0.005 + 0.008 * ss(1.02, 0.95, p.y),
+    color: (p) => {
+      const ax = Math.abs(p.x)
+      if (ax > 0.385) return Math.sin(ax * 700) > 0.3 ? '#4a4f96' : '#ffffff'
+      if (ax < 0.13 && neckTop(p) - p.y < 0.014) return Math.sin(p.y * 900) > 0.3 ? '#4a4f96' : '#ffffff'
+      return '#ffffff'
+    },
+    bridge: 'fit',
+    off: 'up',
+    lo: 0.9,
+    hi: 1.47,
+    rough: 0.85,
+    map: medallions(),
+    uvScale: 1 / PLACED,
+  })
+  return { garments: [wideJeans(rig), top] }
+}
+
+let brocadeTex: THREE.Texture | null = null
+/** The silk skirt's brocade from the waist (row 0) to the hem, 1/6 of the way round: ogee frames of lotus buds and fan flowers on plum, a rose pink hem */
+function brocade() {
+  if (brocadeTex) return brocadeTex
+  const PLUM: RGB = [122, 74, 104]
+  const ROSE: RGB = [222, 110, 140]
+  const CORAL: RGB = [238, 128, 104]
+  const NAVYP: RGB = [62, 46, 110]
+  const TEALB: RGB = [44, 130, 140]
+  const CREAM: RGB = [240, 228, 200]
+  const LIME: RGB = [178, 206, 90]
+  const wrap = (v: number, n: number) => ((v % n) + n) % n
+  brocadeTex = tileWH(128, 256, (i, j) => {
+    if (j >= 246) return j >= 252 || j < 248 ? [176, 70, 104] : ROSE
+    const row = Math.floor(j / 40)
+    const u = wrap(i + (row % 2) * 16, 32) - 16
+    const v = wrap(j, 40) - 20
+    const bound = 15 * Math.cos((Math.PI * v) / 40)
+    if (Math.abs(Math.abs(u) - bound) < 1.1) return CREAM
+    if (Math.abs(u) > bound) return wrap(i * 5 + j * 3, 17) === 0 ? LIME : PLUM
+    if ((row + Math.floor((i + (row % 2) * 16) / 32)) % 2) {
+      // a heart shaped lotus bud
+      const hx = Math.abs(u) / 8
+      const hy = -(v - 1) / 8
+      const h = (hx * hx + hy * hy - 1) ** 3 - hx * hx * hy ** 3
+      if (h < 0) return h > -0.12 ? CORAL : ROSE
+    } else {
+      // a fan of petals over a lime stem
+      const r = Math.hypot(u, v - 5)
+      if (v < 5 && r < 11) return r < 3 ? CREAM : Math.cos(Math.atan2(v - 5, u) * 9) > 0 ? NAVYP : TEALB
+      if (v >= 5 && v < 14 && Math.abs(u) < 1) return LIME
+    }
+    if (Math.abs(Math.abs(u) - 9) < 2.2 && Math.abs(v - 13) < 3.5) return Math.abs(u) > 9 ? LIME : CREAM
+    return PLUM
+  })
+  return brocadeTex
+}
+/** A champagne raw silk satin blouse (high round neck, gathered three quarter sleeves, over the waistband) and a floor length flared brocade skirt; a gold watch */
+function silkSkirt(rig: BodyRig): Dressed {
+  const CHAMP = '#e9dfc8'
+  const neckTop = (p: V) => (p.z > 0 ? 1.4 + 0.045 * ss(0.025, 0.075, Math.abs(p.x)) : 1.44)
+  const blouse = shell(rig, {
+    field: (p) => Math.min(p.y - 0.94, 0.5 - Math.abs(p.x), Math.max(neckTop(p) - p.y, Math.abs(p.x) - 0.13)),
+    offset: (p) => 0.006 + 0.018 * ss(1.06, 0.95, p.y) + 0.005 * ss(0.44, 0.49, Math.abs(p.x)),
+    // the gathers at the cuffs
+    color: (p) => (Math.abs(p.x) > 0.47 && Math.sin(Math.atan2(p.y - 1.333, p.z) * 14) > 0 ? '#d9ccb0' : CHAMP),
+    bridge: 'drape',
+    off: 'up',
+    lo: 0.92,
+    hi: 1.47,
+    rough: 0.42,
+    metal: 0.12,
+  })
+  const { skirt } = flareSkirt(rig, brocade())
+  return { garments: [skirtGarment(skirt, 'down', 0, 1.0, thighCovers(rig, 0.98, 0.01)), blouse, wristWatch(rig, { band: '#d4ad52', face: '#fbfaf6', round: true })], skirt }
+}
+
+/**
+ * A sky blue rib tank (medium shoulders, high scoop neck, tucked in) and cream stone high waisted slacks: the waistband at
+ * the natural waist with belt loops, a zip fly with a button tab, curved slant pockets, slim then straight full length legs
+ */
+function blueTank(rig: BodyRig): Dressed {
+  const tank = shell(rig, {
+    field: (p) => Math.min(p.y - 0.98, sideNeck(p, 1.335, 1.405, 1.46), p.y > 1.28 ? 0.135 - Math.abs(p.x) : 0.19 - Math.abs(p.x)),
+    offset: () => 0.005,
+    color: (p) => (p.z > 0 && sideNeck(p, 1.335, 1.405, 1.46) < 0.01 ? '#d6e6f2' : '#ffffff'),
+    bridge: 'fit',
+    off: 'up',
+    lo: 0.96,
+    hi: 1.47,
+    rough: 0.9,
+    map: ribTile([143, 195, 227]),
+    uvScale: 60,
+  })
+  const WAIST = 1.075
+  const slant = (p: V) => Math.abs(Math.abs(p.x) - 0.1 - 0.06 * ((WAIST - 0.01 - p.y) / 0.13) ** 0.7)
+  const slacks = shell(rig, {
+    field: (p) => Math.min(WAIST - p.y, p.y - 0.05, Math.abs(p.x) < 0.2 ? 1 : -1),
+    // slim through the hips and thighs, straight from the knee down
+    offset: (p) => 0.006 + 0.003 * ss(0.98, 1.0, p.y) + 0.012 * ss(0.55, 0.35, p.y),
+    color: (p) => {
+      if (p.y > WAIST - 0.035) return p.y > WAIST - 0.006 || p.y < WAIST - 0.031 ? '#d6cab4' : '#e9e0d0'
+      if (p.z > 0 && p.y > 0.93 && slant(p) < 0.005) return '#c8bba3'
+      if (p.z > 0 && p.y > 0.86 && Math.abs(p.x - 0.014) < 0.004) return '#cfc3ad'
+      return '#e6dccb'
+    },
+    off: 'down',
+    lo: 0.04,
+    hi: WAIST + 0.01,
+    rough: 0.6,
+    metal: 0.04,
+  })
+  const front = bodyFront(rig)
+  const loops = [-1, 1].map((s) => new THREE.BoxGeometry(0.011, 0.036, 0.004).translate(s * 0.075, WAIST - 0.018, front(s * 0.075, WAIST - 0.018) + 0.011))
+  const parts = followBody(rig, mergeGeos(loops), () => '#e3d8c5', 0.6, 0, 'down', 0.95, 1.1)
+  return { garments: [slacks, tank, parts, goldButtons(rig, [[0.0, WAIST - 0.018]], 0.0055, 0.012, false, '#cbbfa8', 0.2)] }
+}
+
 let stripeTex: THREE.Texture[] | null = null
 /** Thin multicolor rib knit stripes: across the body (by row) and round the sleeves (by column) */
 function knitStripes() {
@@ -5612,7 +6090,7 @@ function swimSet(rig: BodyRig): Dressed {
   return { garments: [top, shorts] }
 }
 
-const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, sportBrown, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, tubeJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, pebbleDress, tropicalDress, roseGown, stripeTop, satinLace, plaidCami, blueBallGown, fairyGown, bikini, onePiece, strapless, knitBikini, swimSet, lehenga: (rig) => bridal(rig, LEHENGA_RED), lehengaGold: (rig) => bridal(rig, LEHENGA_IVORY), khakiJacket, scoopTee, kurta, paisleyKurta, summerDress, whiteWrap, beachCoverup, boPeep, blueKurta, floralHalter }
+const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, sportBrown, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, tubeJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, pebbleDress, tropicalDress, roseGown, stripeTop, satinLace, plaidCami, blueBallGown, fairyGown, bikini, onePiece, strapless, knitBikini, swimSet, lehenga: (rig) => bridal(rig, LEHENGA_RED), lehengaGold: (rig) => bridal(rig, LEHENGA_IVORY), khakiJacket, scoopTee, kurta, paisleyKurta, summerDress, whiteWrap, beachCoverup, boPeep, blueKurta, floralHalter, tieredMaxi, princess, laceTeeMaxi, sleepCami, medallionTop, silkSkirt, blueTank }
 /**
  * A lining in the skirt's color from its waist (top) to mid thigh, never below a short skirt's hem: where a stride or a
  * seat pushes her thighs through the skirt, they look like the skirt instead of skin (bohoSet's slip, for every skirt)

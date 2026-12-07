@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { PROP_AT } from './Human'
 import { animateHuman, PROP_OF, type AnimState, type HumanRefs } from './humanAnim'
 import { humanMaterial, propParts, type PropName } from './humanModel'
-import { type BodyRig, dress, EARRINGS, ONE_PIECE, type Dressed, type Garment, type Outfit, peel, towel, type Tube, wrapTowel } from './baseOutfits'
+import { type BodyRig, dress, type Earring, EARRING_STYLES, EARRINGS, ONE_PIECE, type Dressed, type Garment, type Outfit, peel, towel, type Tube, wrapTowel } from './baseOutfits'
 import MESH from './baseMesh.json'
 import { BED_FLORAL } from '@/model/catalog'
 import { floralTexture } from './kit/textures'
@@ -393,6 +393,72 @@ function jhumkas() {
   return jewel(bits)
 }
 
+/** Dreamcatcher earrings (about 6 cm): a small gold hoop with a white web and a bead in the middle, three white tassels hanging from it */
+function dreamcatchers() {
+  const bits: [THREE.BufferGeometry, string][] = []
+  for (const s of [-1, 1]) {
+    const x = s * (LOBE.x + 0.002)
+    const { y, z } = LOBE
+    const c = y - 0.022
+    bits.push([ball(0.0018, x, y, z), GOLD])
+    bits.push([new THREE.CylinderGeometry(0.0006, 0.0006, 0.009, 4).translate(x, y - 0.005, z), GOLD])
+    bits.push([new THREE.TorusGeometry(0.0115, 0.0012, 6, 28).rotateY(Math.PI / 2).translate(x, c, z), GOLD])
+    // the web: strands across the hoop and a bead where they meet
+    for (const a of [0, Math.PI / 3, (2 * Math.PI) / 3]) bits.push([new THREE.CylinderGeometry(0.0003, 0.0003, 0.022, 3).rotateX(a).translate(x, c, z), '#f6f4ee'])
+    bits.push([new THREE.TorusGeometry(0.0055, 0.0004, 4, 18).rotateY(Math.PI / 2).translate(x, c, z), '#f6f4ee'])
+    bits.push([ball(0.0018, x, c, z), '#e8d9b8'])
+    // the tassels from the bottom of the hoop
+    for (const dz of [-0.006, 0, 0.006]) {
+      const top = c - Math.sqrt(0.0115 ** 2 - dz * dz)
+      const len = dz ? 0.022 : 0.028
+      bits.push([ball(0.0016, x, top - 0.002, z + dz), GOLD])
+      bits.push([new THREE.CylinderGeometry(0.0009, 0.0016, len, 5).translate(x, top - 0.004 - len / 2, z + dz), '#fbfaf6'])
+    }
+  }
+  return jewel(bits)
+}
+
+/** Gold drops: a stud, a short chain and a gold teardrop with a small red stone */
+function goldDrops() {
+  const bits: [THREE.BufferGeometry, string][] = []
+  for (const s of [-1, 1]) {
+    const x = s * LOBE.x
+    const { y, z } = LOBE
+    bits.push([ball(0.003, x, y, z), GOLD])
+    for (let k = 1; k <= 3; k++) bits.push([ball(0.0014, x, y - 0.003 - k * 0.0035, z), GOLD])
+    bits.push([new THREE.SphereGeometry(0.0055, 12, 10).scale(0.8, 1.6, 0.8).translate(x, y - 0.025, z), GOLD])
+    bits.push([ball(0.0022, x + s * 0.004, y - 0.023, z), RUBY])
+  }
+  return jewel(bits)
+}
+
+/** Long antique silver filigree leaves (about 5 cm) on a hook: an openwork outline with a vein and side veins, a small purple stone near the top */
+function leaves() {
+  const SILVER = '#a9acb4'
+  const bits: [THREE.BufferGeometry, string][] = []
+  for (const s of [-1, 1]) {
+    const x = s * (LOBE.x + 0.002)
+    const { y, z } = LOBE
+    const c = y - 0.034
+    // the hook through the lobe
+    bits.push([new THREE.TorusGeometry(0.0035, 0.0006, 4, 12, Math.PI).rotateY(Math.PI / 2).translate(x, y - 0.001, z - 0.0035), SILVER])
+    bits.push([new THREE.CylinderGeometry(0.0006, 0.0006, 0.008, 4).translate(x, y - 0.006, z), SILVER])
+    // the outline: a ring squeezed into a leaf, standing along the side of her head
+    bits.push([new THREE.RingGeometry(0.0082, 0.01, 28).scale(0.5, 2.4, 1).rotateY(Math.PI / 2).translate(x, c, z), SILVER])
+    bits.push([new THREE.CylinderGeometry(0.0005, 0.0005, 0.044, 3).translate(x, c, z), SILVER])
+    for (let k = -3; k <= 3; k++) {
+      for (const d of [-1, 1]) {
+        const v = new THREE.CylinderGeometry(0.00035, 0.00035, 0.007, 3)
+        v.translate(0, 0.0035, 0)
+        v.rotateX(d * 1.0)
+        bits.push([v.translate(x, c + k * 0.0055 - 0.002, z), SILVER])
+      }
+    }
+    bits.push([ball(0.0022, x + s * 0.0006, c + 0.019, z), '#6a2c8e'])
+  }
+  return jewel(bits)
+}
+
 /** Eyebrows: a tapered arch above each eye, laid on the brow 1.5 mm off the skin */
 function brows(head: THREE.Mesh, eyes: THREE.Vector3[]) {
   const ray = new THREE.Raycaster()
@@ -619,7 +685,7 @@ interface Base {
   shoesOn: boolean
   parked: Map<Outfit, THREE.Group>
   /** Her earrings: small studs every day, else what the outfit wears (EARRINGS) */
-  ears: { stud: THREE.Mesh; jhumka: THREE.Mesh; hoop: THREE.Mesh; drop: THREE.Mesh }
+  ears: Record<Earring, THREE.Mesh>
   /** The blanket in bed and the edge it was last draped for */
   blanket: THREE.Mesh
   drape: string
@@ -692,9 +758,12 @@ function build(): Base {
     head.add(o)
   }
   earMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.4, side: THREE.DoubleSide })
-  const ears = { stud: new THREE.Mesh(studs().applyMatrix4(toHead), earMat), jhumka: new THREE.Mesh(jhumkas().applyMatrix4(toHead), earMat), hoop: new THREE.Mesh(hoops().applyMatrix4(toHead), earMat), drop: new THREE.Mesh(drops().applyMatrix4(toHead), earMat) }
-  ears.jhumka.visible = ears.hoop.visible = ears.drop.visible = false
-  head.add(ears.stud, ears.jhumka, ears.hoop, ears.drop)
+  const make: Record<Earring, () => THREE.BufferGeometry> = { stud: studs, jhumka: jhumkas, hoop: hoops, drop: drops, dreamcatcher: dreamcatchers, goldDrop: goldDrops, leaf: leaves }
+  const ears = Object.fromEntries(EARRING_STYLES.map((k) => [k, new THREE.Mesh(make[k]().applyMatrix4(toHead), earMat!)])) as unknown as Record<Earring, THREE.Mesh>
+  for (const k of EARRING_STYLES) {
+    ears[k].visible = k === 'stud'
+    head.add(ears[k])
+  }
   const face = centers[0].clone().add(centers[1]).multiplyScalar(0.5).add(new THREE.Vector3(0, -0.025, 0.02)).applyMatrix4(toHead)
   arm[0].rotation.z = arm[1].rotation.z = 0
 
@@ -1272,7 +1341,7 @@ export function setOutfit(r: HumanRefs, outfit: Outfit | null, slippers = true) 
   }
   b.outfit = outfit
   const ears = (outfit && EARRINGS[outfit]) ?? 'stud'
-  for (const k of ['stud', 'jhumka', 'hoop', 'drop'] as const) b.ears[k].visible = k === ears
+  for (const k of EARRING_STYLES) b.ears[k].visible = k === ears
   // garments count body triangles in the full index (the last outfit may have left some out)
   b.rig.geo.setIndex(Array.from(b.bodyIndex))
   b.dressed = outfit ? dress(b.rig, outfit, slippers) : null

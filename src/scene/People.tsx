@@ -457,11 +457,11 @@ const garment = (o: PersonOutfit) => (o.startsWith('w-') ? o.slice(2) : 'crop') 
 /** Seconds the person has been at this activity once it fully started (0 before) */
 const doing = (w: Walker, a: Activity, t: number) => (w.activity === a && w.act > 0.99 && w.target.activity === a ? t - w.actSince : 0)
 /** Her nightwear, one after another (baseOutfits.ts > SLEEPWEAR; not imported here: that module loads with her) */
-const NIGHTWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas']
+const NIGHTWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas', 'sleepCami']
 /** Seconds she looks over a dress at the wardrobe before changing into a new outfit (the routine tour's "choose") */
 const CHOOSE_TIME = 5
 /** Outfits she may pick at the wardrobe: day clothes, not gowns, exercise wear or swimsuits */
-const PICKS = WOMAN_OUTFITS.filter((o) => !['w-gown', 'w-roseGown', 'w-blueBallGown', 'w-fairyGown', 'w-sportBrown', 'w-tennisDress', 'w-yogaBlue', 'w-bikini', 'w-onePiece', 'w-strapless', 'w-knitBikini', 'w-swimSet', 'w-lehenga', 'w-lehengaGold', 'w-beachCoverup', 'w-boPeep'].includes(o))
+const PICKS = WOMAN_OUTFITS.filter((o) => !['w-gown', 'w-roseGown', 'w-blueBallGown', 'w-fairyGown', 'w-sportBrown', 'w-tennisDress', 'w-yogaBlue', 'w-bikini', 'w-onePiece', 'w-strapless', 'w-knitBikini', 'w-swimSet', 'w-lehenga', 'w-lehengaGold', 'w-beachCoverup', 'w-boPeep', 'w-princess'].includes(o))
 /** Seconds she sits on the edge of the bed before lying down */
 const BED_SIT = 1.4
 /** The duvet color of the bed at a spot (furniture.tsx > Bed) */
