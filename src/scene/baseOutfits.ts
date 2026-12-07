@@ -10,8 +10,8 @@ import * as THREE from 'three'
  * Body triangles well inside an opaque garment are hidden (no skin poking through when a joint bends).
  */
 
-export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer' | 'romper' | 'paisleyHalter' | 'offShoulder' | 'bohoSet' | 'camiShorts' | 'tennisDress' | 'yogaBlue' | 'laceUp' | 'ribTank' | 'laceBlouse' | 'motoJacket' | 'tubeJacket' | 'brownJacket' | 'bodycon' | 'denimDress' | 'tommie' | 'bustierJumpsuit' | 'mangoDress' | 'vestSuit' | 'pebbleDress' | 'tropicalDress' | 'roseGown' | 'stripeTop' | 'satinLace' | 'blueBallGown' | 'fairyGown' | 'bikini' | 'strapless' | 'knitBikini' | 'swimSet' | 'lehenga' | 'lehengaGold' | 'khakiJacket' | 'scoopTee' | 'kurta' | 'paisleyKurta' | 'summerDress' | 'whiteWrap' | 'beachCoverup' | 'boPeep' | 'blueKurta' | 'floralHalter' | 'tieredMaxi' | 'princess' | 'laceTeeMaxi' | 'sleepCami' | 'medallionTop' | 'silkSkirt' | 'blueTank' | 'genie'
-export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'camiShorts', 'tennisDress', 'yogaBlue', 'laceUp', 'ribTank', 'laceBlouse', 'motoJacket', 'tubeJacket', 'brownJacket', 'bodycon', 'denimDress', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'pebbleDress', 'tropicalDress', 'roseGown', 'stripeTop', 'satinLace', 'blueBallGown', 'fairyGown', 'bikini', 'strapless', 'knitBikini', 'swimSet', 'lehenga', 'lehengaGold', 'khakiJacket', 'scoopTee', 'kurta', 'paisleyKurta', 'summerDress', 'whiteWrap', 'beachCoverup', 'boPeep', 'blueKurta', 'floralHalter', 'tieredMaxi', 'princess', 'laceTeeMaxi', 'sleepCami', 'medallionTop', 'silkSkirt', 'blueTank', 'genie']
+export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer' | 'romper' | 'paisleyHalter' | 'offShoulder' | 'bohoSet' | 'camiShorts' | 'tennisDress' | 'yogaBlue' | 'laceUp' | 'ribTank' | 'laceBlouse' | 'motoJacket' | 'tubeJacket' | 'brownJacket' | 'bodycon' | 'denimDress' | 'tommie' | 'bustierJumpsuit' | 'mangoDress' | 'vestSuit' | 'tropicalDress' | 'roseGown' | 'stripeTop' | 'satinLace' | 'blueBallGown' | 'fairyGown' | 'bikini' | 'strapless' | 'knitBikini' | 'swimSet' | 'lehenga' | 'lehengaGold' | 'khakiJacket' | 'scoopTee' | 'kurta' | 'paisleyKurta' | 'summerDress' | 'whiteWrap' | 'beachCoverup' | 'boPeep' | 'blueKurta' | 'floralHalter' | 'tieredMaxi' | 'princess' | 'laceTeeMaxi' | 'sleepCami' | 'medallionTop' | 'silkSkirt' | 'blueTank' | 'genie'
+export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'camiShorts', 'tennisDress', 'yogaBlue', 'laceUp', 'ribTank', 'laceBlouse', 'motoJacket', 'tubeJacket', 'brownJacket', 'bodycon', 'denimDress', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'tropicalDress', 'roseGown', 'stripeTop', 'satinLace', 'blueBallGown', 'fairyGown', 'bikini', 'strapless', 'knitBikini', 'swimSet', 'lehenga', 'lehengaGold', 'khakiJacket', 'scoopTee', 'kurta', 'paisleyKurta', 'summerDress', 'whiteWrap', 'beachCoverup', 'boPeep', 'blueKurta', 'floralHalter', 'tieredMaxi', 'princess', 'laceTeeMaxi', 'sleepCami', 'medallionTop', 'silkSkirt', 'blueTank', 'genie']
 /** What she changes into for the night (a different one each night) */
 export const SLEEPWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas', 'sleepCami']
 /** What she wears to the pool and the hot tub (barefoot: no shoes) */
@@ -23,7 +23,7 @@ export const EARRING_STYLES: Earring[] = ['stud', 'jhumka', 'hoop', 'drop', 'dre
 /** Tops that cover her cleavage, worn over a bra: their cups are a little fuller (not nightwear, sportswear, swimwear or costumes worn without one) */
 export const BRA: Outfit[] = ['crop', 'hoodie', 'henley', 'lbd', 'houndstooth', 'knit', 'faire', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'motoJacket', 'tubeJacket', 'bodycon', 'denimDress', 'tommie', 'tropicalDress', 'roseGown', 'satinLace', 'lehenga', 'lehengaGold', 'khakiJacket', 'kurta', 'paisleyKurta', 'summerDress', 'boPeep', 'blueKurta', 'princess', 'laceTeeMaxi', 'medallionTop', 'silkSkirt', 'blueTank']
 /** Outfits that come off in one piece over the head (no trousers or skirt pushed down) */
-export const ONE_PIECE: Outfit[] = ['gown', 'sundress', 'lbd', 'chemise', 'nightgown', 'romper', 'paisleyHalter', 'bustierJumpsuit', 'mangoDress', 'pebbleDress', 'tropicalDress', 'roseGown', 'blueBallGown', 'fairyGown']
+export const ONE_PIECE: Outfit[] = ['gown', 'sundress', 'lbd', 'chemise', 'nightgown', 'romper', 'paisleyHalter', 'bustierJumpsuit', 'mangoDress', 'tropicalDress', 'roseGown', 'blueBallGown', 'fairyGown']
 
 type V = THREE.Vector3
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
@@ -612,7 +612,6 @@ const SHOES: Partial<Record<Outfit, { style: ShoeStyle; color: string; sole?: st
   bustierJumpsuit: { style: 'pump', color: '#6e1a2a' },
   mangoDress: { style: 'strap', color: '#e2c79a' },
   vestSuit: { style: 'strap', color: '#e8bcb0' },
-  pebbleDress: { style: 'strap', color: '#e2c3a0' },
   tropicalDress: { style: 'strap', color: '#e6c9ae' },
   roseGown: { style: 'pump', color: '#141216' },
   blueBallGown: { style: 'pump', color: '#d9ad48' },
@@ -3345,48 +3344,6 @@ function vestSuit(rig: BodyRig): Dressed {
     rough: 0.8,
   })
   return { garments: [trousers, vest, goldButtons(rig, [[0, 1.165], [0, 1.125], [0, 1.085]], 0.0055, 0.014)] }
-}
-
-/** Butter yellow structured crepe mini dress: a halter band round the neck, a very deep V to the upper waist, bare shoulders and back, two big gold pebble buttons, a pleated bubble skirt; nude strappy sandals */
-function pebbleDress(rig: BodyRig): Dressed {
-  const butter = '#f2e4a6'
-  // the V's edge: from its point out over the bust, then in to the neck band
-  const edge = (y: number) => (y < 1.32 ? (0.068 * Math.max(0, y - 1.1)) / 0.22 : 0.068 - (0.018 * (y - 1.32)) / 0.13)
-  const bodice = shell(rig, {
-    field: (p) => {
-      const ax = Math.abs(p.x)
-      const cup = Math.max(1.1 - p.y, Math.min(ax - edge(p.y), 1.33 - 1.3 * (ax - 0.08) - p.y))
-      // the back is bare above the waist
-      const body = Math.min(p.y - 1.03, p.z > 0 ? cup : 1.12 - p.y, 0.195 - ax)
-      const side = Math.min(0.016 - Math.abs(ax - edge(p.y) - 0.01), 1.465 - p.y, p.y - 1.25, p.z + 0.01)
-      const band = Math.min(0.012 - Math.abs(p.y - 1.452), 0.07 - ax, 0.03 - p.z)
-      return Math.max(body, side, band)
-    },
-    offset: () => 0.005,
-    color: (p) => (p.z > 0.02 && Math.abs(Math.abs(p.x) - 0.08) < 0.0025 && p.y < 1.2 ? '#e2d293' : butter),
-    bridge: 'fit',
-    off: 'up',
-    lo: 1.02,
-    hi: 1.47,
-    rough: 0.7,
-  })
-  const hip = outline(rig.geo, 0.88)
-  const skirt = tubeMesh(
-    rig,
-    rowsDown(1.06, 0.76, 16),
-    // a bubble: it swells out over the hips on deep pleats and turns back in toward the hem
-    (y, k, r) => {
-      const bubble = 0.045 * Math.sin(Math.PI * Math.min(1, (1.06 - y) / 0.32))
-      const pleat = 0.01 * Math.abs(Math.sin((k / ANG) * Math.PI * 12)) * ss(1.05, 0.98, y)
-      return 0.008 + Math.max(0, hip.r[k] - r) * ss(1.06, 0.95, y) + bubble + pleat
-    },
-    (_y, a) => (Math.abs(Math.sin(a * 6)) < 0.15 ? '#e2d293' : butter),
-    1,
-    material(0.7),
-    112,
-  )
-  const buttons = goldButtons(rig, [[0, 1.105], [0, 1.045]], 0.02, 0.016, true)
-  return { garments: [bodice, skirtGarment(skirt, 'up', 0.74, 1.08, thighCovers(rig, 1.055, 0.76)), buttons], skirt }
 }
 
 /** A w x h DataTexture that repeats across and is clamped up and down (row 0 is v 0) */
@@ -6654,7 +6611,7 @@ function swimSet(rig: BodyRig): Dressed {
   return { garments: [top, shorts] }
 }
 
-const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, tubeJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, pebbleDress, tropicalDress, roseGown, stripeTop, satinLace, blueBallGown, fairyGown, bikini, strapless, knitBikini, swimSet, lehenga: (rig) => bridal(rig, LEHENGA_RED), lehengaGold: (rig) => bridal(rig, LEHENGA_IVORY), khakiJacket, scoopTee, kurta, paisleyKurta, summerDress, whiteWrap, beachCoverup, boPeep, blueKurta, floralHalter, tieredMaxi, princess, laceTeeMaxi, sleepCami, medallionTop, silkSkirt, blueTank, genie }
+const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, tubeJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, tropicalDress, roseGown, stripeTop, satinLace, blueBallGown, fairyGown, bikini, strapless, knitBikini, swimSet, lehenga: (rig) => bridal(rig, LEHENGA_RED), lehengaGold: (rig) => bridal(rig, LEHENGA_IVORY), khakiJacket, scoopTee, kurta, paisleyKurta, summerDress, whiteWrap, beachCoverup, boPeep, blueKurta, floralHalter, tieredMaxi, princess, laceTeeMaxi, sleepCami, medallionTop, silkSkirt, blueTank, genie }
 /**
  * A lining in the skirt's color from its waist (top) to mid thigh, never below a short skirt's hem: where a stride or a
  * seat pushes her thighs through the skirt, they look like the skirt instead of skin (bohoSet's slip, for every skirt)
