@@ -3159,22 +3159,27 @@ function mangoPrint() {
   return mangoTex
 }
 
-/** Butter yellow halter mini sundress in a blue mango print: a deep gathered halter V tied behind the neck, bare back, a fitted dropped waist with princess seams, a short flared skirt; light sandals */
+/** Butter yellow halter mini sundress in a blue mango print: a gathered halter V to the underbust with a slight ruffle along its edges, tied behind the neck, bare back, a fitted dropped waist with princess seams, a short flared skirt; light sandals */
 function mangoDress(rig: BodyRig): Dressed {
-  const edge = (y: number) => (y < 1.32 ? (0.065 * Math.max(0, y - 1.13)) / 0.19 : 0.065 - (0.015 * (y - 1.32)) / 0.13)
+  // the V ends at the underbust line
+  const edge = (y: number) => (y < 1.32 ? (0.065 * Math.max(0, y - 1.2)) / 0.12 : 0.065 - (0.015 * (y - 1.32)) / 0.13)
+  // a slight ruffle along the V: the edge waves and stands off a little
+  // (its slope stays under the V's, so the edge never folds over at the center)
+  const frill = (y: number) => 0.0012 * Math.sin(y * 300) * ss(1.2, 1.23, y)
+  const ruffle = (p: V) => (p.z > 0 && p.y > 1.2 && p.y < 1.45 ? ss(0.014, 0.003, Math.abs(p.x) - edge(p.y)) * (0.5 + 0.5 * Math.sin(p.y * 300)) : 0)
   const bodice = shell(rig, {
     field: (p) => {
       const ax = Math.abs(p.x)
-      const cup = Math.max(1.13 - p.y, Math.min(ax - edge(p.y), 1.33 - 1.3 * (ax - 0.08) - p.y))
+      const cup = Math.max(1.2 - p.y, Math.min(ax - edge(p.y) - frill(p.y), 1.33 - 1.3 * (ax - 0.08) - p.y))
       // fitted to a dropped waist; the back is bare above the waist
       const body = Math.min(p.y - 0.93, p.z > 0 ? cup : 1.09 - p.y, 0.195 - ax)
-      const strap = Math.min(0.013 - Math.abs(ax - edge(p.y) - 0.009), 1.465 - p.y, p.y - 1.25, p.z + 0.01)
+      const strap = Math.min(0.013 - Math.abs(ax - edge(p.y) - 0.009), 1.465 - p.y, p.y - 1.3, p.z + 0.01)
       const neck = Math.min(0.011 - Math.abs(p.y - 1.452), 0.07 - ax, 0.03 - p.z)
       return Math.max(body, strap, neck)
     },
     // the gathered cups stand off a little, in soft folds
-    offset: (p) => 0.005 + (p.y > 1.17 && p.z > 0 ? 0.003 * Math.abs(Math.sin(p.x * 140)) : 0),
-    color: (p) => (p.y > 1.15 && p.z > 0 && Math.sin(p.x * 140) > 0.6 ? '#f0e7c0' : '#ffffff'),
+    offset: (p) => 0.005 + (p.y > 1.17 && p.z > 0 ? 0.003 * Math.abs(Math.sin(p.x * 140)) : 0) + 0.004 * ruffle(p),
+    color: (p) => (ruffle(p) > 0.6 || (p.y > 1.15 && p.z > 0 && Math.sin(p.x * 140) > 0.6) ? '#f0e7c0' : '#ffffff'),
     bridge: 'fit',
     off: 'up',
     lo: 0.92,
