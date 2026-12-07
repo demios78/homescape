@@ -4068,13 +4068,15 @@ function scarfYoke(rig: BodyRig, arm: [number, number], map: THREE.Texture, shee
   return yoke
 }
 
-/** A scarf worn as a stole: around the back of her neck and over the tops of her shoulders close to it, where the ends hanging down the front begin */
+/** A scarf worn as a stole: a narrow collar round the back and sides of her neck base (her shoulders stay free), where the ends hanging down the front begin */
 function scarfStole(rig: BodyRig, map: THREE.Texture) {
   return shell(rig, {
     field: (p) => {
       const ax = Math.abs(p.x)
-      const back = Math.min(0.105 - ax, p.y - 1.385, 1.465 - p.y, -0.01 - p.z)
-      const top = Math.min(ax - 0.055, 0.14 - ax, p.y - 1.38, 1.465 - p.y)
+      // narrowing toward its lower edge, so it hugs the base of her neck instead of spreading over her upper back
+      const back = Math.min(0.098 - ax - 0.6 * Math.max(0, 1.43 - p.y), p.y - 1.39, 1.465 - p.y, -0.01 - p.z)
+      // the sides only: in front the ends take over from it
+      const top = Math.min(ax - 0.055, 0.098 - ax, p.y - 1.385, 1.465 - p.y, 0.01 - p.z)
       return Math.max(back, top)
     },
     offset: () => 0.016,
@@ -4250,7 +4252,7 @@ function bridal(rig: BodyRig, st: LehengaStyle): Dressed {
   const cloth = scarfMaterial(st, scarfCloth(st, true))
   const ends: Garment[] = []
   // a stole's ends are narrower bands down the sides of her chest, the blouse's front open between them
-  const [hi, mid, half] = stole ? [1.385, 0.84, 0.22] : [1.37, 0.72, 0.26]
+  const [hi, mid, half] = stole ? [1.43, 0.92, 0.25] : [1.37, 0.72, 0.26]
   for (const s of [-1, 1]) {
     const rows = rowsDown(hi, st.scarf.front, Math.round((hi - st.scarf.front) / 0.018))
     const [a0, a1] = [s * mid - half, s * mid + half]
