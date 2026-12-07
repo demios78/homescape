@@ -5099,6 +5099,13 @@ function coverSkirt() {
       if (center === 0 || y < hem + 0.04) c = BROWN
       else if (center < 0.03 || (y < hem + 0.06 && y >= hem + 0.04)) c = (i + j) % 4 < 2 ? OLIVE : BROWN
       else c = coverPaisley(i / 18, j / 18)
+      // the slit along her right trim: open from the hip down, parting wider toward the hem, the trim edging both sides
+      const s = slitAt(a, y)
+      if (s < 0) {
+        d.set([...BROWN, 0], (j * W + i) * 4)
+        continue
+      }
+      if (s < SLIT_TRIM) c = (i + j) % 4 < 2 ? OLIVE : BROWN
       d.set([...c, y < hem ? 0 : 255], (j * W + i) * 4)
     }
   }
@@ -5111,6 +5118,17 @@ function coverSkirt() {
 }
 /** The handkerchief hem's height at angle a: soft points dipping lower at the sides */
 const HANKY = (a: number) => 0.5 - 0.075 * Math.sin(a) ** 4
+/** The skirt's slit: up the middle of the trim on her right (angle in degrees round the texture), from the hem to the hip */
+const SLIT_A = 16.7
+const SLIT_TOP = 1.0
+/** The trim's width on each side of the slit (degrees) */
+const SLIT_TRIM = 2
+/** Degrees from the slit's edge at angle a (radians) and height y: negative inside the opening (7 degrees each side at the hem) */
+function slitAt(a: number, y: number) {
+  const gap = 7 * clamp01((SLIT_TOP - y) / (SLIT_TOP - 0.5))
+  const da = Math.abs((a * 180) / Math.PI - SLIT_A)
+  return y < SLIT_TOP ? da - gap : da + 1
+}
 
 /** Silky satin halter beach cover-up: a deep plunging V to the empire line, thin brown halter straps, a drawstring under the bust, a light A-line skirt with a handkerchief hem; a brown center panel between paisley side panels; barefoot */
 function beachCoverup(rig: BodyRig): Dressed {
@@ -5156,8 +5174,21 @@ function beachCoverup(rig: BodyRig): Dressed {
     })(),
     180,
   )
-  return { garments: [bodice, string, skirtGarment(skirt, 'up', 0.42, 1.16, thighCovers(rig, 1.1, 0.5))], skirt }
+  // the front of her right hip and thigh (x < 0), seen through the slit, stays drawn
+  const bp = rig.geo.attributes.position
+  const bi = rig.geo.index!.array
+  const seen = (t: number) => [0, 1, 2].some((q) => {
+    const v = bi[t * 3 + q]
+    const ang = (Math.atan2(-bp.getX(v), bp.getZ(v)) * 180) / Math.PI
+
+    return bp.getZ(v) > 0 && ang > SLIT_A - 25 && ang < SLIT_A + 25
+  })
+  const covers = thighCovers(rig, 1.1, 0.5).filter((t) => !seen(t))
+  // a brown bikini brief under it, showing at the top of the slit
+  const brown = shell(rig, { field: brief(() => 1.0, 0.13), offset: () => 0.004, color: () => '#3b2a20', off: 'down', lo: 0.88, hi: 1.01, rough: 0.4 })
+  return { garments: [bodice, string, brown, skirtGarment(skirt, 'up', 0.42, 1.16, covers)], skirt }
 }
+
 
 /**
  * Shepherdess costume: a pink three quarter sleeve jersey top under a white brocade vest with a square neck and wide
