@@ -3962,7 +3962,10 @@ const LEHENGA_IVORY: LehengaStyle = {
   blouseZari: '#cfa04a',
   neck: 'high',
   scarf: { ground: [246, 238, 220], dots: [212, 168, 76], border: [214, 170, 78], sheer: true, veil: true, front: 0.5, back: 0.46 },
+  // 2.5 cm under the navel (an exception to the trousers' rule)
+  waist: 1.095,
   bangles: ['#d6a84c', '#e9c66a'],
+
   haar: true,
 }
 
