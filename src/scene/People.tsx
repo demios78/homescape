@@ -416,7 +416,7 @@ const WEAR: Record<Stage, 'clothes' | 'barefoot' | 'towel' | 'none'> = {
   swimHome: 'towel',
 }
 /** Her swimsuits, one after another (baseOutfits.ts > SWIMWEAR) */
-const SWIMSUITS: Outfit[] = ['bikini', 'onePiece', 'strapless', 'knitBikini']
+const SWIMSUITS: Outfit[] = ['bikini', 'strapless', 'knitBikini']
 /** Family friendly mode (camera.ts > useView.family): the modest swim set and pajamas only */
 const FAMILY_SWIM: Outfit = 'swimSet'
 const FAMILY_NIGHT: Outfit = 'pajamas'
@@ -461,7 +461,7 @@ const NIGHTWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas', 'sleepCami']
 /** Seconds she looks over a dress at the wardrobe before changing into a new outfit (the routine tour's "choose") */
 const CHOOSE_TIME = 5
 /** Outfits she may pick at the wardrobe: day clothes, not gowns, exercise wear or swimsuits */
-const PICKS = WOMAN_OUTFITS.filter((o) => !['w-gown', 'w-roseGown', 'w-blueBallGown', 'w-fairyGown', 'w-sportBrown', 'w-tennisDress', 'w-yogaBlue', 'w-bikini', 'w-onePiece', 'w-strapless', 'w-knitBikini', 'w-swimSet', 'w-lehenga', 'w-lehengaGold', 'w-beachCoverup', 'w-boPeep', 'w-princess', 'w-genie'].includes(o))
+const PICKS = WOMAN_OUTFITS.filter((o) => !['w-gown', 'w-roseGown', 'w-blueBallGown', 'w-fairyGown', 'w-sportBrown', 'w-tennisDress', 'w-yogaBlue', 'w-bikini', 'w-strapless', 'w-knitBikini', 'w-swimSet', 'w-lehenga', 'w-lehengaGold', 'w-beachCoverup', 'w-boPeep', 'w-princess', 'w-genie'].includes(o))
 /** Seconds she sits on the edge of the bed before lying down */
 const BED_SIT = 1.4
 /** The duvet color of the bed at a spot (furniture.tsx > Bed) */

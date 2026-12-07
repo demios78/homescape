@@ -134,7 +134,6 @@ const WOMAN: [PersonOutfit, string, string][] = [
   ['w-silkSkirt', t('Satin top and silk skirt'), t('Woman: champagne satin blouse and a floor length plum brocade skirt')],
   ['w-blueTank', t('Blue top and high waist slacks'), t('Woman: sky blue rib tank and cream high waisted slacks')],
   ['w-bikini', t('Polka dot bikini'), t('Woman: coral polka dot triangle bikini with halter ties and a tie side bottom')],
-  ['w-onePiece', t('One piece swimsuit'), t('Woman: glossy cherry red scoop neck swimsuit with high cut legs and a low back')],
   ['w-strapless', t('Striped bandeau bikini'), t('Woman: navy and white striped strapless bandeau with a twist front and a mid rise bottom')],
   ['w-knitBikini', t('Crochet bikini'), t('Woman: cream crochet triangle bikini with blush scalloped edges and tie sides')],
   ['w-swimSet', t('Rash guard swim set'), t('Woman: teal long sleeve rash guard and navy swim shorts')],
