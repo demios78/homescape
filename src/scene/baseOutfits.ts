@@ -3726,8 +3726,12 @@ interface LehengaStyle {
     front: number
     back: number
     arm: number
+    /** How far in from the shoulder tips it stays (m), off the sleeves */
+    inset?: number
   }
   bangles: string[]
+  /** Where the skirt's waistband starts (m; default 0.985, low on the hips) */
+  waist?: number
   /** A long layered gold necklace (rani haar) under the choker */
   haar: boolean
 }
@@ -3740,7 +3744,9 @@ const LEHENGA_RED: LehengaStyle = {
   blouse: '#8a0f1f',
   blouseZari: '#e0b455',
   neck: 'scoop',
-  scarf: { ground: [12, 108, 70], dots: [236, 194, 96], border: [150, 16, 34], sheer: false, veil: false, front: 0.68, back: 0.66, arm: 0.36 },
+  scarf: { ground: [12, 108, 70], dots: [236, 194, 96], border: [150, 16, 34], sheer: false, veil: false, front: 0.68, back: 0.66, arm: 0.17, inset: 0.035 },
+  // at the natural waist, just under the cropped blouse
+  waist: 1.105,
   bangles: ['#d9ad4f', '#a3122b', '#e2bb5c', '#c41e3a'],
   haar: false,
 }
@@ -3941,16 +3947,16 @@ function frontOver(rig: BodyRig) {
   const chest = chestFront(rig.geo)
   return (x: number, y: number) => Math.max(body(x, y), y > 1.14 && y < 1.36 ? frontAt(chest, y) - 5.5 * x * x : 0)
 }
-/** A scarf lying on her shoulders and upper back, and along her upper arms to |x| arm[0] (right) and arm[1] (left) in the bind pose */
-function scarfYoke(rig: BodyRig, arm: [number, number], map: THREE.Texture, sheer: boolean) {
+/** A scarf lying on her shoulders and upper back, and along her upper arms to |x| arm[0] (right) and arm[1] (left) in the bind pose; `inset` keeps it that far in from the shoulder tips */
+function scarfYoke(rig: BodyRig, arm: [number, number], map: THREE.Texture, sheer: boolean, inset = 0) {
   const yoke = shell(rig, {
     field: (p) => {
       const ax = Math.abs(p.x)
-      const back = Math.min(0.2 - ax, p.y - 1.27, 1.45 - p.y, -0.005 - p.z)
-      const top = Math.min(ax - 0.07, 0.21 - ax, p.y - 1.36, 1.45 - p.y)
+      const back = Math.min(0.2 - inset - ax, p.y - 1.27, 1.45 - p.y, -0.005 - p.z)
+      const top = Math.min(ax - 0.07, 0.21 - inset - ax, p.y - 1.36, 1.45 - p.y)
       const sleeve = Math.min(ax - 0.17, arm[p.x < 0 ? 0 : 1] - ax, p.y - 1.2, Math.max(p.y - 1.33, -0.012 - p.z))
       // the front of the shoulder down to the armpit, where the hanging ends begin
-      const front = Math.min(ax - 0.13, 0.2 - ax, p.y - 1.29, 1.45 - p.y, p.z + 0.01)
+      const front = Math.min(ax - 0.13, 0.2 - inset - ax, p.y - 1.29, 1.45 - p.y, p.z + 0.01)
       return Math.max(back, top, sleeve, front)
     },
     offset: () => 0.016,
@@ -4033,8 +4039,8 @@ function bridalJewels(rig: BodyRig, st: LehengaStyle): Garment[] {
 }
 
 /** The lehenga's skirt: a wide A-line flare from the waist to the floor, soft gores, trailing and a little uneven at the hem; `map` runs waist to hem, 1/6 of the way round */
-function flareSkirt(rig: BodyRig, map: THREE.Texture) {
-  const ys = rowsDown(0.985, 0.01, 30)
+function flareSkirt(rig: BodyRig, map: THREE.Texture, top = 0.985) {
+  const ys = rowsDown(top, 0.01, Math.round((top - 0.01) / 0.0325))
   const hip = outline(rig.geo, 0.9)
   const G = 16
   const flare = (y: number, k: number, r: number) => {
@@ -4064,13 +4070,14 @@ function bridal(rig: BodyRig, st: LehengaStyle): Dressed {
   const neckTop = (p: V) => {
     const ax = Math.abs(p.x)
     if (high) return p.z > 0 ? 1.392 + 0.05 * ss(0.03, 0.08, ax) : 1.435
-    return p.z > 0 ? sweetheart(ax, 1.25) : 1.31
+    // a shallow sweetheart, rounded square at the corners, just below the collarbones
+    return p.z > 0 ? 1.338 + 0.012 * ss(0, 0.045, ax) - 0.006 * ss(0.045, 0.09, ax) + 0.06 * ss(0.095, 0.13, ax) : 1.33
   }
-  const neck = (p: V) => (high ? neckTop(p) - p.y : Math.max(neckTop(p) - p.y, Math.abs(p.x) - 0.125))
+  const neck = (p: V) => (high ? neckTop(p) - p.y : Math.max(neckTop(p) - p.y, Math.abs(p.x) - 0.13))
   const blouse = shell(rig, {
     field: (p) => Math.min(p.y - 1.12, 0.21 - Math.abs(p.x), neck(p)),
     offset: () => 0.005,
-    color: (p) => ((neckTop(p) - p.y < (high ? 0.02 : 0.013) && (high || Math.abs(p.x) < 0.125)) || p.y < 1.133 ? st.blouseZari : st.blouse),
+    color: (p) => ((neckTop(p) - p.y < (high ? 0.02 : 0.013) && (high || Math.abs(p.x) < 0.13)) || p.y < 1.133 ? st.blouseZari : st.blouse),
     bridge: 'fit',
     off: 'up',
     lo: 1.1,
@@ -4078,7 +4085,7 @@ function bridal(rig: BodyRig, st: LehengaStyle): Dressed {
     rough: 0.6,
     metal: 0.08,
   })
-  const end = high ? 0.585 : 0.37
+  const end = high ? 0.585 : 0.32
   const sleeves = shell(rig, {
     field: (p) => Math.min(Math.abs(p.x) - 0.2, end - Math.abs(p.x), p.y - 1.15),
     offset: () => 0.0055,
@@ -4096,12 +4103,13 @@ function bridal(rig: BodyRig, st: LehengaStyle): Dressed {
     m.depthWrite = false
   }
 
-  const { skirt, flare } = flareSkirt(rig, lehengaSkirt(st))
+  const waist = st.waist ?? 0.985
+  const { skirt, flare } = flareSkirt(rig, lehengaSkirt(st), waist)
 
   // the dupatta: what lies on her shoulders, along the upper arms and on the upper back follows the body ...
-  const yoke = scarfYoke(rig, [st.scarf.arm, st.scarf.arm], scarfCloth(st, false), st.scarf.sheer)
+  const yoke = scarfYoke(rig, [st.scarf.arm, st.scarf.arm], scarfCloth(st, false), st.scarf.sheer, st.scarf.inset)
   // ... and the ends hang from it: straight down from the bust, then over the skirt
-  const hung = (rows: number[], a0: number, a1: number, cols: number) => hangGrid(rig, rows, a0, a1, cols, (y, k, r) => (y < 0.985 ? flare(y, k, r) : 0) + 0.014)
+  const hung = (rows: number[], a0: number, a1: number, cols: number) => hangGrid(rig, rows, a0, a1, cols, (y, k, r) => (y < waist ? flare(y, k, r) : 0) + 0.014)
   const cloth = scarfMaterial(st, scarfCloth(st, true))
   const ends: Garment[] = []
   for (const s of [-1, 1]) {
@@ -4133,7 +4141,7 @@ function bridal(rig: BodyRig, st: LehengaStyle): Dressed {
     ends.push(panel(rig, rows, a0, a1, R, cloth, [0, 1], 0, 4))
   }
   return {
-    garments: [blouse, sleeves, skirtGarment(skirt, 'down', 0, 1.0, thighCovers(rig, 0.98, 0.01)), yoke, ...ends, ...bridalJewels(rig, st)],
+    garments: [blouse, sleeves, skirtGarment(skirt, 'down', 0, waist + 0.015, thighCovers(rig, 0.98, 0.01)), yoke, ...ends, ...bridalJewels(rig, st)],
     skirt,
   }
 }
