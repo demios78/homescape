@@ -119,6 +119,7 @@ const WOMAN: [PersonOutfit, string, string][] = [
   ['w-khakiJacket', t('Khaki jacket and jeans'), t('Woman: open khaki cotton jacket over a black camisole, dark straight jeans and gold hoops')],
   ['w-scoopTee', t('Jeans and black top'), t('Woman: black scoop neck top with three quarter sleeves, stone washed wide leg jeans, silver flip flops and gold hoops')],
   ['w-kurta', t('Polka dot kurta'), t('Woman: turquoise polka dot kurta with side slits and a bandhani border, maroon leggings and a maroon dupatta')],
+  ['w-paisleyKurta', t('Black and white kurta'), t('Woman: black anarkali kurta in a white paisley print with a striped fringed scarf, black leggings, white slides and a silver watch')],
   ['w-bikini', t('Polka dot bikini'), t('Woman: coral polka dot triangle bikini with halter ties and a tie side bottom')],
   ['w-onePiece', t('One piece swimsuit'), t('Woman: glossy cherry red scoop neck swimsuit with high cut legs and a low back')],
   ['w-strapless', t('Striped bandeau bikini'), t('Woman: navy and white striped strapless bandeau with a twist front and a mid rise bottom')],

@@ -353,6 +353,18 @@ function hoops() {
   return jewel([-1, 1].map((s) => [new THREE.TorusGeometry(0.012, 0.0015, 6, 28).rotateY(Math.PI / 2).translate(s * (LOBE.x + 0.002), LOBE.y - 0.0105, LOBE.z), GOLD]))
 }
 
+/** Small silver drops: a stud, a short bar and a white stone */
+function drops() {
+  const bits: [THREE.BufferGeometry, string][] = []
+  for (const s of [-1, 1]) {
+    const x = s * LOBE.x
+    bits.push([ball(0.0026, x, LOBE.y, LOBE.z), '#d4d7dc'])
+    bits.push([new THREE.CylinderGeometry(0.0007, 0.0007, 0.012, 5).translate(x, LOBE.y - 0.007, LOBE.z), '#d4d7dc'])
+    bits.push([ball(0.0036, x, LOBE.y - 0.016, LOBE.z).scale(1, 1, 1), '#f4f4f6'])
+  }
+  return jewel(bits)
+}
+
 /**
  * Bridal jhumkas (about 6.5 cm): a gold stud with a ruby, a short chain of beads, a gold bell shaped dome with a ruby band
  * and a beaded rim, tiny pearls hanging all round its edge
@@ -607,7 +619,7 @@ interface Base {
   shoesOn: boolean
   parked: Map<Outfit, THREE.Group>
   /** Her earrings: small studs every day, else what the outfit wears (EARRINGS) */
-  ears: { stud: THREE.Mesh; jhumka: THREE.Mesh; hoop: THREE.Mesh }
+  ears: { stud: THREE.Mesh; jhumka: THREE.Mesh; hoop: THREE.Mesh; drop: THREE.Mesh }
   /** The blanket in bed and the edge it was last draped for */
   blanket: THREE.Mesh
   drape: string
@@ -680,9 +692,9 @@ function build(): Base {
     head.add(o)
   }
   earMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.4, side: THREE.DoubleSide })
-  const ears = { stud: new THREE.Mesh(studs().applyMatrix4(toHead), earMat), jhumka: new THREE.Mesh(jhumkas().applyMatrix4(toHead), earMat), hoop: new THREE.Mesh(hoops().applyMatrix4(toHead), earMat) }
-  ears.jhumka.visible = ears.hoop.visible = false
-  head.add(ears.stud, ears.jhumka, ears.hoop)
+  const ears = { stud: new THREE.Mesh(studs().applyMatrix4(toHead), earMat), jhumka: new THREE.Mesh(jhumkas().applyMatrix4(toHead), earMat), hoop: new THREE.Mesh(hoops().applyMatrix4(toHead), earMat), drop: new THREE.Mesh(drops().applyMatrix4(toHead), earMat) }
+  ears.jhumka.visible = ears.hoop.visible = ears.drop.visible = false
+  head.add(ears.stud, ears.jhumka, ears.hoop, ears.drop)
   const face = centers[0].clone().add(centers[1]).multiplyScalar(0.5).add(new THREE.Vector3(0, -0.025, 0.02)).applyMatrix4(toHead)
   arm[0].rotation.z = arm[1].rotation.z = 0
 
@@ -1260,7 +1272,7 @@ export function setOutfit(r: HumanRefs, outfit: Outfit | null, slippers = true) 
   }
   b.outfit = outfit
   const ears = (outfit && EARRINGS[outfit]) ?? 'stud'
-  for (const k of ['stud', 'jhumka', 'hoop'] as const) b.ears[k].visible = k === ears
+  for (const k of ['stud', 'jhumka', 'hoop', 'drop'] as const) b.ears[k].visible = k === ears
   // garments count body triangles in the full index (the last outfit may have left some out)
   b.rig.geo.setIndex(Array.from(b.bodyIndex))
   b.dressed = outfit ? dress(b.rig, outfit, slippers) : null
