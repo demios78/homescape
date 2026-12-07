@@ -33,7 +33,7 @@ const KNEE = [6, 12]
 /** Thigh radius at the hip and at the knee, the cloth's clearance, the seat's front edge (share of the thigh from the hip) */
 const R_HIP = 0.095
 const R_KNEE = 0.066
-const EASE = 0.014
+const EASE = 0.03
 const SEAT_EDGE = 0.42
 
 /** A drape for a long or full skirt (hem below the knee line); null for short ones */
