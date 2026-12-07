@@ -3904,6 +3904,8 @@ function panel(rig: BodyRig, ys: number[], a0: number, a1: number, grid: [number
   geo.setIndex(I)
   geo.computeVertexNormals()
   const mesh = skinned(geo, mat, rig)
+  // hanging with the skirt: drapes with it when she sits (skirtDrape)
+  mesh.userData.hang = bone < 0
   return { mesh, rest: P.slice(), off: 'up', lo: ys[ys.length - 1], hi: ys[0], covers: [], shell: true }
 }
 
@@ -4407,7 +4409,7 @@ function paisleyCloth() {
   if (paisleyTex) return paisleyTex
   const H = 256
   const B = 110
-  const skirt = tileWH(128, H, (i, j) => {
+  const skirt = tileWH(256, H * 2, fine((i, j) => {
     if (j < H - B) return paisleyPrint(i, j)
     const r = j - (H - B)
     if (r < 3 || r > B - 5 || (r > 6 && r < 8)) return CHALK
@@ -4418,9 +4420,22 @@ function paisleyCloth() {
     if (k) return k
     // small dots between them
     return Math.hypot(((i + 32) % 64) - 32, r - B * 0.7) < 3 ? FOG : INK
-  })
-  paisleyTex = [tile(128, paisleyPrint), skirt]
+  }))
+  paisleyTex = [tile(256, fine(paisleyPrint)), skirt]
   return paisleyTex
+}
+/** A print drawn at twice the resolution, each pixel the average of four samples: smooth edges up close */
+function fine(px: (i: number, j: number) => RGB) {
+  return (i: number, j: number): RGB => {
+    const c: RGB = [0, 0, 0]
+    for (const a of [0.25, 0.75]) {
+      for (const b of [0.25, 0.75]) {
+        const p = px((i + a) / 2 - 0.25, (j + b) / 2 - 0.25)
+        for (let k = 0; k < 3; k++) c[k] += p[k] / 4
+      }
+    }
+    return [Math.round(c[0]), Math.round(c[1]), Math.round(c[2])]
+  }
 }
 
 /**
@@ -4511,14 +4526,27 @@ function paisleyKurta(rig: BodyRig): Dressed {
   return { garments: [tights, bodice, caps, collar, skirtGarment(skirt, 'up', 0.5, 1.0, thighCovers(rig, 0.98, 0.52)), ring, ...ends, watch], skirt }
 }
 let fringeMat: THREE.MeshStandardMaterial | null = null
-/** Off white fringe: 32 strands across (u), cut out of a plane by alpha */
+/** Soft fringe: 64 fine strands across (u), off white with a few grey ones, each a little shorter or longer at its tip (v 0), cut out of a plane by alpha */
 function fringeMaterial() {
   if (fringeMat) return fringeMat
-  const W = 128
-  const d = new Uint8Array(W * 4 * 4)
-  for (let j = 0; j < 4; j++) for (let i = 0; i < W; i++) d.set([241, 239, 232, i % 4 < 2 ? 255 : 0], (j * W + i) * 4)
-  const t = new THREE.DataTexture(d, W, 4)
+  const W = 256
+  const H = 32
+  const d = new Uint8Array(W * H * 4)
+  let seed = 7
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  for (let s = 0; s < 64; s++) {
+    const tip = Math.floor(rnd() * 9)
+    const grey = rnd() < 0.25
+    const x0 = s * 4 + Math.floor(rnd() * 2)
+    for (let j = tip; j < H; j++) {
+      const v = (grey ? 170 : 236) - (j < tip + 4 ? 14 : 0)
+      d.set([v, v - 2, v - 7, 255], (j * W + x0) * 4)
+      if (j > H / 2) d.set([v, v - 2, v - 7, 255], (j * W + x0 + 1) * 4)
+    }
+  }
+  const t = new THREE.DataTexture(d, W, H)
   t.magFilter = THREE.LinearFilter
+  t.minFilter = THREE.LinearFilter
   t.colorSpace = THREE.SRGBColorSpace
   t.needsUpdate = true
   fringeMat = material(0.95, t)

@@ -5,6 +5,7 @@ import { PROP_AT } from './Human'
 import { animateHuman, PROP_OF, type AnimState, type HumanRefs } from './humanAnim'
 import { humanMaterial, propParts, type PropName } from './humanModel'
 import { type BodyRig, dress, type Earring, EARRING_STYLES, EARRINGS, ONE_PIECE, type Dressed, type Garment, type Outfit, peel, towel, type Tube, wrapTowel } from './baseOutfits'
+import { type Drape, drapeSeated, makeDrape, setDrape } from './skirtDrape'
 import MESH from './baseMesh.json'
 import { BED_FLORAL } from '@/model/catalog'
 import { floralTexture } from './kit/textures'
@@ -689,6 +690,8 @@ interface Base {
   /** The blanket in bed and the edge it was last draped for */
   blanket: THREE.Mesh
   drape: string
+  /** A long or full skirt's seated drape (null without one) */
+  skirtDrape: Drape | null
   /** Hides her below the blanket's edge in bed (world plane on her skin, clothes and shoes; far away otherwise) */
   clip: THREE.Plane
   /** Family friendly: the pixelated block over her while she changes, and the world points it spans (neck, between the knees) */
@@ -792,7 +795,7 @@ function build(): Base {
   clipped(tw.mesh, clip)
   root.add(tw.mesh)
   wrapTowel(tw, 0)
-  const b: Base = { refs, old: skeleton(OLD_DIMS), face, digits, rig, bodyIndex: Array.from(geo.index!.array), bodyKey: '', outfit: null, dressed: null, towel: tw, state: new Map(), slippers: true, shoesOn: false, parked: new Map(), ears, blanket, drape: '', clip, censor: null!, neckAt: new THREE.Vector3(), kneesAt: new THREE.Vector3() }
+  const b: Base = { refs, old: skeleton(OLD_DIMS), face, digits, rig, bodyIndex: Array.from(geo.index!.array), bodyKey: '', outfit: null, dressed: null, towel: tw, state: new Map(), slippers: true, shoesOn: false, parked: new Map(), ears, blanket, drape: '', skirtDrape: null, clip, censor: null!, neckAt: new THREE.Vector3(), kneesAt: new THREE.Vector3() }
   b.censor = censorBlock(b)
   root.add(b.censor)
   return b
@@ -1345,6 +1348,7 @@ export function setOutfit(r: HumanRefs, outfit: Outfit | null, slippers = true) 
   // garments count body triangles in the full index (the last outfit may have left some out)
   b.rig.geo.setIndex(Array.from(b.bodyIndex))
   b.dressed = outfit ? dress(b.rig, outfit, slippers) : null
+  b.skirtDrape = b.dressed?.skirt ? makeDrape(b.dressed.skirt, b.dressed.garments) : null
   b.shoesOn = false
   for (const g of b.dressed?.garments ?? []) b.refs.root.add(clipped(g.mesh, b.clip))
   for (const m of b.dressed?.shoes?.meshes ?? []) b.refs.root.add(clipped(m, b.clip))
@@ -1358,8 +1362,16 @@ export function setOutfit(r: HumanRefs, outfit: Outfit | null, slippers = true) 
  * ends in the towel and dressing starts from it (the bath); off for a plain change of outfit.
  */
 export function animateBase(r: HumanRefs, s: AnimState, wear: Wear = 'clothes', censor = false, towel = true) {
-  animateHuman(r, s)
   const b = bases.get(r)
+  // a long or full skirt drapes over her lap when she sits: worked out once per seat height in the fully seated pose
+  const seated = s.sit * (1 - s.walk) * (1 - s.lie)
+  if (b?.skirtDrape && seated > 0.01 && b.skirtDrape.key !== s.seatY.toFixed(3)) {
+    animateHuman(r, { ...s, sit: 1, walk: 0, lie: 0 })
+    r.root.updateMatrixWorld(true)
+    drapeSeated(b.skirtDrape, s.seatY)
+  }
+  if (b?.skirtDrape) setDrape(b.skirtDrape, seated)
+  animateHuman(r, s)
   if (!b) return
   curl(b, s)
   const look: Look = { peel: new Map(), towel: 0, shoes: 0 }
