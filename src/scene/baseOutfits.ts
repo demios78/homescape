@@ -10,8 +10,8 @@ import * as THREE from 'three'
  * Body triangles well inside an opaque garment are hidden (no skin poking through when a joint bends).
  */
 
-export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer' | 'romper' | 'paisleyHalter' | 'offShoulder' | 'bohoSet' | 'camiShorts' | 'sportBrown' | 'tennisDress' | 'yogaBlue' | 'laceUp' | 'ribTank' | 'laceBlouse' | 'motoJacket' | 'tubeJacket' | 'brownJacket' | 'bodycon' | 'denimDress' | 'tommie' | 'bustierJumpsuit' | 'mangoDress' | 'vestSuit' | 'pebbleDress' | 'tropicalDress' | 'roseGown' | 'stripeTop' | 'satinLace' | 'plaidCami' | 'blueBallGown' | 'fairyGown' | 'bikini' | 'onePiece' | 'strapless' | 'knitBikini' | 'swimSet' | 'lehenga' | 'lehengaGold' | 'khakiJacket' | 'scoopTee' | 'kurta' | 'paisleyKurta' | 'summerDress' | 'whiteWrap' | 'beachCoverup' | 'boPeep' | 'blueKurta' | 'floralHalter' | 'tieredMaxi' | 'princess' | 'laceTeeMaxi' | 'sleepCami' | 'medallionTop' | 'silkSkirt' | 'blueTank'
-export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'camiShorts', 'sportBrown', 'tennisDress', 'yogaBlue', 'laceUp', 'ribTank', 'laceBlouse', 'motoJacket', 'tubeJacket', 'brownJacket', 'bodycon', 'denimDress', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'pebbleDress', 'tropicalDress', 'roseGown', 'stripeTop', 'satinLace', 'plaidCami', 'blueBallGown', 'fairyGown', 'bikini', 'onePiece', 'strapless', 'knitBikini', 'swimSet', 'lehenga', 'lehengaGold', 'khakiJacket', 'scoopTee', 'kurta', 'paisleyKurta', 'summerDress', 'whiteWrap', 'beachCoverup', 'boPeep', 'blueKurta', 'floralHalter', 'tieredMaxi', 'princess', 'laceTeeMaxi', 'sleepCami', 'medallionTop', 'silkSkirt', 'blueTank']
+export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer' | 'romper' | 'paisleyHalter' | 'offShoulder' | 'bohoSet' | 'camiShorts' | 'sportBrown' | 'tennisDress' | 'yogaBlue' | 'laceUp' | 'ribTank' | 'laceBlouse' | 'motoJacket' | 'tubeJacket' | 'brownJacket' | 'bodycon' | 'denimDress' | 'tommie' | 'bustierJumpsuit' | 'mangoDress' | 'vestSuit' | 'pebbleDress' | 'tropicalDress' | 'roseGown' | 'stripeTop' | 'satinLace' | 'plaidCami' | 'blueBallGown' | 'fairyGown' | 'bikini' | 'onePiece' | 'strapless' | 'knitBikini' | 'swimSet' | 'lehenga' | 'lehengaGold' | 'khakiJacket' | 'scoopTee' | 'kurta' | 'paisleyKurta' | 'summerDress' | 'whiteWrap' | 'beachCoverup' | 'boPeep' | 'blueKurta' | 'floralHalter' | 'tieredMaxi' | 'princess' | 'laceTeeMaxi' | 'sleepCami' | 'medallionTop' | 'silkSkirt' | 'blueTank' | 'genie'
+export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'camiShorts', 'sportBrown', 'tennisDress', 'yogaBlue', 'laceUp', 'ribTank', 'laceBlouse', 'motoJacket', 'tubeJacket', 'brownJacket', 'bodycon', 'denimDress', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'pebbleDress', 'tropicalDress', 'roseGown', 'stripeTop', 'satinLace', 'plaidCami', 'blueBallGown', 'fairyGown', 'bikini', 'onePiece', 'strapless', 'knitBikini', 'swimSet', 'lehenga', 'lehengaGold', 'khakiJacket', 'scoopTee', 'kurta', 'paisleyKurta', 'summerDress', 'whiteWrap', 'beachCoverup', 'boPeep', 'blueKurta', 'floralHalter', 'tieredMaxi', 'princess', 'laceTeeMaxi', 'sleepCami', 'medallionTop', 'silkSkirt', 'blueTank', 'genie']
 /** What she changes into for the night (a different one each night) */
 export const SLEEPWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas', 'sleepCami']
 /** What she wears to the pool and the hot tub (barefoot: no shoes) */
@@ -513,6 +513,7 @@ const SHOES: Partial<Record<Outfit, { style: ShoeStyle; color: string; sole?: st
   floralHalter: { style: 'thong', color: '#a9825a', sole: '#c49a6c' },
   tieredMaxi: { style: 'platform', color: '#d8b25a', sole: '#c9a064' },
   princess: { style: 'slide', color: '#d9ac45', sole: '#c49a3c' },
+  genie: { style: 'slide', color: '#d9ac45', sole: '#c49a3c' },
   laceTeeMaxi: { style: 'thong', color: '#9a7350', sole: '#c49a6c' },
   medallionTop: { style: 'thong', color: '#c8ccd3', sole: '#c49a6c' },
   silkSkirt: { style: 'slide', color: '#e2d3b4', sole: '#d2c2a2' },
@@ -5843,6 +5844,216 @@ function blueTank(rig: BodyRig): Dressed {
   return { garments: [slacks, tank, parts, goldButtons(rig, [[0.0, WAIST - 0.018]], 0.0055, 0.012, false, '#cbbfa8', 0.2)] }
 }
 
+/* ---------- genie costume ---------- */
+
+const GENIE_RED = '#d8312f'
+const GENIE_PINK = '#f2a7b8'
+const RIC_RAC = '#eef0f4'
+/** Ric rac: a points line zigzagging `amp` to either side of it (in x and y), every `step` along it */
+function zigzag(pts: [number, number][], amp: number): [number, number][] {
+  return pts.map(([x, y], i) => {
+    const [ax, ay] = pts[Math.max(0, i - 1)]
+    const [bx, by] = pts[Math.min(pts.length - 1, i + 1)]
+    const l = Math.hypot(bx - ax, by - ay) || 1
+    const s = i % 2 ? amp : -amp
+    return [x - ((by - ay) / l) * s, y + ((bx - ax) / l) * s]
+  })
+}
+/** Her arm at x (bind pose, the arm out along x): the center of its cross section and its radius */
+function armRing(rig: BodyRig, x: number) {
+  const pos = rig.geo.attributes.position
+  const near: number[] = []
+  for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getX(i) - x) < 0.006 && pos.getY(i) > 1.2) near.push(i)
+  const c = new THREE.Vector3()
+  for (const i of near) c.add(new THREE.Vector3(0, pos.getY(i), pos.getZ(i)))
+  c.divideScalar(near.length || 1).setX(x)
+  const r = Math.max(0.03, ...near.map((i) => Math.hypot(pos.getY(i) - c.y, pos.getZ(i) - c.z)))
+  return { c, r }
+}
+/** A zigzag ring round her upper arm at x, `out` off the skin, on the upper arm bone */
+function armRicRac(rig: BodyRig, x: number, out: number, color: string) {
+  const { c, r } = armRing(rig, x)
+  const pts = Array.from({ length: 40 }, (_, i) => {
+    const a = (i / 40) * Math.PI * 2
+    return new THREE.Vector3(x + (i % 2 ? 0.0028 : -0.0028), c.y + Math.sin(a) * (r + out), c.z + Math.cos(a) * (r + out))
+  })
+  return { geo: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 160, 0.0016, 4, true), color: () => color, bone: x < 0 ? 8 : 14 }
+}
+let yokeTex: THREE.Texture | null = null
+/** The harem pants' print, placed: the red yoke (a band at the top, a V band below to the middle), pale sheer insets between, pink satin legs, gathered ankle cuffs */
+function genieYoke(waist: number, vee: (ax: number) => number) {
+  if (yokeTex) return yokeTex
+  const hex = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]
+  const [red, pink, pale, cuff] = [GENIE_RED, GENIE_PINK, '#f3bcc6', '#e996aa'].map(hex)
+  yokeTex = placed(512, (x, y) => {
+    const ax = Math.abs(x)
+    const v = vee(ax)
+    if (y < 0.09) return Math.sin(y * 700) > 0 ? cuff : pink
+    if (y < v - 0.035) return pink
+    if (y > waist - 0.022 || y < v || ax < 0.02) return red
+    return pale
+  })
+  return yokeTex
+}
+/** A see-through chiffon (vertex colors carry the color) */
+function chiffon(color = '#ffffff', opacity = 0.8) {
+  const m = material(0.6)
+  m.color.set(color)
+  m.transparent = true
+  m.opacity = opacity
+  m.depthWrite = false
+  return m
+}
+
+/**
+ * A genie costume: a red cropped short sleeve bolero open at the front and edged in white ric rac, small pink bows with
+ * tassels at the cuffs; a gathered pink satin bandeau with a bow; billowy pink satin harem pants gathered at the ankles,
+ * a red yoke dipping in a V front and back with sheer pale pink insets on the hips; a small red pillbox hat banded in
+ * ric rac with a long sheer pink chiffon scarf falling behind her head and looped once round her neck, the ends down her
+ * back; gold coin fringed cuffs on both wrists; gold flats
+ */
+function genie(rig: BodyRig): Dressed {
+  // the bandeau, gathered down the middle
+  const bandeau = shell(rig, {
+    field: (p) => Math.min(p.y - 1.175, (p.z > 0 ? 1.305 : 1.27) - p.y, 0.195 - Math.abs(p.x)),
+    offset: (p) => 0.005 + (p.z > 0 ? 0.0025 * Math.abs(Math.sin(p.x * 260)) * ss(0.07, 0.01, Math.abs(p.x)) : 0),
+    color: (p) => (p.z > 0 && Math.abs(p.x) < 0.07 && Math.sin(p.x * 260) > 0.5 ? '#e693a6' : GENIE_PINK),
+    bridge: 'fit',
+    off: 'up',
+    lo: 1.16,
+    hi: 1.32,
+    rough: 0.35,
+  })
+  const surf = frontSurface(rig)
+  const bowAt = new THREE.Vector3(0, 1.255, surf(0, 1.255) + 0.014)
+  const bow = trims(rig, bowGeos(bowAt, 0.026, 0.03).map((geo) => ({ geo, color: () => '#ee93a8', bone: 2 })), 'up', 1.2, 1.3, 0.35)
+  // the bolero: open in front, the fronts curving apart toward the hem under the bust, short sleeves
+  const gap = (y: number) => 0.06 + 0.35 * Math.max(0, 1.3 - y) + 0.045 * ss(1.36, 1.43, y)
+  const SLEEVE = 0.31
+  const bolero = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      const body = Math.min(p.y - 1.2, 0.2 - ax, Math.max(ax - gap(p.y), 0.01 - p.z), sideNeck(p, 1.44, 1.42, 1.47))
+      const sleeve = Math.min(ax - 0.17, SLEEVE - ax, p.y - 1.2)
+      return Math.max(body, sleeve)
+    },
+    offset: (p) => 0.011 + 0.004 * ss(0.2, 0.26, Math.abs(p.x)),
+    color: () => GENIE_RED,
+    off: 'up',
+    lo: 1.18,
+    hi: 1.47,
+    rough: 0.7,
+  })
+  // ric rac down the fronts, round the hem and the back of the neck, at the cuffs
+  const fronts = [-1, 1].map((s) => {
+    const edge: [number, number][] = []
+    for (let y = 1.415; y > 1.2; y -= 0.004) edge.push([s * gap(y), y])
+    return zigzag(edge, 0.0028)
+  })
+  const ricFront = piping(rig, fronts, 0.016, 0.0016, RIC_RAC)
+  const ring = (y: number, out: number, a0: number, a1: number, n: number) => {
+    const pts = hugRing(rig, y, out, a0, a1, n).map((v, i) => v.setY(v.y + (i % 2 ? 0.0028 : -0.0028)))
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 4, 0.0016, 4, false)
+  }
+  const ricBack = followBody(rig, mergeGeos([ring(1.2, 0.016, 0.75, Math.PI * 2 - 0.75, 140), ring(1.426, 0.016, Math.PI - 0.7, Math.PI + 0.7, 40)]), () => RIC_RAC, 0.5, 0.2, 'up', 1.15, 1.47)
+  // the cuffs: ric rac, a pink bow with a tassel on the front of each
+  const cuffParts = [-1, 1].flatMap((s) => {
+    const x = s * (SLEEVE - 0.004)
+    const { c, r } = armRing(rig, x)
+    const at = new THREE.Vector3(x, c.y, c.z + r + 0.02)
+    const tassel = new THREE.CylinderGeometry(0.0018, 0.0042, 0.022, 8).translate(x, c.y - 0.02, c.z + r + 0.02)
+    return [armRicRac(rig, x, 0.016, RIC_RAC), ...[...bowGeos(at, 0.016, 0.012), tassel].map((geo) => ({ geo, color: () => '#ee93a8', bone: s < 0 ? 8 : 14 }))]
+  })
+  const cuffs = trims(rig, cuffParts, 'up', 1.2, 1.47, 0.5)
+  // the harem pants: a red yoke from 6 cm under the navel, dipping in a V to the middle front and back, sheer pale pink insets
+  // on the hips between its top band and the V; full pink satin legs below, gathered into elastic at the ankles
+  const WAIST = 1.06
+  const vee = (ax: number) => 0.935 + 0.125 * ss(0, 0.17, ax)
+  const pants = shell(rig, {
+    field: (p) => Math.min((p.z > 0 ? WAIST : WAIST + 0.015) - p.y, p.y - 0.06, Math.abs(p.x) < 0.2 ? 1 : -1),
+    offset: (p) => {
+      const y0 = vee(Math.abs(p.x)) - 0.035
+      return p.y < 0.09 ? 0.007 : 0.006 + 0.05 * ss(y0, y0 - 0.12, p.y) * ss(0.07, 0.2, p.y)
+    },
+    color: () => '#ffffff',
+    off: 'down',
+    lo: 0.05,
+    hi: WAIST + 0.04,
+    rough: 0.35,
+    map: genieYoke(WAIST, vee),
+    uvScale: 1 / PLACED,
+  })
+  // the hat: a small red pillbox on the top and back of her head, tipped back, two bands of ric rac
+  const head = ringAt(rig, 1.62)
+  const hatAt = (g: THREE.BufferGeometry) => g.rotateX(-0.38).translate(0, 1.668, head.zc - 0.03)
+  const hat = trims(
+    rig,
+    [
+      { geo: hatAt(new THREE.CylinderGeometry(0.04, 0.044, 0.046, 40).translate(0, 0.023, 0)), color: () => GENIE_RED, bone: 4 },
+      ...[
+        [0.009, 0.0442],
+        [0.037, 0.041],
+      ].map(([y, r]) => {
+        const pts = Array.from({ length: 36 }, (_, i) => {
+          const a = (i / 36) * Math.PI * 2
+          return new THREE.Vector3(Math.sin(a) * (r + 0.0015), y + (i % 2 ? 0.003 : -0.003), Math.cos(a) * (r + 0.0015))
+        })
+        return { geo: hatAt(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 144, 0.0016, 4, true)), color: () => RIC_RAC, bone: 4 }
+      }),
+    ],
+    'up',
+    1.6,
+    1.75,
+    0.6,
+  )
+  // the scarf: sheer chiffon from under the hat down the back of her head (over her hair) ...
+  const veil = chiffon(GENIE_PINK)
+  const rows = rowsDown(1.68, 1.425, 16)
+  const [a0, a1] = [Math.PI - 0.6, Math.PI + 0.6]
+  const R: [number, number][][] = []
+  rows.forEach((y, j) => {
+    const o = ringAt(rig, y)
+    R.push(
+      Array.from({ length: 21 }, (_, c) => {
+        const k = angleK(a0 + ((a1 - a0) * c) / 20)
+        const dome = 0.118 * Math.sqrt(Math.max(0, 1 - ((y - 1.565) / 0.13) ** 2))
+        const r = Math.max(y > 1.565 ? dome : 0.118, y > 1.45 ? o.r[k] + 0.04 : 0) + 0.009 * Math.sin(c * 1.6) * ss(1.68, 1.6, y)
+        return [j ? Math.max(r, y < 1.565 ? R[j - 1][c][0] : 0) : r, 0.012] as [number, number]
+      }),
+    )
+  })
+  const drape = panel(rig, rows, a0, a1, R, veil, [0, 1], 0, 4)
+  // ... looped loosely once round her neck ...
+  const loop = neckLoop(rig, 0.011, 0.016, () => GENIE_PINK)
+  ;(loop.mesh.material as THREE.MeshStandardMaterial).transparent = true
+  ;(loop.mesh.material as THREE.MeshStandardMaterial).opacity = 0.8
+  ;(loop.mesh.material as THREE.MeshStandardMaterial).depthWrite = false
+  // ... the two ends hanging down her back
+  const ends = [
+    [Math.PI - 0.62, Math.PI - 0.34],
+    [Math.PI + 0.34, Math.PI + 0.62],
+  ].map(([b0, b1]) => {
+    const ys = rowsDown(1.43, 1.02, 22)
+    // soft folds down each end
+    return panel(rig, ys, b0, b1, hangGrid(rig, ys, b0, b1, 8, (_y, k) => 0.026 + 0.005 * Math.sin(k * 0.9)), veil, [0, 1], 0, 2)
+  })
+  // gold cuffs at the wrists: two chains, coins dangling on short chains toward the hand
+  const cuffBits = [-1, 1].flatMap((s) => {
+    const bone = s < 0 ? 9 : 15
+    const out: { geo: THREE.BufferGeometry; color: (p: V, k: number) => string; bone: number }[] = []
+    for (const x of [0.548, 0.572]) out.push({ geo: new THREE.TorusGeometry(0.031, 0.0022, 6, 32).rotateY(Math.PI / 2).translate(s * x, 1.333, 0.006), color: () => '#d9ac45', bone })
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * Math.PI * 2
+      const [y, z] = [1.333 + Math.sin(a) * 0.032, 0.006 + Math.cos(a) * 0.032]
+      out.push({ geo: new THREE.BoxGeometry(0.014, 0.0012, 0.0012).translate(s * 0.582, y, z), color: () => '#c99a3a', bone })
+      out.push({ geo: new THREE.CylinderGeometry(0.0042, 0.0042, 0.0012, 10).rotateZ(Math.PI / 2).translate(s * 0.591, y, z), color: () => '#e6bf5a', bone })
+    }
+    return out
+  })
+  const wrists = trims(rig, cuffBits, 'up', 1.2, 1.45, 0.3, 0.7)
+  return { garments: [pants, bandeau, bow, bolero, ricFront, ricBack, cuffs, hat, drape, loop, ...ends, wrists] }
+}
+
 let stripeTex: THREE.Texture[] | null = null
 /** Thin multicolor rib knit stripes: across the body (by row) and round the sleeves (by column) */
 function knitStripes() {
@@ -6310,7 +6521,7 @@ function swimSet(rig: BodyRig): Dressed {
   return { garments: [top, shorts] }
 }
 
-const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, sportBrown, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, tubeJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, pebbleDress, tropicalDress, roseGown, stripeTop, satinLace, plaidCami, blueBallGown, fairyGown, bikini, onePiece, strapless, knitBikini, swimSet, lehenga: (rig) => bridal(rig, LEHENGA_RED), lehengaGold: (rig) => bridal(rig, LEHENGA_IVORY), khakiJacket, scoopTee, kurta, paisleyKurta, summerDress, whiteWrap, beachCoverup, boPeep, blueKurta, floralHalter, tieredMaxi, princess, laceTeeMaxi, sleepCami, medallionTop, silkSkirt, blueTank }
+const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, sportBrown, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, tubeJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, pebbleDress, tropicalDress, roseGown, stripeTop, satinLace, plaidCami, blueBallGown, fairyGown, bikini, onePiece, strapless, knitBikini, swimSet, lehenga: (rig) => bridal(rig, LEHENGA_RED), lehengaGold: (rig) => bridal(rig, LEHENGA_IVORY), khakiJacket, scoopTee, kurta, paisleyKurta, summerDress, whiteWrap, beachCoverup, boPeep, blueKurta, floralHalter, tieredMaxi, princess, laceTeeMaxi, sleepCami, medallionTop, silkSkirt, blueTank, genie }
 /**
  * A lining in the skirt's color from its waist (top) to mid thigh, never below a short skirt's hem: where a stride or a
  * seat pushes her thighs through the skirt, they look like the skirt instead of skin (bohoSet's slip, for every skirt)
