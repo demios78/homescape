@@ -2847,7 +2847,7 @@ function motoJacket(rig: BodyRig): Dressed {
   return { garments: [cropTank(rig, 1.2), pants, jacket, openZip(rig, 0.049, 1.2, 1.41)] }
 }
 
-/** Black cropped collared leather jacket zipped open over a white tube top, bare midriff, low rise baggy dark wash jeans */
+/** Black cropped collared leather jacket zipped open over a white tube top, bare midriff, mid rise baggy dark wash jeans */
 function tubeJacket(rig: BodyRig): Dressed {
   const jacket = leatherJacket(rig, { base: '#202024', seam: '#0d0d10', hem: 1.16, gap: (y) => 0.05 + 0.035 * ss(1.3, 1.42, y), seams: [0.36] })
   // a pointed shirt collar lying open on each side of the neck
@@ -2861,13 +2861,13 @@ function tubeJacket(rig: BodyRig): Dressed {
   })
   const collar = followBody(rig, mergeGeos(flaps), () => '#26262b', 0.5, 0, 'up', 1.3, 1.5)
   const jeans = shell(rig, {
-    // low rise, loose and baggy to the floor
-    field: (p) => Math.min((p.z > 0 ? 0.975 : 1.0) - p.y, p.y - 0.06, Math.abs(p.x) < 0.2 ? 1 : -1),
+    // mid rise, loose and baggy to the floor
+    field: (p) => Math.min((p.z > 0 ? 1.06 : 1.075) - p.y, p.y - 0.06, Math.abs(p.x) < 0.2 ? 1 : -1),
     offset: (p) => 0.008 + 0.03 * ss(0.95, 0.55, p.y),
-    color: (p) => (p.y > 0.95 ? '#7d8796' : p.z > 0.03 && p.y > 0.45 && p.y < 0.8 ? '#a0a9b6' : '#8c96a5'),
+    color: (p) => (p.y > 1.035 ? '#7d8796' : p.z > 0.03 && p.y > 0.45 && p.y < 0.8 ? '#a0a9b6' : '#8c96a5'),
     off: 'down',
     lo: 0.05,
-    hi: 1.0,
+    hi: 1.085,
     rough: 0.92,
     map: denim(),
     uvScale: 40,
@@ -3012,7 +3012,7 @@ function grommets(rig: BodyRig, pts: [number, number][], lift: number) {
   )
 }
 
-/** Dark indigo denim halter corset: a mustard corduroy band across the bust with grommets, two mustard flap pockets, a pointed hem, bare midriff; low rise flared jeans with a mustard corduroy yoke */
+/** Dark indigo denim halter corset: a mustard corduroy band across the bust with grommets, two mustard flap pockets, a pointed hem, bare midriff; mid rise flared jeans with a mustard corduroy yoke */
 function tommie(rig: BodyRig): Dressed {
   const indigo = '#4a5a86'
   // the halter straps run from the band's sides up to the back of the neck
@@ -3020,9 +3020,9 @@ function tommie(rig: BodyRig): Dressed {
   const corset = shell(rig, {
     field: (p) => {
       const ax = Math.abs(p.x)
-      // a straight top edge; the hem dips to points under each pocket
+      // a straight top edge above the bust; the hem dips to points under each pocket
       const hem = p.z > 0 ? 1.09 + 0.25 * Math.abs(ax - 0.07) : 1.12
-      return Math.max(Math.min(p.y - hem, 1.272 - p.y, 0.19 - ax), halter(p))
+      return Math.max(Math.min(p.y - hem, 1.348 - p.y, p.y > 1.29 ? 0.135 - ax : 0.19 - ax), halter(p))
     },
     offset: (p) => 0.005 + 0.004 * ss(1.21, 1.23, p.y) * ss(1.29, 1.27, p.y),
     color: () => indigo,
@@ -3037,7 +3037,7 @@ function tommie(rig: BodyRig): Dressed {
   // the corduroy band across the bust: a second layer over the denim
   const band = shell(rig, {
     field: (p) => Math.min(p.y - 1.215, 1.272 - p.y, 0.19 - Math.abs(p.x), p.z > -0.02 ? 1 : -1),
-    offset: () => 0.009,
+    offset: () => 0.012,
     color: () => '#ffffff',
     bridge: 'fit',
     off: 'up',
@@ -3066,29 +3066,29 @@ function tommie(rig: BodyRig): Dressed {
     1.2,
   )
   const jeans = shell(rig, {
-    field: (p) => Math.min((p.z > 0 ? 0.985 : 1.0) - p.y, p.y - 0.06, Math.abs(p.x) < 0.2 ? 1 : -1),
+    field: (p) => Math.min((p.z > 0 ? 1.061 : 1.076) - p.y, p.y - 0.06, Math.abs(p.x) < 0.2 ? 1 : -1),
     offset: (p) => 0.006 + 0.03 * ss(0.5, 0.1, p.y),
     color: () => '#5d6d98',
     off: 'down',
     lo: 0.05,
-    hi: 1.0,
+    hi: 1.085,
     rough: 0.9,
     map: denim(),
     uvScale: 40,
   })
   // the corduroy yoke: a band over the front of the hips
   const yoke = shell(rig, {
-    field: (p) => Math.min(0.988 - p.y, p.y - (0.925 + 0.015 * ss(0.03, 0.12, Math.abs(p.x))), p.z > 0 ? 1 : -1, Math.abs(p.x) < 0.2 ? 1 : -1),
+    field: (p) => Math.min(1.064 - p.y, p.y - (1.001 + 0.015 * ss(0.03, 0.12, Math.abs(p.x))), p.z > 0 ? 1 : -1, Math.abs(p.x) < 0.2 ? 1 : -1),
     offset: () => 0.01,
     color: () => '#ffffff',
     off: 'down',
-    lo: 0.83,
-    hi: 1.0,
+    lo: 0.9,
+    hi: 1.08,
     rough: 0.95,
     map: corduroy(),
     uvScale: 220,
   })
-  const rings = grommets(rig, [...[-0.1, -0.045, 0.045, 0.1].map((x): [number, number] => [x, 1.25]), [-0.08, 0.965], [0.08, 0.965], [0, 0.97]], 0.013)
+  const rings = grommets(rig, [...[-0.1, -0.045, 0.045, 0.1].map((x): [number, number] => [x, 1.25]), [-0.08, 1.041], [0.08, 1.041], [0, 1.046]], 0.013)
   return { garments: [jeans, yoke, corset, band, flaps, rings] }
 }
 
@@ -5472,23 +5472,23 @@ function princess(rig: BodyRig): Dressed {
   })
   const caps = trims(rig, [-1, 1].map((s) => ({ geo: new THREE.SphereGeometry(0.045, 16, 12).scale(1, 0.75, 0.95).translate(s * 0.2, 1.36, 0.004), color: () => GOLDB, bone: s < 0 ? 8 : 14 })), 'up', 1.25, 1.47, 0.4, 0.5)
   const hipBand = shell(rig, {
-    field: (p) => Math.min(1.0 - p.y, p.y - 0.89, Math.abs(p.x) < 0.2 ? 1 : -1),
+    field: (p) => Math.min(1.075 - p.y, p.y - 0.965, Math.abs(p.x) < 0.2 ? 1 : -1),
     offset: () => 0.016,
-    color: (p) => (p.y > 0.982 ? (Math.sin(Math.atan2(p.x, p.z) * 90) > 0 ? GOLDB : '#b98a2e') : sparkle(p, TEAL, '#b8f4f2')),
+    color: (p) => (p.y > 1.057 ? (Math.sin(Math.atan2(p.x, p.z) * 90) > 0 ? GOLDB : '#b98a2e') : sparkle(p, TEAL, '#b8f4f2')),
     off: 'down',
-    lo: 0.87,
-    hi: 1.01,
+    lo: 0.945,
+    hi: 1.085,
     rough: 0.3,
     metal: 0.3,
   })
   const pants = shell(rig, {
-    field: (p) => Math.min(0.985 - p.y, p.y - 0.06, Math.abs(p.x) < 0.2 ? 1 : -1),
+    field: (p) => Math.min(1.06 - p.y, p.y - 0.06, Math.abs(p.x) < 0.2 ? 1 : -1),
     // baggy, gathered in at the ankles
     offset: (p) => 0.008 + 0.03 * ss(0.95, 0.75, p.y) * ss(0.07, 0.25, p.y),
     color: (p) => (p.y < 0.09 ? GOLDB : sparkle(p, TEAL, '#a6f2ef')),
     off: 'down',
     lo: 0.05,
-    hi: 1.0,
+    hi: 1.075,
     rough: 0.3,
     metal: 0.2,
   })
@@ -5893,7 +5893,7 @@ function stripeTop(rig: BodyRig): Dressed {
   const front = bodyFront(rig)
   const cords = piping(rig, [-1, 1].map((s) => along(1.24, 1.0, 12, (y) => y).map(([y]) => [s * (0.005 + 0.012 * (1.24 - y)), y] as [number, number])), 0.012, 0.0017, '#5a3a28')
   const bow = followBody(rig, mergeGeos(bowGeos(new THREE.Vector3(0, 1.245, front(0, 1.245) + 0.012), 0.016, 0.004)), () => '#5a3a28', 0.8, 0, 'up', 1.2, 1.3)
-  return { garments: [jeans(rig, 1.03, 1.06, { light: true, rips: false, straight: true }), body, sleeves, trim, cuffs, cords, bow] }
+  return { garments: [jeans(rig, 1.06, 1.075, { light: true, rips: false, straight: true }), body, sleeves, trim, cuffs, cords, bow] }
 }
 
 let satinSkirtTex: THREE.Texture | null = null
