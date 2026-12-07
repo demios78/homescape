@@ -6361,7 +6361,10 @@ function satinSkirtTexture() {
   return satinSkirtTex
 }
 
-/** Black satin two-piece: a long sleeve crew neck blouse with a back keyhole, diagonal draping and an asymmetric peplum edged in wide white eyelash lace, a sash bow at the back; a high waisted mermaid maxi skirt with a deep white lace hem; nude kitten heels */
+/** A boat neckline: wide and shallow, level across just under the top of her shoulders (they run at 1.39-1.40 m) and rising over the shoulder points, so the seams sit there */
+const boatLine = (p: V) => (p.z > 0 ? 1.388 : 1.398) + 0.035 * ss(0.12, 0.185, Math.abs(p.x))
+const boatNeck = (p: V) => boatLine(p) - p.y
+/** Black satin two-piece: a long sleeve boat neck blouse with a back keyhole, diagonal draping and an asymmetric peplum edged in wide white eyelash lace, a sash bow at the back; a high waisted mermaid maxi skirt with a deep white lace hem; nude kitten heels */
 function satinLace(rig: BodyRig): Dressed {
   const black = '#18161b'
   // the peplum runs from her high right hip (-x) down to the low left hip
@@ -6369,7 +6372,7 @@ function satinLace(rig: BodyRig): Dressed {
   const blouse = shell(rig, {
     field: (p) => {
       const ax = Math.abs(p.x)
-      let f = Math.min(p.y - hem(p.x), sideNeck(p, 1.42, 1.448, 1.462), 0.6 - ax)
+      let f = Math.min(p.y - hem(p.x), boatNeck(p), 0.6 - ax)
       // the keyhole at the back of the neck
       if (p.z < 0 && ax < 0.011 && p.y > 1.37) f = Math.min(f, ax - 0.011)
       return f
@@ -6393,6 +6396,19 @@ function satinLace(rig: BodyRig): Dressed {
     off: 'up',
     lo: 0.85,
     hi: 1.06,
+    rough: 0.85,
+    map: lace([238, 236, 230], [196, 192, 186], [255, 255, 252]),
+    uvScale: 11,
+  })
+  // a narrow band of the peplum's lace binding the boat neckline
+  const neckLace = shell(rig, {
+    field: (p) => Math.min(boatNeck(p) + 0.002, p.y - boatLine(p) + 0.01, 0.17 - Math.abs(p.x)),
+    offset: () => 0.0075,
+    color: () => '#ffffff',
+    bridge: 'fit',
+    off: 'up',
+    lo: 1.36,
+    hi: 1.44,
     rough: 0.85,
     map: lace([238, 236, 230], [196, 192, 186], [255, 255, 252]),
     uvScale: 11,
@@ -6425,8 +6441,9 @@ function satinLace(rig: BodyRig): Dressed {
       return m
     })(),
     140,
+    1,
   )
-  return { garments: [blouse, border, bow, skirtGarment(skirt, 'up', 0, 1.08, thighCovers(rig, 1.055, 0.01))], skirt }
+  return { garments: [blouse, neckLace, border, bow, skirtGarment(skirt, 'up', 0, 1.08, thighCovers(rig, 1.055, 0.01))], skirt }
 }
 
 /* ---------- swimwear ---------- */
