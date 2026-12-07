@@ -114,6 +114,8 @@ const WOMAN: [PersonOutfit, string, string][] = [
   ['w-roseGown', t('Rose corset gown'), t('Woman: black strapless corset with ivory rosettes over a floor length ivory pleated skirt')],
   ['w-blueBallGown', t('Blue ball gown'), t('Woman: strapless royal blue ball gown with golden roses on the bodice')],
   ['w-fairyGown', t('Fairy ball gown'), t('Woman: sky blue ball gown with golden roses on a golden vine, a tiara and fairy wings')],
+  ['w-lehenga', t('Wedding lehenga'), t('Woman: red bridal lehenga with gold zari embroidery and a green border, an emerald dupatta over both shoulders, jhumkas, a choker and bangles')],
+  ['w-lehengaGold', t('Ivory wedding lehenga'), t('Woman: ivory lehenga with gold embroidery and gold hem bands, a sheer veil, a layered gold necklace and gold bangles')],
   ['w-bikini', t('Polka dot bikini'), t('Woman: coral polka dot triangle bikini with halter ties and a tie side bottom')],
   ['w-onePiece', t('One piece swimsuit'), t('Woman: glossy cherry red scoop neck swimsuit with high cut legs and a low back')],
   ['w-strapless', t('Striped bandeau bikini'), t('Woman: navy and white striped strapless bandeau with a twist front and a mid rise bottom')],

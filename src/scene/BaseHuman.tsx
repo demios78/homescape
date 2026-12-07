@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { PROP_AT } from './Human'
 import { animateHuman, PROP_OF, type AnimState, type HumanRefs } from './humanAnim'
 import { humanMaterial, propParts, type PropName } from './humanModel'
-import { type BodyRig, dress, ONE_PIECE, type Dressed, type Garment, type Outfit, peel, towel, type Tube, wrapTowel } from './baseOutfits'
+import { type BodyRig, dress, EARRINGS, ONE_PIECE, type Dressed, type Garment, type Outfit, peel, towel, type Tube, wrapTowel } from './baseOutfits'
 import MESH from './baseMesh.json'
 import { BED_FLORAL } from '@/model/catalog'
 import { floralTexture } from './kit/textures'
@@ -231,12 +231,12 @@ function hair(head: THREE.Mesh) {
   const DROP = 10
   const PHI_MAX = 1.95
   const dir = (th: number, ph: number) => new THREE.Vector3(Math.sin(ph) * Math.sin(th), Math.cos(ph), Math.sin(ph) * Math.cos(th))
-  // per column: how far down the cap reaches (the hairline in front, below the ears at the sides and back) and how much
-  // of the curtain hangs from it (none over the face)
+  // per column: how far down the cap reaches (the hairline in front, just above the ears at the sides, low at the back) and
+  // how much of the curtain hangs from it (none over the face; tucked behind the ears, so her earrings show)
   const thOf = (c: number) => (c / COLS) * Math.PI * 2
   const frontOf = (c: number) => Math.abs(Math.atan2(Math.sin(thOf(c)), Math.cos(thOf(c))))
-  const phEnd = (c: number) => 1.08 + (PHI_MAX - 1.08) * ss(0.7, 1.25, frontOf(c))
-  const hang = (c: number) => ss(1.0, 1.35, frontOf(c))
+  const phEnd = (c: number) => 1.08 + 0.24 * ss(0.7, 1.25, frontOf(c)) + (PHI_MAX - 1.32) * ss(1.72, 2.02, frontOf(c))
+  const hang = (c: number) => ss(1.72, 2.02, frontOf(c))
   const r: number[][] = []
   for (let j = 0; j <= CAP; j++) {
     const row: number[] = []
@@ -302,6 +302,83 @@ function hair(head: THREE.Mesh) {
   g.setIndex(I)
   g.computeVertexNormals()
   return g
+}
+
+/* ---------- earrings ---------- */
+
+const GOLD = '#d6a84c'
+const PEARL = '#f3ecdc'
+const RUBY = '#a8122a'
+/** Her earlobes (bind pose, the left one; the right is mirrored) */
+const LOBE = new THREE.Vector3(0.075, 1.527, 0.014)
+let earMat: THREE.MeshStandardMaterial | null = null
+
+/** One geometry from colored parts (vertex colors, the parts' own normals) */
+function jewel(bits: [THREE.BufferGeometry, string][]) {
+  const parts = bits.map(([g, c]) => [g.index ? g.toNonIndexed() : g, new THREE.Color(c)] as const)
+  const n = parts.reduce((t, [g]) => t + g.attributes.position.count, 0)
+  const P = new Float32Array(n * 3)
+  const N = new Float32Array(n * 3)
+  const C = new Float32Array(n * 3)
+  let o = 0
+  for (const [g, c] of parts) {
+    const k = g.attributes.position.count
+    P.set(g.attributes.position.array as Float32Array, o * 3)
+    N.set(g.attributes.normal.array as Float32Array, o * 3)
+    for (let i = 0; i < k; i++) C.set([c.r, c.g, c.b], (o + i) * 3)
+    o += k
+  }
+  const out = new THREE.BufferGeometry()
+  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3))
+  out.setAttribute('color', new THREE.Float32BufferAttribute(C, 3))
+  return out
+}
+const ball = (r: number, x: number, y: number, z: number) => new THREE.SphereGeometry(r, 10, 8).translate(x, y, z)
+
+/** Everyday earrings: a gold ball stud with a small pearl drop on a short gold bar */
+function studs() {
+  const bits: [THREE.BufferGeometry, string][] = []
+  for (const s of [-1, 1]) {
+    const x = s * LOBE.x
+    bits.push([ball(0.0032, x, LOBE.y, LOBE.z), GOLD])
+    bits.push([new THREE.CylinderGeometry(0.0007, 0.0007, 0.008, 5).translate(x, LOBE.y - 0.006, LOBE.z), GOLD])
+    bits.push([ball(0.0028, x, LOBE.y - 0.012, LOBE.z), PEARL])
+  }
+  return jewel(bits)
+}
+
+/** Medium gold hoops through the lobes, along the side of her head */
+function hoops() {
+  return jewel([-1, 1].map((s) => [new THREE.TorusGeometry(0.012, 0.0015, 6, 28).rotateY(Math.PI / 2).translate(s * (LOBE.x + 0.002), LOBE.y - 0.0105, LOBE.z), GOLD]))
+}
+
+/**
+ * Bridal jhumkas (about 6.5 cm): a gold stud with a ruby, a short chain of beads, a gold bell shaped dome with a ruby band
+ * and a beaded rim, tiny pearls hanging all round its edge
+ */
+function jhumkas() {
+  const bits: [THREE.BufferGeometry, string][] = []
+  // the dome's profile from its top down (radius, drop)
+  const bell = [[0.0025, 0], [0.006, -0.003], [0.0092, -0.008], [0.0115, -0.014], [0.0128, -0.02], [0.0132, -0.024]].map(([r, y]) => new THREE.Vector2(r, y))
+  for (const s of [-1, 1]) {
+    const x = s * LOBE.x
+    const { y, z } = LOBE
+    bits.push([ball(0.0042, x, y, z), GOLD])
+    bits.push([ball(0.0024, x + s * 0.003, y, z), RUBY])
+    for (let k = 1; k <= 4; k++) bits.push([ball(k === 4 ? 0.0028 : 0.0019, x, y - 0.0045 - k * 0.0055, z), k === 2 ? RUBY : GOLD])
+    const top = y - 0.032
+    bits.push([new THREE.CylinderGeometry(0.0045, 0.0045, 0.0025, 12).translate(x, top + 0.001, z), GOLD])
+    bits.push([new THREE.LatheGeometry(bell, 18).translate(x, top, z), GOLD])
+    bits.push([new THREE.TorusGeometry(0.0098, 0.0011, 5, 20).rotateX(Math.PI / 2).translate(x, top - 0.01, z), RUBY])
+    bits.push([new THREE.TorusGeometry(0.0132, 0.0014, 5, 24).rotateX(Math.PI / 2).translate(x, top - 0.024, z), GOLD])
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2
+      bits.push([ball(0.0021, x + Math.sin(a) * 0.0128, top - 0.0285, z + Math.cos(a) * 0.0128), PEARL])
+    }
+    bits.push([ball(0.0034, x, top - 0.016, z), GOLD])
+  }
+  return jewel(bits)
 }
 
 /** Eyebrows: a tapered arch above each eye, laid on the brow 1.5 mm off the skin */
@@ -529,6 +606,8 @@ interface Base {
   /** Whether her shoes were on last frame, and shoes left on the floor per outfit */
   shoesOn: boolean
   parked: Map<Outfit, THREE.Group>
+  /** Her earrings: small studs every day, else what the outfit wears (EARRINGS) */
+  ears: { stud: THREE.Mesh; jhumka: THREE.Mesh; hoop: THREE.Mesh }
   /** The blanket in bed and the edge it was last draped for */
   blanket: THREE.Mesh
   drape: string
@@ -600,6 +679,10 @@ function build(): Base {
     o.castShadow = m !== EYE
     head.add(o)
   }
+  earMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.4, side: THREE.DoubleSide })
+  const ears = { stud: new THREE.Mesh(studs().applyMatrix4(toHead), earMat), jhumka: new THREE.Mesh(jhumkas().applyMatrix4(toHead), earMat), hoop: new THREE.Mesh(hoops().applyMatrix4(toHead), earMat) }
+  ears.jhumka.visible = ears.hoop.visible = false
+  head.add(ears.stud, ears.jhumka, ears.hoop)
   const face = centers[0].clone().add(centers[1]).multiplyScalar(0.5).add(new THREE.Vector3(0, -0.025, 0.02)).applyMatrix4(toHead)
   arm[0].rotation.z = arm[1].rotation.z = 0
 
@@ -628,7 +711,7 @@ function build(): Base {
   clipped(tw.mesh, clip)
   root.add(tw.mesh)
   wrapTowel(tw, 0)
-  const b: Base = { refs, old: skeleton(OLD_DIMS), face, digits, rig, bodyIndex: Array.from(geo.index!.array), bodyKey: '', outfit: null, dressed: null, towel: tw, state: new Map(), slippers: true, shoesOn: false, parked: new Map(), blanket, drape: '', clip, censor: null!, neckAt: new THREE.Vector3(), kneesAt: new THREE.Vector3() }
+  const b: Base = { refs, old: skeleton(OLD_DIMS), face, digits, rig, bodyIndex: Array.from(geo.index!.array), bodyKey: '', outfit: null, dressed: null, towel: tw, state: new Map(), slippers: true, shoesOn: false, parked: new Map(), ears, blanket, drape: '', clip, censor: null!, neckAt: new THREE.Vector3(), kneesAt: new THREE.Vector3() }
   b.censor = censorBlock(b)
   root.add(b.censor)
   return b
@@ -1176,6 +1259,8 @@ export function setOutfit(r: HumanRefs, outfit: Outfit | null, slippers = true) 
     m.geometry.dispose()
   }
   b.outfit = outfit
+  const ears = (outfit && EARRINGS[outfit]) ?? 'stud'
+  for (const k of ['stud', 'jhumka', 'hoop'] as const) b.ears[k].visible = k === ears
   // garments count body triangles in the full index (the last outfit may have left some out)
   b.rig.geo.setIndex(Array.from(b.bodyIndex))
   b.dressed = outfit ? dress(b.rig, outfit, slippers) : null
