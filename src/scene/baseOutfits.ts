@@ -1182,28 +1182,44 @@ function chemise(rig: BodyRig): Dressed {
   return { garments: [top, skirtGarment(skirt, 'up', 0.72, 1.02, thighCovers(rig, 0.995, 0.72))], skirt }
 }
 
-/** Long ivory cotton nightgown: spaghetti straps, a V neck edged in pink lace, a loose skirt falling to the ankles */
+/** The nightgown's V neckline: its point on the upper chest, flat across to the straps, falling a little toward the arms */
+const gownNeck = (ax: number) => Math.min(1.265 + 1.65 * ax, 1.35 - 0.4 * Math.max(0, ax - 0.09))
+/** Height of the nightgown's drawstring across the chest (the bow sits at its center, just under the V's point) */
+const GOWN_TIE = 1.258
+
+/** Fabric that lets the body show softly through (chiffon); drawn after the opaque layers without writing depth */
+function sheer<T extends THREE.Material>(m: T, opacity: number) {
+  m.transparent = true
+  m.opacity = opacity
+  m.depthWrite = false
+  return m
+}
+
+/** Long ivory chiffon nightgown, semi sheer: spaghetti straps, a V neck edged in pink lace, a satin drawstring tied in a bow across the chest, a loose skirt falling to the ankles; an opaque bandeau and brief underneath */
 function nightgown(rig: BodyRig): Dressed {
   const ivory = '#f3ece0'
   const top = shell(rig, {
     field: (p) => {
       const ax = Math.abs(p.x)
-      const neck = p.z > 0 ? Math.min(1.19 + 2.1 * ax, 1.3) : 1.27
-      return Math.max(Math.min(p.y - 0.98, neck - p.y, 0.19 - ax), Math.min(strap(p, 0.082, 0.008), p.y - 1.2))
+      const neck = p.z > 0 ? gownNeck(ax) : 1.27
+      // down to where the skirt starts (two sheer layers overlapping show as a band)
+      return Math.max(Math.min(p.y - 1.02, neck - p.y, 0.19 - ax), Math.min(strap(p, 0.082, 0.008), p.y - 1.2))
     },
-    offset: () => 0.006,
+    offset: () => 0.007,
     color: (p) => {
-      const ax = Math.abs(p.x)
       // the pink lace trim along the V
-      if (p.z > 0 && p.y > 1.15 && p.y < 1.3 && Math.min(1.19 + 2.1 * ax, 1.3) - p.y < 0.014) return Math.sin(p.x * 300 + p.y * 300) > 0 ? '#e3a2b4' : '#efbfcc'
+      if (p.z > 0 && Math.abs(p.x) < 0.06 && p.y > 1.22 && p.y < 1.37 && gownNeck(Math.abs(p.x)) - p.y < 0.014) return Math.sin(p.x * 300 + p.y * 300) > 0 ? '#e3a2b4' : '#efbfcc'
       return ivory
     },
     bridge: 'drape',
     off: 'up',
-    lo: 0.98,
-    hi: 1.47,
-    rough: 0.92,
+    lo: 1.02,
+    hi: 1.47,
+    rough: 0.92,
+    // sheer: the body under it stays drawn
+    opaque: false,
   })
+  sheer(top.mesh.material as THREE.MeshStandardMaterial, 0.68)
   const hip = outline(rig.geo, 0.9)
   const skirt = tubeMesh(
     rig,
@@ -1212,10 +1228,39 @@ function nightgown(rig: BodyRig): Dressed {
     (y, k, r) => 0.014 + 0.006 * Math.abs(Math.sin((k / ANG) * Math.PI * 9)) * ss(0.9, 0.3, y) + Math.max(0, hip.r[k] + (0.9 - y) * 0.16 - r) * ss(0.98, 0.86, y),
     (y) => (y < 0.15 ? '#e9e0d1' : ivory),
     1,
-    material(0.92),
+    sheer(material(0.92), 0.64),
     112,
   )
-  return { garments: [top, skirtGarment(skirt, 'up', 0.12, 1.05, thighCovers(rig, 1.025, 0.12))], skirt }
+  // modest underneath: an opaque bandeau over the bust and a brief, in a soft nude ivory
+  const nude = '#e2d3be'
+  const bandeau = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      const fr = ss(-0.02, 0.04, p.z)
+      const top = 1.315 * fr + 1.27 * (1 - fr)
+      return Math.min(p.y - 1.19, top - p.y, (p.y > 1.28 ? 0.16 : 0.2) - ax)
+    },
+    offset: () => 0.0035,
+    color: () => nude,
+    bridge: 'fit',
+    off: 'up',
+    lo: 1.19,
+    hi: 1.33,
+    rough: 0.7,
+  })
+  const briefs = shell(rig, { field: brief(() => 1.0, 0.1), offset: () => 0.0035, color: () => nude, off: 'down', lo: 0.88, hi: 1.01, rough: 0.7 })
+  // the satin drawstring across the front of her chest (into the side seams), tied at the center: two 4 cm loops and two 9 cm tails
+  const o = outline(rig.geo, GOWN_TIE)
+  const pts: V[] = []
+  for (let k = -ANG / 4; k <= ANG / 4; k++) {
+    const a = (k / ANG) * Math.PI * 2
+    const r = o.r[(k + ANG) % ANG] + 0.011
+    if (Math.abs(Math.sin(a) * r) < 0.118) pts.push(new THREE.Vector3(Math.sin(a) * r, GOWN_TIE, o.zc + Math.cos(a) * r))
+  }
+  const ribbon = '#fbf8f1'
+  const bowAt = new THREE.Vector3(0, GOWN_TIE, frontZ(rig, GOWN_TIE) + 0.011)
+  const tie = followBody(rig, mergeGeos([new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.0022, 6, false), ...bowGeos(bowAt, 0.04, 0.09)]), () => ribbon, 0.32, 0, 'up', 1.2, 1.32)
+  return { garments: [bandeau, briefs, top, skirtGarment(skirt, 'up', 0.12, 1.05, []), tie], skirt }
 }
 
 /** Pajamas: a pointelle tank (scoop neck, picot trim) and loose short shorts in a purple sprig print */
