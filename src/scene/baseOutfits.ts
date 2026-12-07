@@ -3105,7 +3105,7 @@ function tommie(rig: BodyRig): Dressed {
       const ax = Math.abs(p.x)
       // a straight top edge above the bust; the hem dips to points under each pocket
       const hem = p.z > 0 ? 1.09 + 0.25 * Math.abs(ax - 0.07) : 1.12
-      return Math.max(Math.min(p.y - hem, 1.348 - p.y, p.y > 1.29 ? 0.135 - ax : 0.19 - ax), halter(p))
+      return Math.max(Math.min(p.y - hem, 1.31 - p.y, p.y > 1.29 ? 0.135 - ax : 0.19 - ax), halter(p))
     },
     offset: (p) => 0.005 + 0.004 * ss(1.21, 1.23, p.y) * ss(1.29, 1.27, p.y),
     color: () => indigo,
