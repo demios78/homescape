@@ -1727,8 +1727,8 @@ function glitter() {
   return glitterTex
 }
 
-/** Rigid bits stuck onto a garment (pompoms, tinsel, eyes, felt antlers), each part weighted fully to one bone */
-function trims(rig: BodyRig, parts: { geo: THREE.BufferGeometry; color: (p: V, k: number) => string; bone: number }[], off: Garment['off'], lo: number, hi: number, rough: number, metal = 0): Garment {
+/** Rigid bits stuck onto a garment (pompoms, tinsel, eyes, felt antlers), each part weighted fully to one bone, or taking the skin weights of body vertex `skin` */
+function trims(rig: BodyRig, parts: { geo: THREE.BufferGeometry; color: (p: V, k: number) => string; bone: number; skin?: number }[], off: Garment['off'], lo: number, hi: number, rough: number, metal = 0): Garment {
   const P: number[] = []
   const C: number[] = []
   const SI: number[] = []
@@ -1743,8 +1743,16 @@ function trims(rig: BodyRig, parts: { geo: THREE.BufferGeometry; color: (p: V, k
       P.push(v.x, v.y, v.z)
       col.set(part.color(v, k))
       C.push(col.r, col.g, col.b)
-      SI.push(part.bone, 0, 0, 0)
-      SW.push(1, 0, 0, 0)
+      const s = part.skin
+      if (s != null) {
+        for (let j = 0; j < 4; j++) {
+          SI.push(rig.geo.attributes.skinIndex.getComponent(s, j))
+          SW.push(rig.geo.attributes.skinWeight.getComponent(s, j))
+        }
+      } else {
+        SI.push(part.bone, 0, 0, 0)
+        SW.push(1, 0, 0, 0)
+      }
     }
   }
   const geo = new THREE.BufferGeometry()
@@ -5555,13 +5563,21 @@ function tribal() {
   })
   return tribalTex
 }
-/** Highest y of her body near (x, z) (the tops of her shoulders and arms in the bind pose) */
-function bodyTop(rig: BodyRig) {
+/** Where a ray down at (x, z) meets her skin (the tops of her shoulders and arms in the bind pose): the point, the surface normal and the nearest body vertex */
+function skinTop(rig: BodyRig) {
+  const probe = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', rig.geo.attributes.position).setIndex(rig.geo.index), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+  const ray = new THREE.Raycaster()
+  const down = new THREE.Vector3(0, -1, 0)
   const pos = rig.geo.attributes.position
-  return (x: number, z: number, r = 0.01) => {
-    let y = -1
-    for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getX(i) - x) < r && Math.abs(pos.getZ(i) - z) < r && pos.getY(i) < 1.5) y = Math.max(y, pos.getY(i))
-    return y < 0 ? 1.3 : y
+  return (x: number, z: number) => {
+    ray.set(new THREE.Vector3(x, 1.5, z), down)
+    const hit = ray.intersectObject(probe)[0]
+    if (!hit?.face) return null
+    const n = hit.face.normal.clone()
+    if (n.y < 0) n.negate()
+    const v = new THREE.Vector3()
+    const vertex = [hit.face.a, hit.face.b, hit.face.c].reduce((best, i) => (v.fromBufferAttribute(pos, i).distanceTo(hit.point) < new THREE.Vector3().fromBufferAttribute(pos, best).distanceTo(hit.point) ? i : best))
+    return { point: hit.point, normal: n, vertex }
   }
 }
 /**
@@ -5585,24 +5601,23 @@ function laceTeeMaxi(rig: BodyRig): Dressed {
     hi: 1.47,
     rough: 0.92,
   })
-  const top = bodyTop(rig)
-  const daisies: { geo: THREE.BufferGeometry; color: (p: V, k: number) => string; bone: number }[] = []
-  const n = new THREE.Vector3()
+  const top = skinTop(rig)
+  const daisies: { geo: THREE.BufferGeometry; color: (p: V, k: number) => string; bone: number; skin: number }[] = []
   const q = new THREE.Quaternion()
   for (const s of [-1, 1]) {
     let row = 0
     for (let z = -0.032; z <= 0.04; z += 0.019, row++) {
       for (let ax = 0.124 + (row % 2) * 0.012; ax < 0.25; ax += 0.024) {
-        const x = s * ax
-        const y = top(x, z)
-        n.set(-(top(x + 0.006, z) - top(x - 0.006, z)) / 0.012, 1, -(top(x, z + 0.006) - top(x, z - 0.006)) / 0.012).normalize()
-        q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n)
+        // each daisy lies flat on the skin under it and moves with that skin
+        const at = top(s * ax, z)
+        if (!at) continue
+        q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), at.normal)
         const parts: THREE.BufferGeometry[] = [new THREE.CircleGeometry(0.0032, 10)]
         for (let k = 0; k < 7; k++) parts.push(new THREE.CircleGeometry(0.0042, 8).scale(0.45, 1, 1).translate(0, 0.0062, -0.0004).rotateZ((k / 7) * Math.PI * 2))
         // a chain loop linking it to the next one
         parts.push(new THREE.TorusGeometry(0.0045, 0.0006, 4, 12).translate(0.012, 0.004, -0.0006))
-        const geo = mergeGeos(parts).scale(1.3, 1.3, 1).applyQuaternion(q).translate(x, y + 0.0055, z)
-        daisies.push({ geo, color: () => '#fbf8ef', bone: ax < 0.165 ? 2 : s < 0 ? 8 : 14 })
+        const geo = mergeGeos(parts).scale(1.3, 1.3, 1).applyQuaternion(q).translate(at.point.x + at.normal.x * 0.0015, at.point.y + at.normal.y * 0.0015, at.point.z + at.normal.z * 0.0015)
+        daisies.push({ geo, color: () => '#fbf8ef', bone: 2, skin: at.vertex })
       }
     }
   }
