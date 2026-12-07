@@ -20,6 +20,8 @@ export const SWIMWEAR: Outfit[] = ['bikini', 'onePiece', 'strapless', 'knitBikin
 export const EARRINGS: Partial<Record<Outfit, Earring>> = { lehenga: 'jhumka', lehengaGold: 'jhumka', khakiJacket: 'hoop', scoopTee: 'hoop', paisleyKurta: 'drop', whiteWrap: 'hoop', tieredMaxi: 'dreamcatcher', princess: 'goldDrop', medallionTop: 'leaf' }
 export type Earring = 'stud' | 'jhumka' | 'hoop' | 'drop' | 'dreamcatcher' | 'goldDrop' | 'leaf'
 export const EARRING_STYLES: Earring[] = ['stud', 'jhumka', 'hoop', 'drop', 'dreamcatcher', 'goldDrop', 'leaf']
+/** Tops that cover her cleavage, worn over a bra: their cups are a little fuller (not nightwear, sportswear, swimwear or costumes worn without one) */
+export const BRA: Outfit[] = ['crop', 'hoodie', 'henley', 'lbd', 'houndstooth', 'knit', 'faire', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'motoJacket', 'tubeJacket', 'bodycon', 'denimDress', 'tommie', 'tropicalDress', 'roseGown', 'satinLace', 'lehenga', 'lehengaGold', 'khakiJacket', 'kurta', 'paisleyKurta', 'summerDress', 'boPeep', 'blueKurta', 'princess', 'laceTeeMaxi', 'medallionTop', 'silkSkirt', 'blueTank']
 /** Outfits that come off in one piece over the head (no trousers or skirt pushed down) */
 export const ONE_PIECE: Outfit[] = ['gown', 'sundress', 'lbd', 'chemise', 'nightgown', 'romper', 'paisleyHalter', 'bustierJumpsuit', 'mangoDress', 'pebbleDress', 'tropicalDress', 'roseGown', 'blueBallGown', 'fairyGown', 'onePiece']
 
@@ -85,7 +87,40 @@ function chestFront(geo: THREE.BufferGeometry) {
   frontCache.set(geo, t)
   return t
 }
-const frontAt = (t: Float32Array, y: number) => t[Math.max(0, Math.min(59, Math.round((y - F0) / FSTEP)))]
+
+/** The chest's front at y, interpolated between the 5 mm rows (the rounded lookup left steps across a bridge) */
+function frontLerp(t: Float32Array, y: number) {
+  const u = Math.max(0, Math.min(59, (y - F0) / FSTEP))
+  const k = Math.min(58, Math.floor(u))
+  return t[k] + (t[k + 1] - t[k]) * (u - k)
+}
+/** Half the distance between her nipples, and how far the bridge dips between the cups (a soft indent, never flat) */
+const CUP_X = 0.07
+const BRIDGE_DIP = 0.006
+/** Fabric spanning the cleavage at (x, y), before the garment's offset: level with the bust at the cups, a smooth shallow dip between them, falling away past them */
+function bridgeZ(t: Float32Array, x: number, y: number) {
+  const ax = Math.abs(x)
+  const z = frontLerp(t, y)
+  if (ax < CUP_X) return z - BRIDGE_DIP * 0.5 * (1 + Math.cos((Math.PI * ax) / CUP_X))
+  // past the cups it falls away fast, under the body's own sides (lifting the fold under the bust folded the fabric)
+  const d = ax - CUP_X
+  return z - 1.5 * d - 30 * d * d
+}
+/** A smooth maximum: no crease where two surfaces meet (k: the blend width) */
+function smax(a: number, b: number, k: number) {
+  const h = Math.max(k - Math.abs(a - b), 0) / k
+  return Math.max(a, b) + (h * h * k) / 4
+}
+/** How much more a bra fills a cup: 6 mm at the bust, fading into the band below and the sides */
+const CUP_BULK = 0.006
+/** Set while an outfit in BRA is being made: every shell over the bust (a jacket over the top too) gets the fuller cups */
+let braCups = false
+function cupAt(p: V, bustY: number) {
+  if (p.z < 0.05) return 0
+  const dx = (Math.abs(p.x) - CUP_X) / 0.065
+  const dy = (p.y - bustY) / (p.y > bustY ? 0.07 : 0.05)
+  return ss(1, 0.3, Math.sqrt(dx * dx + dy * dy))
+}
 /** The bust's peak: height and z */
 function bust(t: Float32Array) {
   let k = 0
@@ -103,6 +138,8 @@ interface ShellSpec {
   rough?: number
   /** Fabric spans the cleavage; 'drape' also hangs straight down from the bust */
   bridge?: false | 'fit' | 'drape'
+  /** A bra underneath fills out the cups a little; by default while dressing an outfit in BRA */
+  cups?: boolean
   off: Garment['off']
   lo: number
   hi: number
@@ -117,6 +154,7 @@ interface ShellSpec {
 
 function shell(rig: BodyRig, spec: ShellSpec): Garment {
   const { geo } = rig
+  const cups = spec.cups ?? braCups
   const pos = geo.attributes.position
   const nrm = geo.attributes.normal
   const idx = geo.index!.array
@@ -147,6 +185,8 @@ function shell(rig: BodyRig, spec: ShellSpec): Garment {
   const e = 0.002
   const g = new THREE.Vector3()
   const nv = new THREE.Vector3()
+  const bridged = new Uint8Array(used.length)
+  const under = new Float32Array(used.length).fill(-1)
   used.forEach((v, k) => {
     p.fromBufferAttribute(pos, v)
     nv.fromBufferAttribute(nrm, v)
@@ -165,12 +205,19 @@ function shell(rig: BodyRig, spec: ShellSpec): Garment {
       p.addScaledVector(g, -fv / g2)
     }
     p.addScaledVector(nv, off)
+    // the bra's fuller cups, and the bridge raised with them (its peaks stay level with the cups)
+    const lift = cups ? CUP_BULK * cupAt(p.clone().setX(CUP_X).setZ(0.1), top.y) : 0
+    if (cups) p.addScaledVector(nv, CUP_BULK * cupAt(p, top.y))
     // fabric spans the navel
     if (p.z > 0.05 && Math.abs(p.x) < 0.035 && p.y > 1.07 && p.y < 1.15) p.z = Math.max(p.z, 0.13 + off - 6 * p.x * p.x)
     if (spec.bridge && p.z > 0.02 && Math.abs(p.x) < 0.12 && p.y > 1.14 && p.y < 1.36) {
-      let z = frontAt(front, p.y) + off - 5.5 * p.x * p.x
-      if (spec.bridge === 'drape' && p.y < top.y) z = Math.max(z, top.z + off - 0.15 * (top.y - p.y) - 5.5 * p.x * p.x)
-      p.z = Math.max(p.z, z)
+      let z = bridgeZ(front, p.x, p.y) + off + lift
+      if (spec.bridge === 'drape' && p.y < top.y) z = Math.max(z, top.z + off + lift - 0.15 * (top.y - p.y) - 5.5 * p.x * p.x)
+      if (z > p.z - 0.004) {
+        under[k] = p.z
+        p.z = smax(p.z, z, 0.004)
+        bridged[k] = 1
+      }
     }
     spec.shape?.(p)
     P.set([p.x, p.y, p.z], k * 3)
@@ -182,6 +229,7 @@ function shell(rig: BodyRig, spec: ShellSpec): Garment {
       SW[k * 4 + j] = geo.attributes.skinWeight.getComponent(v, j)
     }
   })
+  const seam = spec.bridge ? relaxBridge(P, tris.map((v) => map[v]), bridged, under, used.map((v) => f[v])) : []
   const out = new THREE.BufferGeometry()
   out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
   out.setAttribute('color', new THREE.Float32BufferAttribute(C, 3))
@@ -190,11 +238,81 @@ function shell(rig: BodyRig, spec: ShellSpec): Garment {
   out.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4))
   out.setIndex(tris.map((v) => map[v]))
   out.computeVertexNormals()
+  weldNormals(out.attributes.normal as THREE.BufferAttribute, seam)
   const mat = material(spec.rough ?? 0.8, spec.map)
   if (spec.metal) mat.metalness = spec.metal
   const mesh = skinned(out, mat, rig)
   return { mesh, rest: P.slice(), off: spec.off, lo: spec.lo, hi: spec.hi, covers, shell: true }
 }
+
+/**
+ * Smooths the fabric lifted over the cleavage: the valley's vertices, lifted from different depths onto the bridge, left
+ * steps and a crease down the middle. A few smoothing steps on the depth of the vertices between the cups (hems left
+ * alone), never below where the fabric lay before it was lifted (`under`; -1 for vertices that were not), so no skin shows.
+ */
+function relaxBridge(P: Float32Array, index: number[], bridged: Uint8Array, under: Float32Array, field: number[]) {
+  const n = bridged.length
+  const nb: number[][] = Array.from({ length: n }, () => [])
+  for (let t = 0; t < index.length; t += 3) {
+    for (let j = 0; j < 3; j++) {
+      const a = index[t + j]
+      const b = index[t + ((j + 1) % 3)]
+      if (bridged[a] || bridged[b]) {
+        nb[a].push(b)
+        nb[b].push(a)
+      }
+    }
+  }
+  const w = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    if (!nb[i].length || field[i] < 0.01) continue
+    const x = Math.abs(P[i * 3])
+    const y = P[i * 3 + 1]
+    w[i] = (bridged[i] ? 0.6 : 0.3) * ss(0.09, 0.06, x) * ss(1.16, 1.19, y) * ss(1.35, 1.32, y)
+  }
+  const next = P.slice()
+  for (let it = 0; it < 8; it++) {
+    for (let i = 0; i < n; i++) {
+      if (!w[i]) continue
+      let sz = 0
+      for (const j of nb[i]) sz += P[j * 3 + 2]
+      const z = P[i * 3 + 2]
+      const s = z + w[i] * (sz / nb[i].length - z)
+      next[i * 3 + 2] = under[i] < 0 ? Math.max(z, s) : Math.max(under[i] + 0.001, s)
+
+    }
+    P.set(next)
+  }
+  // the body's midline is split (each half has its own vertices): over the cleavage the split vertices share one depth
+  // and, later, one normal, or a dark line runs down the middle
+  const groups = new Map<string, number[]>()
+  for (let i = 0; i < n; i++) {
+    if (!w[i]) continue
+    const key = `${Math.round(P[i * 3] / 0.002)},${Math.round(P[i * 3 + 1] / 0.002)}`
+    const g = groups.get(key)
+    if (g) g.push(i)
+    else groups.set(key, [i])
+  }
+  const seam = [...groups.values()].filter((g) => g.length > 1)
+  for (const g of seam) {
+    const z = Math.max(...g.map((i) => P[i * 3 + 2]))
+    for (const i of g) P[i * 3 + 2] = z
+  }
+  return seam
+}
+
+/** Gives each group of vertices one shared normal */
+function weldNormals(nrm: THREE.BufferAttribute, groups: number[][]) {
+  const s = new THREE.Vector3()
+  for (const g of groups) {
+    s.set(0, 0, 0)
+    for (const i of g) s.add(new THREE.Vector3(nrm.getX(i), nrm.getY(i), nrm.getZ(i)))
+
+    s.normalize()
+    for (const i of g) nrm.setXYZ(i, s.x, s.y, s.z)
+  }
+}
+
 
 /* ---------- tubes (towel, skirt) ---------- */
 
@@ -4071,7 +4189,12 @@ function hangGrid(rig: BodyRig, rows: number[], a0: number, a1: number, cols: nu
 function frontOver(rig: BodyRig) {
   const body = bodyFront(rig)
   const chest = chestFront(rig.geo)
-  return (x: number, y: number) => Math.max(body(x, y), y > 1.14 && y < 1.36 ? frontAt(chest, y) - 5.5 * x * x : 0)
+  const bustY = bust(chest).y
+  const v = new THREE.Vector3()
+  // over a bra the cups are fuller (bulk at x, the bridge raised with the cups' row)
+  const bulk = (x: number, y: number) => (braCups ? CUP_BULK * cupAt(v.set(x, y, 0.1), bustY) : 0)
+  return (x: number, y: number) => Math.max(body(x, y) + bulk(x, y), y > 1.14 && y < 1.36 ? bridgeZ(chest, x, y) + bulk(CUP_X, y) : 0)
+
 }
 /** A scarf lying on her shoulders and upper back, and along her upper arms to |x| arm[0] (right) and arm[1] (left) in the bind pose; `inset` keeps it that far in from the shoulder tips */
 function scarfYoke(rig: BodyRig, arm: [number, number], map: THREE.Texture, sheer: boolean, inset = 0) {
@@ -6611,8 +6734,14 @@ function thighCovers(rig: BodyRig, top: number, hem: number) {
 
 /** Her clothes for an outfit; `slippers` false leaves her barefoot in nightwear */
 export function dress(rig: BodyRig, outfit: Outfit, slippers = true): Dressed {
-  return { ...MAKE[outfit](rig), shoes: slippers || !SLEEPWEAR.includes(outfit) ? shoes(rig, outfit) : undefined }
+  braCups = BRA.includes(outfit)
+  try {
+    return { ...MAKE[outfit](rig), shoes: slippers || !SLEEPWEAR.includes(outfit) ? shoes(rig, outfit) : undefined }
+  } finally {
+    braCups = false
+  }
 }
+
 
 /**
  * Takes a garment off: 0 worn, 1 off. A top rolls up toward the neck (sleeves stay until it is gone), trousers are
