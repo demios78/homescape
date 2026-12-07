@@ -5766,24 +5766,25 @@ function brocade() {
   })
   return brocadeTex
 }
-/** A champagne raw silk satin blouse (high round neck, gathered three quarter sleeves, over the waistband) and a floor length flared brocade skirt; a gold watch */
+/** A champagne raw silk satin blouse (high round neck, gathered three quarter sleeves, tucked in) and a floor length flared brocade skirt from the navel; a gold watch */
 function silkSkirt(rig: BodyRig): Dressed {
   const CHAMP = '#e9dfc8'
   const neckTop = (p: V) => (p.z > 0 ? 1.4 + 0.045 * ss(0.025, 0.075, Math.abs(p.x)) : 1.44)
   const blouse = shell(rig, {
-    field: (p) => Math.min(p.y - 0.94, 0.5 - Math.abs(p.x), Math.max(neckTop(p) - p.y, Math.abs(p.x) - 0.13)),
-    offset: (p) => 0.006 + 0.018 * ss(1.06, 0.95, p.y) + 0.005 * ss(0.44, 0.49, Math.abs(p.x)),
+    // tucked into the skirt: the hem ends just inside its waistband, fitted (no blousing over it)
+    field: (p) => Math.min(p.y - 1.108, 0.5 - Math.abs(p.x), Math.max(neckTop(p) - p.y, Math.abs(p.x) - 0.13)),
+    offset: (p) => 0.006 + 0.005 * ss(0.44, 0.49, Math.abs(p.x)),
     // the gathers at the cuffs
     color: (p) => (Math.abs(p.x) > 0.47 && Math.sin(Math.atan2(p.y - 1.333, p.z) * 14) > 0 ? '#d9ccb0' : CHAMP),
-    bridge: 'drape',
+    bridge: 'fit',
     off: 'up',
-    lo: 0.92,
+    lo: 1.09,
     hi: 1.47,
     rough: 0.42,
     metal: 0.12,
   })
-  const { skirt } = flareSkirt(rig, brocade())
-  return { garments: [skirtGarment(skirt, 'down', 0, 1.0, thighCovers(rig, 0.98, 0.01)), blouse, wristWatch(rig, { band: '#d4ad52', face: '#fbfaf6', round: true })], skirt }
+  const { skirt } = flareSkirt(rig, brocade(), 1.12)
+  return { garments: [skirtGarment(skirt, 'down', 0, 1.135, thighCovers(rig, 0.98, 0.01)), blouse, wristWatch(rig, { band: '#d4ad52', face: '#fbfaf6', round: true })], skirt }
 }
 
 /**
