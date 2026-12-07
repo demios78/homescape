@@ -122,6 +122,8 @@ const WOMAN: [PersonOutfit, string, string][] = [
   ['w-paisleyKurta', t('Black and white kurta'), t('Woman: black anarkali kurta in a white paisley print with a striped fringed scarf, black leggings, white slides and a silver watch')],
   ['w-summerDress', t('Summer dress'), t('Woman: babydoll dress with an empire bodice and a black flower print flare, a taupe skort, a teal block print shawl and a silver watch')],
   ['w-whiteWrap', t('White wrap dress'), t('Woman: sleeveless cream wrap dress with a full skirt, a striped shawl over the shoulders and gold hoops')],
+  ['w-beachCoverup', t('Beach cover-up'), t('Woman: satin halter beach cover-up with a deep V, a brown center panel and paisley sides, a handkerchief hem, barefoot')],
+  ['w-boPeep', t('Bo Peep costume'), t('Woman: shepherdess costume: pink top, white laced vest with a blue stomacher, a full pink satin skirt and a bow at the throat')],
   ['w-bikini', t('Polka dot bikini'), t('Woman: coral polka dot triangle bikini with halter ties and a tie side bottom')],
   ['w-onePiece', t('One piece swimsuit'), t('Woman: glossy cherry red scoop neck swimsuit with high cut legs and a low back')],
   ['w-strapless', t('Striped bandeau bikini'), t('Woman: navy and white striped strapless bandeau with a twist front and a mid rise bottom')],
