@@ -3042,10 +3042,10 @@ function denimDress(rig: BodyRig): Dressed {
   const hip = outline(rig.geo, 0.88)
   const skirt = tubeMesh(
     rig,
-    rowsDown(1.08, 0.76, 14),
+    rowsDown(1.08, 0.745, 14),
     // a skater skirt: flares out from the waist seam
     (y, k, r) => 0.006 + Math.max(0, hip.r[k] - r) * ss(1.08, 0.96, y) + (1.05 - y) * 0.3 * ss(1.05, 0.98, y),
-    (y) => (y < 0.775 ? '#8a8a8a' : '#ffffff'),
+    (y) => (y < 0.76 ? '#8a8a8a' : '#ffffff'),
     1,
     material(0.85, repeated(acidWash(), 2, 1)),
     112,
@@ -3062,7 +3062,7 @@ function denimDress(rig: BodyRig): Dressed {
     0.0012,
     '#5c5f66',
   )
-  return { garments: [bodice, skirtGarment(skirt, 'up', 0.74, 1.09, thighCovers(rig, 1.075, 0.76)), zip, seams], skirt }
+  return { garments: [bodice, skirtGarment(skirt, 'up', 0.73, 1.09, thighCovers(rig, 1.075, 0.745)), zip, seams], skirt }
 }
 
 let cordTex: THREE.Texture | null = null
