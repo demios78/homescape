@@ -4481,16 +4481,32 @@ function khakiJacket(rig: BodyRig): Dressed {
   const jacket = leatherJacket(rig, { base: khaki, seam: dark, hem: 0.95, gap, seams: [0.36], color: (p) => (Math.abs(p.x) > 0.555 && Math.abs(p.x) < 0.565 ? dark : pocket(p)) })
   const jm = jacket.mesh.material as THREE.MeshStandardMaterial
   jm.roughness = 0.9
-  // notched lapels lying open on each side of the V, the collar round the back of the neck
-  const front = bodyFront(rig)
-  const flaps = [-1, 1].map((s) => {
-    const pts: [number, number][] = [[gap(1.16), 1.16], [0.05, 1.43], [0.085, 1.45], [0.125, 1.41], [0.112, 1.39], [0.15, 1.37], [gap(1.16) + 0.05, 1.21]]
-    const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(s * x, y))))
-    const pos = g.attributes.position
-    for (let k = 0; k < pos.count; k++) pos.setZ(k, front(pos.getX(k), pos.getY(k)) + 0.02)
-    return g
+  // notched lapels folded back from the open front, lying on the jacket and widening up to the notch, and the collar:
+  // a stand round the back and sides of her neck whose fall turns down over the jacket's neckline, ending at the notch
+  const lapelW = (y: number) => 0.012 + 0.036 * ss(1.17, 1.37, y)
+  const lapels = shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      // continuous fields only: a jump (a branch on z) threw the edge vertices off into wings
+      const lapel = Math.min(ax - gap(p.y) + 0.003, gap(p.y) + lapelW(p.y) - ax, p.y - 1.16, 1.415 - p.y, p.z - 0.02)
+
+      // the jacket's neckline (as in leatherJacket): the fall 4 cm below it, the stand 1.5 cm above it
+      const neck = sideNeck(p, 1.43, 1.46, 1.49) + p.y
+      const collar = Math.min(p.y - (neck - 0.03), Math.min(neck + 0.015, 1.478) - p.y, Math.max(ax - 0.07, 0.02 - p.z), 0.095 - ax)
+
+
+      return Math.max(lapel, collar)
+    },
+    offset: (p) => (p.y > 1.43 ? 0.017 : 0.016),
+    color: () => '#b0a289',
+    bridge: 'fit',
+    opaque: false,
+    off: 'up',
+    lo: 1.14,
+    hi: 1.52,
+    rough: 0.9,
   })
-  const lapels = followBody(rig, mergeGeos(flaps), () => '#b0a289', 0.9, 0, 'up', 1.1, 1.5)
+
   const buttons = goldButtons(rig, [[-0.05, 1.135], [-0.05, 1.075], [-0.05, 1.015], [-0.05, 0.965], [0.13, 1.055], [-0.13, 1.055], [0.122, 1.295]], 0.0058, 0.02, false, '#b3895a', 0.15)
   const cami = shell(rig, {
     field: (p) => Math.min(p.y - 0.97, 0.19 - Math.abs(p.x), Math.max((p.z > 0 ? 1.285 : 1.33) - p.y, strap(p, 0.075, 0.006))),
