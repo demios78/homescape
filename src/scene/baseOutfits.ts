@@ -6679,21 +6679,23 @@ function strapless(rig: BodyRig): Dressed {
     field: (p) => {
       const ax = Math.abs(p.x)
       const fr = ss(-0.02, 0.04, p.z)
-      // up over the bust in front, a narrower band round the back
-      const top = 1.33 * fr + 1.275 * (1 - fr) - 0.012 * fr * ss(0.03, 0, ax)
-      return Math.min(p.y - 1.195, top - p.y, (p.y > 1.28 ? 0.16 : 0.2) - ax)
+      // up over the upper bust in front, dropping 5 cm past the cups so it stays out of the armpits, a narrower band round the back
+      const top = (1.33 - 0.05 * ss(0.07, 0.15, ax)) * fr + 1.255 * (1 - fr) - 0.012 * fr * ss(0.03, 0, ax)
+      // ending where the cups end, no band under them
+      return Math.min(p.y - 1.215, top - p.y, (p.y > 1.28 ? 0.16 : 0.2) - ax)
     },
     offset: () => 0.005,
     color: () => '#ffffff',
     bridge: 'fit',
     off: 'up',
-    lo: 1.19,
+    lo: 1.21,
     hi: 1.34,
     rough: 0.5,
     map,
     uvScale: 1 / 0.032,
   })
   // the twist: two wrapped loops crossing at the center front, gathering the band
+
   const geos: THREE.BufferGeometry[] = []
   for (const s of [-1, 1]) {
     const g = new THREE.TorusGeometry(0.014, 0.0055, 6, 16)
