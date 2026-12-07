@@ -3309,7 +3309,7 @@ function goldButtons(rig: BodyRig, pts: [number, number][], r: number, lift: num
   )
 }
 
-/** Butter yellow suit: a sleeveless fitted waistcoat with a deep V, three gold buttons, princess seams and a short hem ending in two pointed front tips; high waisted wide leg trousers; blush open toe stilettos */
+/** Butter yellow suit: a sleeveless fitted waistcoat with a V to the upper waist, four gold buttons, princess seams and a short hem ending in two pointed front tips; high waisted wide leg trousers; blush open toe stilettos */
 function vestSuit(rig: BodyRig): Dressed {
   const butter = '#f1e19c'
   const vest = shell(rig, {
@@ -3317,7 +3317,7 @@ function vestSuit(rig: BodyRig): Dressed {
       const ax = Math.abs(p.x)
       const arm = p.y > 1.29 ? 0.13 - ax : 0.19 - ax
       // the V down to the first button; the hem drops to a point at each side of the opening
-      const neck = p.z > 0 ? Math.max(Math.min(1.185 + 1.55 * ax, 1.47) - p.y, ax - 0.082) : 1.4 + 0.06 * ss(0.05, 0.085, ax) - p.y
+      const neck = p.z > 0 ? Math.max(Math.min(1.255 + 1.55 * ax, 1.47) - p.y, ax - 0.082) : 1.4 + 0.06 * ss(0.05, 0.085, ax) - p.y
       const hem = p.z > 0 ? 0.985 - 0.045 * ss(0.12, 0.012, ax) : 0.99
       let f = Math.min(p.y - hem, neck, arm)
       // the fronts part below the last button
@@ -3343,7 +3343,7 @@ function vestSuit(rig: BodyRig): Dressed {
     hi: 1.1,
     rough: 0.8,
   })
-  return { garments: [trousers, vest, goldButtons(rig, [[0, 1.165], [0, 1.125], [0, 1.085]], 0.0055, 0.014)] }
+  return { garments: [trousers, vest, goldButtons(rig, [[0, 1.235], [0, 1.185], [0, 1.135], [0, 1.085]], 0.0055, 0.014)] }
 }
 
 /** A w x h DataTexture that repeats across and is clamped up and down (row 0 is v 0) */
