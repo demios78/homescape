@@ -4524,10 +4524,13 @@ function khakiJacket(rig: BodyRig): Dressed {
 
 /** Fitted charcoal jersey top with a wide deep scoop neck and three quarter sleeves, worn untucked; relaxed stone washed wide leg jeans with rolled hems; silver kolhapuri flip flops */
 function scoopTee(rig: BodyRig): Dressed {
-  const neckTop = (p: V) => (p.z > 0 ? 1.265 + 0.14 * ss(0, 0.13, Math.abs(p.x)) : 1.4)
+  // a rounded U: a half ellipse 13 cm out to each side and 14 cm deep, no flat bottom and no point
+  const neckTop = (p: V) => (p.z > 0 ? 1.265 + 0.14 * (1 - Math.sqrt(Math.max(0, 1 - (Math.abs(p.x) / 0.13) ** 2))) : 1.4)
   const top = shell(rig, {
     field: (p) => Math.min(p.y - 0.95, 0.44 - Math.abs(p.x), Math.max(neckTop(p) - p.y, Math.abs(p.x) - 0.13)),
-    offset: (p) => 0.005 + 0.004 * ss(1.0, 0.95, p.y),
+    // hanging loose over the jeans' waistband: well clear of it where they overlap
+    offset: (p) => 0.005 + 0.012 * ss(1.04, 0.99, p.y),
+
     color: (p) => (p.y < 0.965 || Math.abs(p.x) > 0.43 ? '#322e2c' : '#3a3634'),
     bridge: 'fit',
     off: 'up',
