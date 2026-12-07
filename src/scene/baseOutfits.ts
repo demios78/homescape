@@ -2143,8 +2143,8 @@ function romperPrint() {
     if (y > 1.05 && y < 1.085) return band((y - 1.05) / 0.035, x)
     if (y > 0.715 && y < 0.755) return band((y - 0.715) / 0.04, x)
     if (ax > 0.535 && ax < 0.56) return band((ax - 0.535) / 0.025, y)
-    if (y > 1.085 && y < 1.17 && ax < 0.015) return band((x + 0.015) / 0.03, y)
-    const e = (1.16 + 2.2 * ax - y) / 2.42
+    if (y > 1.085 && y < 1.265 && ax < 0.015) return band((x + 0.015) / 0.03, y)
+    const e = (1.255 + 1.6 * ax - y) / 1.887
     if (y > 1.1 && e > 0 && e < 0.026) return band(e / 0.026, y)
     for (const m of motifs) {
       if (Math.abs(x - m.x) > m.s * 2.6 || Math.abs(y - m.y) > m.s * 2.6) continue
@@ -2158,12 +2158,13 @@ function romperPrint() {
   return romperTex
 }
 
-/** Ivory linen romper in a teal scarf print: a deep V framed by a border band, balloon sleeves gathered at the wrists, a tie belt with a bow, short loose shorts */
+/** Ivory linen romper in a teal scarf print: a V neck framed by a border band, balloon sleeves gathered at the wrists, a tie belt with a bow, short loose shorts */
 function romper(rig: BodyRig): Dressed {
   const body = shell(rig, {
     field: (p) => {
       const ax = Math.abs(p.x)
-      const neck = p.z > 0 ? 1.16 + 2.2 * ax : 1.405
+      // the tennis dress's V
+      const neck = p.z > 0 ? 1.255 + 1.6 * ax : 1.405
       return Math.min(p.y - 0.715, Math.min(neck, 1.47) - p.y + (ax > 0.085 ? 0.2 : 0), 0.585 - ax, ax < 0.2 || p.y > 1.2 ? 1 : -1)
     },
     offset: (p) => {
@@ -2220,12 +2221,16 @@ function pinkPaisley() {
   return halterTex
 }
 
-/** Pink paisley halter mini: a plunging V with straps to a band behind the neck, an open back, a two tier ruffled babydoll skirt */
-/** A halter V's edge (|x| by height): from the deep point at `low` out to the bust, then in to the neck */
-const halterEdge = (low: number) => (y: number) => (y < 1.32 ? (0.065 * Math.max(0, y - low)) / (1.32 - low) : 0.065 - (0.015 * (y - 1.32)) / 0.13)
+/** Pink paisley halter mini: a V neck with straps to a band behind the neck, an open back, a two tier ruffled babydoll skirt */
+/** A halter V's edge (|x| by height): from the deep point at `low` out to the bust, then in to the neck; with `slope`, a straight V (|x| per meter of height) until it meets the straps */
+const halterEdge = (low: number, slope?: number) => (y: number) => {
+  const straps = 0.065 - (0.015 * (y - 1.32)) / 0.13
+  if (slope) return Math.min(slope * Math.max(0, y - low), straps)
+  return y < 1.32 ? (0.065 * Math.max(0, y - low)) / (1.32 - low) : straps
+}
 /** A halter bodice: cups either side of a V down to `low`, straps up to a band round the back of the neck, the hem at `hem` */
-function halterField(low: number, hem: number) {
-  const edge = halterEdge(low)
+function halterField(low: number, hem: number, slope?: number) {
+  const edge = halterEdge(low, slope)
   return (p: V) => {
     const ax = Math.abs(p.x)
     const cup = Math.max(low - p.y, Math.min(ax - edge(p.y), 1.33 - 1.3 * (ax - 0.08) - p.y))
@@ -2237,7 +2242,8 @@ function halterField(low: number, hem: number) {
 }
 function paisleyHalter(rig: BodyRig): Dressed {
   const bodice = shell(rig, {
-    field: halterField(1.12, 1.08),
+    // the tennis dress's V
+    field: halterField(1.255, 1.08, 0.625),
     offset: () => 0.005,
     color: () => '#ffffff',
     bridge: 'fit',
@@ -2374,11 +2380,11 @@ let camiTex: THREE.Texture | null = null
 function camiPrint() {
   if (camiTex) return camiTex
   const navy: RGB = [40, 50, 96]
-  const top = (ax: number) => Math.min(1.19 + 1.6 * ax, 1.335 - 1.1 * (ax - 0.07))
+  const top = (ax: number) => Math.min(1.255 + 1.6 * ax, 1.335 - 1.1 * (ax - 0.07))
   camiTex = placed(512, (x, y) => {
     const ax = Math.abs(x)
     const d = top(ax) - y
-    if (y > 1.17 && d > 0 && d < 0.05) {
+    if (y > 1.235 && d > 0 && d < 0.05) {
       // a scalloped line just under the edge
       const along = ax * 1.4 + y
       if (Math.abs(d - (0.008 + 0.003 * Math.abs(Math.sin(along * 160)))) < 0.0016) return navy
@@ -2402,7 +2408,7 @@ function camiShorts(rig: BodyRig): Dressed {
   const cami = shell(rig, {
     field: (p) => {
       const ax = Math.abs(p.x)
-      const line = p.z > 0 ? Math.min(1.19 + 1.6 * ax, 1.335 - 1.1 * (ax - 0.07)) : 1.27
+      const line = p.z > 0 ? Math.min(1.255 + 1.6 * ax, 1.335 - 1.1 * (ax - 0.07)) : 1.27
       return Math.max(Math.min(p.y - 0.945, line - p.y, 0.195 - ax), Math.min(strap(p, 0.088, 0.011), p.y - 1.2))
     },
     // fitted over the bust, falling loose from the empire seam
@@ -2638,7 +2644,7 @@ function laceUp(rig: BodyRig): Dressed {
     field: (p) => {
       const ax = Math.abs(p.x)
       const arm = p.y > 1.28 ? 0.13 - ax : 0.19 - ax
-      const neck = (p.z > 0 ? Math.min(1.225 + 2.0 * ax, 1.47) : 1.4 + 0.06 * ss(0.05, 0.085, ax)) - p.y
+      const neck = (p.z > 0 ? Math.min(1.255 + 1.6 * ax, 1.47) : 1.4 + 0.06 * ss(0.05, 0.085, ax)) - p.y
       return Math.min(p.y - 1.115, neck, arm)
     },
     offset: () => 0.004,
@@ -2872,7 +2878,7 @@ function tubeJacket(rig: BodyRig): Dressed {
 /** Brown cropped fitted leather jacket with a V front over a full white cotton midi skirt from the waist; gold wedge sandals */
 function brownJacket(rig: BodyRig): Dressed {
   // closed at the waist, opening into a V up to the neck
-  const jacket = leatherJacket(rig, { base: '#3d2621', seam: '#24150f', hem: 1.07, gap: (y) => 0.004 + 0.32 * Math.max(0, y - 1.2), seams: [0.36, 0.48] })
+  const jacket = leatherJacket(rig, { base: '#3d2621', seam: '#24150f', hem: 1.07, gap: (y) => 0.004 + 0.625 * Math.max(0, y - 1.255), seams: [0.36, 0.48] })
   const hip = outline(rig.geo, 0.86)
   const skirt = tubeMesh(
     rig,
