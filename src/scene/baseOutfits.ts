@@ -1146,16 +1146,17 @@ function sprig() {
   return sprigTex
 }
 
-/** Red satin chemise: thin straps, lace V cups over a sheer lace band, an A-line satin skirt to the upper thigh */
+/** Red satin chemise, semi sheer: thin straps, lace V cups over a sheer lace band, an A-line satin skirt to the upper thigh; an opaque bandeau and brief underneath */
 function chemise(rig: BodyRig): Dressed {
   const red = '#a3121f'
   const top = shell(rig, {
     field: (p) => {
       const ax = Math.abs(p.x)
       const neck = p.z > 0 ? Math.min(1.215 + 1.9 * ax, 1.3 - 0.4 * Math.max(0, ax - 0.09)) : 1.26
-      return Math.max(Math.min(p.y - 0.96, neck - p.y, 0.19 - ax), Math.min(strap(p, 0.085, 0.009), p.y - 1.2))
+      // down to where the skirt starts (two sheer layers overlapping show as a band)
+      return Math.max(Math.min(p.y - 1.0, neck - p.y, 0.19 - ax), Math.min(strap(p, 0.085, 0.009), p.y - 1.2))
     },
-    offset: () => 0.004,
+    offset: () => 0.007,
     color: (p) => {
       // lace cups (scalloped darker red), the sheer band under them, the satin below
       if (p.z > 0 && p.y > 1.2) return Math.sin(p.x * 260) * Math.sin(p.y * 260) > 0.25 ? '#6e0a14' : '#86101b'
@@ -1164,10 +1165,13 @@ function chemise(rig: BodyRig): Dressed {
     },
     bridge: 'fit',
     off: 'up',
-    lo: 0.96,
+    lo: 1.0,
     hi: 1.47,
     rough: 0.35,
+    // sheer: the body under it stays drawn
+    opaque: false,
   })
+  sheer(top.mesh.material as THREE.MeshStandardMaterial, SHEER)
   const hip = outline(rig.geo, 0.9)
   const skirt = tubeMesh(
     rig,
@@ -1175,11 +1179,13 @@ function chemise(rig: BodyRig): Dressed {
     (y, k, r) => 0.009 + Math.max(0, hip.r[k] + (0.92 - y) * 0.28 - r) * ss(0.97, 0.9, y),
     () => red,
     1,
-    material(0.35),
+    sheer(material(0.35), SHEER),
     112,
     1,
   )
-  return { garments: [top, skirtGarment(skirt, 'up', 0.72, 1.02, thighCovers(rig, 0.995, 0.72))], skirt }
+  // modest underneath, in the deep red of the lace cups
+  const under = '#7a0d17'
+  return { garments: [underBandeau(rig, under), underBrief(rig, under), top, skirtGarment(skirt, 'up', 0.72, 1.02, [])], skirt }
 }
 
 /** The nightgown's V neckline: its point on the upper chest, flat across to the straps, falling a little toward the arms */
@@ -1194,6 +1200,30 @@ function sheer<T extends THREE.Material>(m: T, opacity: number) {
   m.depthWrite = false
   return m
 }
+/** Opacity of the sheer nightwear: about a quarter of the light passes through */
+const SHEER = 0.75
+
+/** An opaque bandeau over the bust, worn under sheer nightwear */
+function underBandeau(rig: BodyRig, color: string) {
+  return shell(rig, {
+    field: (p) => {
+      const ax = Math.abs(p.x)
+      const fr = ss(-0.02, 0.04, p.z)
+      const top = 1.315 * fr + 1.27 * (1 - fr)
+      return Math.min(p.y - 1.19, top - p.y, (p.y > 1.28 ? 0.16 : 0.2) - ax)
+    },
+    offset: () => 0.0035,
+    color: () => color,
+    bridge: 'fit',
+    off: 'up',
+    lo: 1.19,
+    hi: 1.33,
+    rough: 0.7,
+  })
+}
+
+/** An opaque brief, worn under sheer nightwear */
+const underBrief = (rig: BodyRig, color: string) => shell(rig, { field: brief(() => 1.0, 0.1), offset: () => 0.0035, color: () => color, off: 'down', lo: 0.88, hi: 1.01, rough: 0.7 })
 
 /** Long ivory chiffon nightgown, semi sheer: spaghetti straps, a V neck edged in pink lace, a satin drawstring tied in a bow across the chest, a loose skirt falling to the ankles; an opaque bandeau and brief underneath */
 function nightgown(rig: BodyRig): Dressed {
@@ -1219,7 +1249,7 @@ function nightgown(rig: BodyRig): Dressed {
     // sheer: the body under it stays drawn
     opaque: false,
   })
-  sheer(top.mesh.material as THREE.MeshStandardMaterial, 0.68)
+  sheer(top.mesh.material as THREE.MeshStandardMaterial, SHEER)
   const hip = outline(rig.geo, 0.9)
   const skirt = tubeMesh(
     rig,
@@ -1228,27 +1258,13 @@ function nightgown(rig: BodyRig): Dressed {
     (y, k, r) => 0.014 + 0.006 * Math.abs(Math.sin((k / ANG) * Math.PI * 9)) * ss(0.9, 0.3, y) + Math.max(0, hip.r[k] + (0.9 - y) * 0.16 - r) * ss(0.98, 0.86, y),
     (y) => (y < 0.15 ? '#e9e0d1' : ivory),
     1,
-    sheer(material(0.92), 0.64),
+    sheer(material(0.92), SHEER),
     112,
   )
   // modest underneath: an opaque bandeau over the bust and a brief, in a soft nude ivory
   const nude = '#e2d3be'
-  const bandeau = shell(rig, {
-    field: (p) => {
-      const ax = Math.abs(p.x)
-      const fr = ss(-0.02, 0.04, p.z)
-      const top = 1.315 * fr + 1.27 * (1 - fr)
-      return Math.min(p.y - 1.19, top - p.y, (p.y > 1.28 ? 0.16 : 0.2) - ax)
-    },
-    offset: () => 0.0035,
-    color: () => nude,
-    bridge: 'fit',
-    off: 'up',
-    lo: 1.19,
-    hi: 1.33,
-    rough: 0.7,
-  })
-  const briefs = shell(rig, { field: brief(() => 1.0, 0.1), offset: () => 0.0035, color: () => nude, off: 'down', lo: 0.88, hi: 1.01, rough: 0.7 })
+  const bandeau = underBandeau(rig, nude)
+  const briefs = underBrief(rig, nude)
   // the satin drawstring across the front of her chest (into the side seams), tied at the center: two 4 cm loops and two 9 cm tails
   const o = outline(rig.geo, GOWN_TIE)
   const pts: V[] = []
