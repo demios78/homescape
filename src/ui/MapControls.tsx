@@ -94,7 +94,6 @@ const WOMAN: [PersonOutfit, string, string][] = [
   ['w-offShoulder', t('Off shoulder'), t('Woman: off-shoulder striped shirt and denim mini skirt')],
   ['w-bohoSet', t('Boho set'), t('Woman: white boho crop top and embroidered maxi skirt')],
   ['w-camiShorts', t('Cami and shorts'), t('Woman: embroidered white cami and denim shorts')],
-  ['w-sportBrown', t('Sports set'), t('Woman: chocolate sports bra and bike shorts with white piping')],
   ['w-tennisDress', t('Tennis dress'), t('Woman: black V neck tennis dress with white piping')],
   ['w-yogaBlue', t('Yoga set'), t('Woman: slate blue sports bra and leggings')],
   ['w-laceUp', t('Laced workout set'), t('Woman: navy laced crop top and laced leggings')],

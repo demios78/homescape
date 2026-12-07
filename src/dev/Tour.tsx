@@ -109,7 +109,7 @@ const SWIMSUIT: { k: Outfit | null; label: string }[] = [
   { k: 'swimSet', label: 'Rash guard' },
 ]
 /** Her outfits by kind (the tour's outfit picker) */
-const EXERCISE: WomanOutfit[] = ['w-sportBrown', 'w-tennisDress', 'w-yogaBlue']
+const EXERCISE: WomanOutfit[] = ['w-tennisDress', 'w-yogaBlue']
 const SWIM: WomanOutfit[] = ['w-bikini', 'w-strapless', 'w-knitBikini', 'w-swimSet', 'w-beachCoverup']
 const DRESSES = WOMAN_OUTFITS.filter((o) => (ONE_PIECE.includes(o.slice(2) as Outfit) || o === 'w-bodycon' || o === 'w-denimDress' || o.startsWith('w-lehenga') || o === 'w-kurta' || o === 'w-paisleyKurta' || o === 'w-summerDress' || o === 'w-whiteWrap' || o === 'w-boPeep' || o === 'w-blueKurta' || o === 'w-floralHalter' || o === 'w-tieredMaxi' || o === 'w-princess' || o === 'w-genie' || o === 'w-silkSkirt') && !EXERCISE.includes(o) && !SWIM.includes(o))
 const OUTFIT_GROUPS: { name: string; list: WomanOutfit[] }[] = [
