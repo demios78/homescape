@@ -83,7 +83,7 @@ const FOLLOW_KEY = 'homescape-follow'
  * bustiers worn as tops, bare midriff sets, the reindeer sweater's window, the chemise and nightgown, the swimsuits but
  * the rash guard set. Family friendly mode never offers or picks them.
  */
-export const REVEALING = ['gown', 'sundress', 'chemise', 'nightgown', 'redCorset', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'bohoSet', 'camiShorts', 'sportBrown', 'laceUp', 'ribTank', 'laceBlouse', 'brownJacket', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'pebbleDress', 'stripeTop', 'bikini', 'onePiece', 'strapless', 'knitBikini', 'lehenga', 'lehengaGold', 'khakiJacket', 'scoopTee', 'whiteWrap', 'beachCoverup', 'floralHalter', 'tieredMaxi', 'princess', 'sleepCami', 'blueTank']
+export const REVEALING = ['gown', 'sundress', 'chemise', 'nightgown', 'redCorset', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'bohoSet', 'camiShorts', 'laceUp', 'ribTank', 'laceBlouse', 'brownJacket', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'pebbleDress', 'stripeTop', 'bikini', 'onePiece', 'strapless', 'knitBikini', 'lehenga', 'lehengaGold', 'khakiJacket', 'scoopTee', 'whiteWrap', 'beachCoverup', 'floralHalter', 'tieredMaxi', 'princess', 'sleepCami', 'blueTank']
 /** Whether family friendly mode hides an outfit (either a woman outfit or one of her garment sets) */
 export const isRevealing = (o: string) => REVEALING.includes(o.startsWith('w-') ? o.slice(2) : o)
 /** What she changes into when family friendly mode turns on while she wears a revealing outfit */
