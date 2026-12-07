@@ -5849,15 +5849,46 @@ function blueTank(rig: BodyRig): Dressed {
 const GENIE_RED = '#d8312f'
 const GENIE_PINK = '#f2a7b8'
 const RIC_RAC = '#eef0f4'
-/** Ric rac: a points line zigzagging `amp` to either side of it (in x and y), every `step` along it */
-function zigzag(pts: [number, number][], amp: number): [number, number][] {
-  return pts.map(([x, y], i) => {
-    const [ax, ay] = pts[Math.max(0, i - 1)]
-    const [bx, by] = pts[Math.min(pts.length - 1, i + 1)]
-    const l = Math.hypot(bx - ax, by - ay) || 1
-    const s = i % 2 ? amp : -amp
-    return [x - ((by - ay) / l) * s, y + ((bx - ax) / l) * s]
+/** The bolero's and belt's velvet, and their gold braid */
+const VELVET = '#9e1b2a'
+const BRAID = '#e3c98a'
+const BRAID_R = 0.0032
+/** Deep red velvet: a soft sheen at grazing angles */
+function velvet(map?: THREE.Texture) {
+  return new THREE.MeshPhysicalMaterial({ vertexColors: true, map: map ?? null, roughness: 0.85, side: THREE.DoubleSide, sheen: 1, sheenColor: new THREE.Color('#e0566a'), sheenRoughness: 0.45 })
+}
+/** Makes a garment see-through at this opacity, drawn in this order among the see-through layers */
+function seeThrough(g: Garment, opacity: number, order: number) {
+  const m = g.mesh.material as THREE.MeshStandardMaterial
+  m.transparent = true
+  m.opacity = opacity
+  g.mesh.renderOrder = order
+}
+let genieStripeTex: THREE.Texture | null = null
+/** The bra lining: pink stripes */
+function genieStripes() {
+  genieStripeTex ??= tile(16, (i) => (i % 8 < 4 ? [232, 120, 152] : [250, 212, 222]))
+  return genieStripeTex
+}
+/** A braid along these points: a raised cord with a finer cord wound round it */
+function braidGeo(pts: V[], closed = false) {
+  const curve = new THREE.CatmullRomCurve3(pts, closed)
+  const n = Math.max(8, Math.round(curve.getLength() / 0.002))
+  const core = new THREE.TubeGeometry(curve, n, BRAID_R, 6, closed)
+  const frames = curve.computeFrenetFrames(n, closed)
+  const wrap = Array.from({ length: n + 1 }, (_, i) => {
+    const t = i / n
+    const a = (curve.getLength() * t * Math.PI * 2) / 0.007
+    const k = Math.min(i, n - 1)
+    return curve.getPointAt(t).addScaledVector(frames.normals[k], Math.cos(a) * BRAID_R).addScaledVector(frames.binormals[k], Math.sin(a) * BRAID_R)
   })
+  return mergeGeos([core, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wrap), n * 2, BRAID_R * 0.45, 4, false)])
+}
+/** The belt's face, placed: velvet red with U cutouts on each hip showing the pink satin beneath */
+let beltTex: THREE.Texture | null = null
+function beltFace(inU: (ax: number, y: number) => boolean) {
+  beltTex ??= placed(512, (x, y) => (inU(Math.abs(x), y) ? [242, 167, 184] : [158, 27, 42]))
+  return beltTex
 }
 /** Her arm at x (bind pose, the arm out along x): the center of its cross section and its radius */
 function armRing(rig: BodyRig, x: number) {
@@ -5870,30 +5901,11 @@ function armRing(rig: BodyRig, x: number) {
   const r = Math.max(0.03, ...near.map((i) => Math.hypot(pos.getY(i) - c.y, pos.getZ(i) - c.z)))
   return { c, r }
 }
-/** A zigzag ring round her upper arm at x, `out` off the skin, on the upper arm bone */
-function armRicRac(rig: BodyRig, x: number, out: number, color: string) {
+/** A braid round her upper arm at x, `out` off the skin, on the upper arm bone */
+function armBraid(rig: BodyRig, x: number, out: number) {
   const { c, r } = armRing(rig, x)
-  const pts = Array.from({ length: 40 }, (_, i) => {
-    const a = (i / 40) * Math.PI * 2
-    return new THREE.Vector3(x + (i % 2 ? 0.0028 : -0.0028), c.y + Math.sin(a) * (r + out), c.z + Math.cos(a) * (r + out))
-  })
-  return { geo: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 160, 0.0016, 4, true), color: () => color, bone: x < 0 ? 8 : 14 }
-}
-let yokeTex: THREE.Texture | null = null
-/** The harem pants' print, placed: the red yoke (a band at the top, a V band below to the middle), pale sheer insets between, pink satin legs, gathered ankle cuffs */
-function genieYoke(waist: number, vee: (ax: number) => number) {
-  if (yokeTex) return yokeTex
-  const hex = (c: string): RGB => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]
-  const [red, pink, pale, cuff] = [GENIE_RED, GENIE_PINK, '#f3bcc6', '#e996aa'].map(hex)
-  yokeTex = placed(512, (x, y) => {
-    const ax = Math.abs(x)
-    const v = vee(ax)
-    if (y < 0.09) return Math.sin(y * 700) > 0 ? cuff : pink
-    if (y < v - 0.035) return pink
-    if (y > waist - 0.022 || y < v || ax < 0.02) return red
-    return pale
-  })
-  return yokeTex
+  const pts = Array.from({ length: 32 }, (_, i) => new THREE.Vector3(x, c.y + Math.sin((i / 32) * Math.PI * 2) * (r + out), c.z + Math.cos((i / 32) * Math.PI * 2) * (r + out)))
+  return { geo: braidGeo(pts, true), color: () => BRAID, bone: x < 0 ? 8 : 14 }
 }
 /** A see-through chiffon (vertex colors carry the color) */
 function chiffon(color = '#ffffff', opacity = 0.8) {
@@ -5906,27 +5918,44 @@ function chiffon(color = '#ffffff', opacity = 0.8) {
 }
 
 /**
- * A genie costume: a red cropped short sleeve bolero open at the front and edged in white ric rac, small pink bows with
- * tassels at the cuffs; a gathered pink satin bandeau with a bow; billowy pink satin harem pants gathered at the ankles,
- * a red yoke dipping in a V front and back with sheer pale pink insets on the hips; a small red pillbox hat banded in
+ * A genie costume: a deep red velvet cropped short sleeve bolero open at the front and edged in a raised gold braid, small
+ * pink bows with tassels at the cuffs; a sheer gathered pink bra (two cups on a narrow band over a striped lining) with
+ * small tassel drops at the center; see-through pink harem pants gathered at the ankles under a wide velvet belt with
+ * braid framed U cutouts on the hips; a small red pillbox hat banded in
  * ric rac with a long sheer pink chiffon scarf falling behind her head and looped once round her neck, the ends down her
  * back; gold coin fringed cuffs on both wrists; gold flats
  */
 function genie(rig: BodyRig): Dressed {
-  // the bandeau, gathered down the middle
-  const bandeau = shell(rig, {
-    field: (p) => Math.min(p.y - 1.175, (p.z > 0 ? 1.305 : 1.27) - p.y, 0.195 - Math.abs(p.x)),
-    offset: (p) => 0.005 + (p.z > 0 ? 0.0025 * Math.abs(Math.sin(p.x * 260)) * ss(0.07, 0.01, Math.abs(p.x)) : 0),
-    color: (p) => (p.z > 0 && Math.abs(p.x) < 0.07 && Math.sin(p.x * 260) > 0.5 ? '#e693a6' : GENIE_PINK),
+  // the bra: two gathered cups over the bust (dipping to a low center gore) on a narrow band; a sheer outer layer over a
+  // striped lining, both see-through
+  const braField = (p: V) => {
+    const ax = Math.abs(p.x)
+    const band = Math.min(p.y - 1.175, 1.203 - p.y, 0.195 - ax)
+    const top = 1.235 + 0.075 * ss(0, 0.05, ax) - 0.04 * ss(0.1, 0.165, ax)
+    const cups = Math.min(p.y - 1.195, top - p.y, 0.165 - ax, p.z - 0.04)
+    return Math.max(band, cups)
+  }
+  const lining = shell(rig, { field: braField, offset: () => 0.004, color: () => '#ffffff', bridge: 'fit', off: 'up', lo: 1.16, hi: 1.33, rough: 0.5, map: genieStripes(), uvScale: 40 })
+  const bra = shell(rig, {
+    field: braField,
+    // horizontal shirring across the cups
+    offset: (p) => 0.0065 + (p.y > 1.205 ? 0.0018 * Math.abs(Math.sin(p.y * 520)) : 0),
+    color: (p) => (p.y > 1.205 && Math.sin(p.y * 520) > 0.55 ? '#e48aa0' : p.y < 1.203 ? '#e48aa0' : GENIE_PINK),
     bridge: 'fit',
     off: 'up',
     lo: 1.16,
-    hi: 1.32,
-    rough: 0.35,
+    hi: 1.33,
+    rough: 0.45,
   })
+  seeThrough(lining, 0.6, 1)
+  seeThrough(bra, 0.9, 2)
+  // the accents: a small tassel at the center gore and one dangling below the band
   const surf = frontSurface(rig)
-  const bowAt = new THREE.Vector3(0, 1.255, surf(0, 1.255) + 0.014)
-  const bow = trims(rig, bowGeos(bowAt, 0.026, 0.03).map((geo) => ({ geo, color: () => '#ee93a8', bone: 2 })), 'up', 1.2, 1.3, 0.35)
+  const drop = (y: number, len: number) => {
+    const z = surf(0, y) + 0.012
+    return [ball(0.0045, new THREE.Vector3(0, y, z)), new THREE.CylinderGeometry(0.0012, 0.0012, len * 0.4, 6).translate(0, y - len * 0.2, z), new THREE.ConeGeometry(0.0065, len * 0.6, 10).translate(0, y - len * 0.7, z)]
+  }
+  const accents = trims(rig, [...drop(1.232, 0.022), ...drop(1.18, 0.04)].map((geo) => ({ geo, color: () => '#b3204a', bone: 2 })), 'up', 1.12, 1.25, 0.5)
   // the bolero: open in front, the fronts curving apart toward the hem under the bust, short sleeves
   const gap = (y: number) => 0.06 + 0.35 * Math.max(0, 1.3 - y) + 0.045 * ss(1.36, 1.43, y)
   const SLEEVE = 0.31
@@ -5938,51 +5967,73 @@ function genie(rig: BodyRig): Dressed {
       return Math.max(body, sleeve)
     },
     offset: (p) => 0.011 + 0.004 * ss(0.2, 0.26, Math.abs(p.x)),
-    color: () => GENIE_RED,
+    color: () => VELVET,
     off: 'up',
     lo: 1.18,
     hi: 1.47,
-    rough: 0.7,
+    rough: 0.85,
   })
-  // ric rac down the fronts, round the hem and the back of the neck, at the cuffs
+  bolero.mesh.material = velvet()
+  // a raised gold braid down the fronts, round the hem and the back of the neck, at the cuffs
   const fronts = [-1, 1].map((s) => {
     const edge: [number, number][] = []
-    for (let y = 1.415; y > 1.2; y -= 0.004) edge.push([s * gap(y), y])
-    return zigzag(edge, 0.0028)
+    for (let y = 1.415; y > 1.2; y -= 0.005) edge.push([s * gap(y), y])
+    return braidGeo(edge.map(([x, y]) => new THREE.Vector3(x, y, bodyFront(rig)(x, y) + 0.019)))
   })
-  const ricFront = piping(rig, fronts, 0.016, 0.0016, RIC_RAC)
+  const braidFront = followBody(rig, mergeGeos(fronts), () => BRAID, 0.45, 0.35, 'up', 1.15, 1.47)
   const ring = (y: number, out: number, a0: number, a1: number, n: number) => {
-    const pts = hugRing(rig, y, out, a0, a1, n).map((v, i) => v.setY(v.y + (i % 2 ? 0.0028 : -0.0028)))
-    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 4, 0.0016, 4, false)
+    return braidGeo(hugRing(rig, y, out, a0, a1, n))
   }
-  const ricBack = followBody(rig, mergeGeos([ring(1.2, 0.016, 0.75, Math.PI * 2 - 0.75, 140), ring(1.426, 0.016, Math.PI - 0.7, Math.PI + 0.7, 40)]), () => RIC_RAC, 0.5, 0.2, 'up', 1.15, 1.47)
-  // the cuffs: ric rac, a pink bow with a tassel on the front of each
+  const braidBack = followBody(rig, mergeGeos([ring(1.2, 0.019, 0.75, Math.PI * 2 - 0.75, 110), ring(1.426, 0.019, Math.PI - 0.7, Math.PI + 0.7, 32)]), () => BRAID, 0.45, 0.35, 'up', 1.15, 1.47)
+  // the cuffs: braid, a pink bow with a tassel on the front of each
   const cuffParts = [-1, 1].flatMap((s) => {
     const x = s * (SLEEVE - 0.004)
     const { c, r } = armRing(rig, x)
-    const at = new THREE.Vector3(x, c.y, c.z + r + 0.02)
-    const tassel = new THREE.CylinderGeometry(0.0018, 0.0042, 0.022, 8).translate(x, c.y - 0.02, c.z + r + 0.02)
-    return [armRicRac(rig, x, 0.016, RIC_RAC), ...[...bowGeos(at, 0.016, 0.012), tassel].map((geo) => ({ geo, color: () => '#ee93a8', bone: s < 0 ? 8 : 14 }))]
+    const at = new THREE.Vector3(x, c.y, c.z + r + 0.022)
+    const tassel = new THREE.CylinderGeometry(0.0018, 0.0042, 0.022, 8).translate(x, c.y - 0.02, c.z + r + 0.022)
+    return [armBraid(rig, x, 0.019), ...[...bowGeos(at, 0.016, 0.012), tassel].map((geo) => ({ geo, color: () => '#ee93a8', bone: s < 0 ? 8 : 14 }))]
   })
-  const cuffs = trims(rig, cuffParts, 'up', 1.2, 1.47, 0.5)
-  // the harem pants: a red yoke from 6 cm under the navel, dipping in a V to the middle front and back, sheer pale pink insets
-  // on the hips between its top band and the V; full pink satin legs below, gathered into elastic at the ankles
+  const cuffs = trims(rig, cuffParts, 'up', 1.2, 1.47, 0.45, 0.3)
+  // the harem pants from 6 cm under the navel: see-through pink satin, full below the belt, gathered into elastic at the ankles
   const WAIST = 1.06
-  const vee = (ax: number) => 0.935 + 0.125 * ss(0, 0.17, ax)
+  const BELT = 0.975
   const pants = shell(rig, {
     field: (p) => Math.min((p.z > 0 ? WAIST : WAIST + 0.015) - p.y, p.y - 0.06, Math.abs(p.x) < 0.2 ? 1 : -1),
-    offset: (p) => {
-      const y0 = vee(Math.abs(p.x)) - 0.035
-      return p.y < 0.09 ? 0.007 : 0.006 + 0.05 * ss(y0, y0 - 0.12, p.y) * ss(0.07, 0.2, p.y)
-    },
-    color: () => '#ffffff',
+    offset: (p) => (p.y < 0.09 ? 0.007 : 0.006 + 0.05 * ss(BELT - 0.01, BELT - 0.13, p.y) * ss(0.07, 0.2, p.y)),
+    color: (p) => (p.y < 0.09 && Math.sin(p.y * 700) > 0 ? '#e996aa' : GENIE_PINK),
     off: 'down',
     lo: 0.05,
-    hi: WAIST + 0.04,
+    hi: WAIST + 0.025,
     rough: 0.35,
-    map: genieYoke(WAIST, vee),
+  })
+  seeThrough(pants, 0.8, 0)
+  // the belt: a wide velvet band at the top of the pants with U cutouts on each hip, front and back, framed in braid
+  const U = { x: 0.075, top: 1.045, rx: 0.046, ry: 0.052 }
+  const inU = (ax: number, y: number) => y < U.top && Math.hypot((ax - U.x) / U.rx, (y - U.top) / U.ry) < 1
+  const belt = shell(rig, {
+    field: (p) => Math.min((p.z > 0 ? WAIST : WAIST + 0.015) - p.y, p.y - BELT, Math.abs(p.x) < 0.2 ? 1 : -1),
+    offset: () => 0.012,
+    color: () => '#ffffff',
+    off: 'down',
+    lo: BELT - 0.02,
+    hi: WAIST + 0.025,
+    rough: 0.85,
     uvScale: 1 / PLACED,
   })
+  belt.mesh.material = velvet(beltFace(inU))
+  const front = bodyFront(rig)
+  const uLoop = (s: number, back: boolean) => {
+    const pts: V[] = []
+    const at = (x: number, y: number) => pts.push(new THREE.Vector3(x, y, back ? backZ(rig, x, y) - 0.019 : front(x, y) + 0.019))
+    // round the U, then back along its straight top
+    for (let i = 0; i <= 28; i++) {
+      const a = Math.PI + (i / 28) * Math.PI
+      at(s * (U.x + Math.cos(a) * U.rx), U.top + Math.sin(a) * U.ry)
+    }
+    for (let i = 1; i <= 10; i++) at(s * (U.x + U.rx - (2 * U.rx * i) / 10), U.top)
+    return braidGeo(pts)
+  }
+  const beltBraid = followBody(rig, mergeGeos([-1, 1].flatMap((s) => [uLoop(s, false), uLoop(s, true)])), () => BRAID, 0.45, 0.35, 'down', 0.95, 1.08)
   // the hat: a small red pillbox on the top and back of her head, tipped back, two bands of ric rac
   const head = ringAt(rig, 1.62)
   const hatAt = (g: THREE.BufferGeometry) => g.rotateX(-0.38).translate(0, 1.668, head.zc - 0.03)
@@ -6051,7 +6102,7 @@ function genie(rig: BodyRig): Dressed {
     return out
   })
   const wrists = trims(rig, cuffBits, 'up', 1.2, 1.45, 0.3, 0.7)
-  return { garments: [pants, bandeau, bow, bolero, ricFront, ricBack, cuffs, hat, drape, loop, ...ends, wrists] }
+  return { garments: [pants, belt, beltBraid, lining, bra, accents, bolero, braidFront, braidBack, cuffs, hat, drape, loop, ...ends, wrists] }
 }
 
 let stripeTex: THREE.Texture[] | null = null
