@@ -100,7 +100,6 @@ const WOMAN: [PersonOutfit, string, string][] = [
   ['w-ribTank', t('Ribbed tank'), t('Woman: cream ribbed button tank and light jeans')],
   ['w-laceBlouse', t('Lace blouse'), t('Woman: black lace button blouse and dark jeans')],
   ['w-motoJacket', t('Moto jacket'), t('Woman: cropped black leather moto jacket, white crop tank and black jeans')],
-  ['w-tubeJacket', t('Jacket and tube top'), t('Woman: cropped black leather jacket, white tube top and baggy jeans')],
   ['w-brownJacket', t('Leather jacket and white skirt'), t('Woman: cropped brown leather jacket, full white midi skirt and gold wedges')],
   ['w-bodycon', t('Bodycon dress'), t('Woman: cream long sleeve bodycon dress with a mandarin collar')],
   ['w-denimDress', t('Denim dress'), t('Woman: gray acid wash denim mini dress with a zip front and white sneakers')],
