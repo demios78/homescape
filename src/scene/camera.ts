@@ -181,6 +181,8 @@ interface ViewState {
   /** The camera follows the realistic woman (else person 1) in View, outside the routine tour (ui/personFollow.ts). Remembered. */
   follow: boolean
   setFollow: (on: boolean) => void
+  /** The auto camera shows something else for now: `follow` pauses (not remembered) */
+  autoHold: boolean
   setLowerFloors: (on: boolean) => void
   setLabels: (on: boolean) => void
   setAutoCamera: (on: boolean) => void
@@ -208,6 +210,7 @@ export const useView = create<ViewState>()((set, get) => ({
     writePref(FOLLOW_KEY, follow ? '1' : '0')
     set({ follow })
   },
+  autoHold: false,
   lowerFloors: readPref(LOWER_KEY) !== '0',
   labels: readPref(LABELS_KEY) !== '0',
   autoCamera: readPref(AUTO_KEY) === '1',
@@ -323,7 +326,7 @@ export const isTouchPointer = () => pointerKind.last === 'touch' || pointerKind.
  * angles and distance meanwhile and takes the result as its new view of her. `at` is the last input (ms), so the wheel's
  * smoothing and a drag's release settle first.
  */
-const userInput = { dragging: false, at: 0 }
+const userInput = { dragging: false, at: 0, nudges: 0 }
 const onStart = () => ((userInput.dragging = true), (userInput.at = performance.now()))
 const onEnd = () => ((userInput.dragging = false), (userInput.at = performance.now()))
 const onControl = () => void (userInput.at = performance.now())
@@ -464,18 +467,29 @@ export const cameraApi = {
     if (!controls || useView.getState().fps) return
     void controls.setFocalOffset(...panelOffset(controls.distance), true)
   },
-  zoomIn: () => controls?.dolly(3, true),
-  zoomOut: () => controls?.dolly(-3, true),
+  /** How often the person moved the camera with a button, key or trackpad swipe (ui/autoCamera.ts lets them take over) */
+  nudges: () => userInput.nudges,
+  zoomIn: () => {
+    userInput.nudges++
+    void controls?.dolly(3, true)
+  },
+  zoomOut: () => {
+    userInput.nudges++
+    void controls?.dolly(-3, true)
+  },
   /** Two-finger horizontal swipe on a trackpad: instant rotation in radians. */
   rotateBy: (rad: number) => {
+    userInput.nudges++
     if (controls) void controls.rotate(rad, 0, true)
   },
   /** Q / E: rotate the camera by degrees. */
   rotate: (deg: number) => {
+    userInput.nudges++
     if (controls) void controls.rotate((deg * Math.PI) / 180, 0, true)
   },
   /** Panning with the arrow keys: x right, z forward (in the ground plane). */
   pan: (x: number, z: number) => {
+    userInput.nudges++
     if (!controls) return
     if (x) void controls.truck(x, 0, true)
     if (z) void controls.forward(z, true)
@@ -524,8 +538,19 @@ export const cameraApi = {
     void controls.dollyTo(d, true)
     controls.setFocalOffset(...panelOffset(d), true)
   },
-  /** Current target and azimuth (ui/autoCamera.ts) */
-  view: () => (controls ? { azimuth: controls.azimuthAngle, distance: controls.distance } : null),
+  /** Where the camera looks right now: target, angles and distance (ui/autoCamera.ts) */
+  view: () => {
+    if (!controls) return null
+    const t = controls.getTarget(controls.camera.position.clone(), false)
+    return { x: t.x, y: t.y, z: t.z, azimuth: controls.azimuthAngle, polar: controls.polarAngle, distance: controls.distance }
+  },
+  /** Back to a view taken with `view` (like `frame` not held to the zoom limit: a large home is framed from farther) */
+  restore: (v: { x: number; y: number; z: number; azimuth: number; polar: number; distance: number }) => {
+    if (!controls || useView.getState().plan) return
+    const flat = Math.sin(v.polar) * v.distance
+    void controls.setLookAt(v.x + Math.sin(v.azimuth) * flat, v.y + Math.cos(v.polar) * v.distance, v.z + Math.cos(v.azimuth) * flat, v.x, v.y, v.z, true)
+    void controls.setFocalOffset(...panelOffset(v.distance), true)
+  },
   /** Keeps the view centered on a point (the routine tour following her), keeping the angle and distance. */
   follow: (x: number, y: number, z: number, smooth = true) => {
     if (controls && !useView.getState().plan) void controls.moveTo(x, y, z, smooth)

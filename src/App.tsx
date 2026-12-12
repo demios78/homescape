@@ -14,7 +14,7 @@ import { generateLayout } from '@/model/generate'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
 import { cameraApi, toggleRoof, useView } from '@/scene/camera'
-import { autoCameraDebug, useAutoCamera } from '@/ui/autoCamera'
+import { autoCameraDebug, autoCameraTimes, useAutoCamera } from '@/ui/autoCamera'
 import { usePersonFollow } from '@/ui/personFollow'
 import { useNight } from '@/scene/useNight'
 import { kick } from '@/scene/frame'
@@ -534,7 +534,10 @@ export default function App() {
       people: () => import('@/scene/People').then((m) => JSON.parse(JSON.stringify(m.peopleDebug))),
       bins: () => import('@/scene/bins').then((m) => ({ ...m.binsDebug })),
       homeFlight: () => import('@/scene/camera').then((m) => JSON.parse(JSON.stringify(m.flightDebug))),
-      autoCamera: () => JSON.parse(JSON.stringify(autoCameraDebug)),
+      autoCamera: (times) => {
+        Object.assign(autoCameraTimes, times)
+        return JSON.parse(JSON.stringify(autoCameraDebug))
+      },
       pets: () => import('@/scene/petsDebug').then((m) => m.petsDebug),
       street: () => import('@/scene/streetPlan').then((m) => m.streetDebug),
       cameraFeeds: () => import('@/scene/kit/cameraFeed').then((m) => m.cameraFeedsDebug()),

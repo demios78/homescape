@@ -6,6 +6,9 @@ import type { PetAction, PetMode, PetNeeds, Species, VisitorKind } from '@/model
  * that export components only).
  */
 
+/** Robot vacuums off their dock on the viewed floor, by dock position (kit/robotVacuum.tsx writes; the auto camera follows them) */
+export const robotsDebug = new Map<string, { x: number; z: number }>()
+
 /** Position, task and needs of the pets; the visitor; test commands. */
 export const petsDebug: {
   pets: { id: string; species: Species; variant: string; x: number; z: number; y: number; roomId: string | null; action: PetAction | null; label: string; pose: string; moving: boolean; react: string | null; bubble: string | null; needs: PetNeeds; heading: number }[]

@@ -5,6 +5,7 @@ import { deviceClass, domainOf, isActive } from '@/ha/derive'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { buildPetGrid, findPath, gridRoom, randomSpot, type PetGrid } from '@/model/pets'
 import { markShadows } from '../frame'
+import { robotsDebug } from '../petsDebug'
 import { useLitMaterial } from './effects'
 import { Ball, Box, Cyl, mat } from './primitives'
 import { beamFadeTexture, spotPoolTexture, vacuumIssueTexture, type VacuumIssue } from './textures'
@@ -209,6 +210,8 @@ export function RobotVacuum({ v }: P) {
     return { x: at.x + lx * c + lz * s, z: at.z - lx * s + lz * c }
   }
   const dockYaw = at ? at.rot : 0
+  const key = at ? `${at.x},${at.z}` : ''
+  useEffect(() => () => void robotsDebug.delete(key), [key])
 
   useFrame((state, dt) => {
     const g = body.current
@@ -300,6 +303,8 @@ export function RobotVacuum({ v }: P) {
       g.rotation.y = s.yaw
       markShadows(1)
     }
+    if (s.out && onLevel) robotsDebug.set(key, { x: s.x, z: s.z })
+    else robotsDebug.delete(key)
     if (spot.current) {
       const away = Math.hypot(s.x - dock.x, s.z - dock.z) > 0.3
       if (spot.current.visible !== away) {

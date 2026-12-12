@@ -11,11 +11,14 @@ import type { peopleDebug } from './People'
  * sight test in a worker, dev/sightWorker.ts), and back to their front once that is clear. When the person turns, tilts
  * or zooms the camera, their view becomes the baseline. Interior walls are low meanwhile so walls do not hide them (the
  * setting comes back when following stops; it is kept in storage, so a reload while following restores it). Off the
- * viewed floor (hurrying to the stairs) the camera waits at the stairs they will appear on.
+ * viewed floor (hurrying to the stairs) the camera waits at the stairs they will appear on. The auto camera
+ * (ui/autoCamera.ts) also follows pets, the robot vacuum and street life with it.
  */
 
 /** A followed person (People.tsx > peopleDebug) */
-export type Followed = (typeof peopleDebug)['persons'][number]
+export type Person = (typeof peopleDebug)['persons'][number]
+/** Anything that can be followed; `eye` and `head` (m above its y) when it is not a person */
+export type Followed = Pick<Person, 'x' | 'y' | 'z' | 'pose' | 'heading' | 'visible' | 'stairs'> & { eye?: number; head?: number }
 
 const WALLS_KEY = 'homescape-tour-walls'
 /** Camera distance while following her: she fills a third to a half of the screen's height */
@@ -29,12 +32,17 @@ const SIGHT_MS = 2000
 const SIGHT_STEP = 15
 /** Distances tried when no angle sees her head from the usual one */
 const NEARER = [CLOSE, 3.2, 2.2, 1.5]
+/** Time constant (s) of the move from where the camera looked to the person when following starts */
+const ARRIVE = 0.8
+/** Follow cameras running (one hands over to the next): the walls and camera limits come back when the last one stops */
+let running = 0
 
 /**
  * Starts following `who()` every animation frame (`left()`: the width of a panel on the left to center beside; `tick`:
- * called with the person each frame). Returns the stop function.
+ * called with the person each frame; `view`: the first distance and polar angle). Returns the stop function.
  */
-export function startFollow(who: () => Followed | null | undefined, left: () => number = () => 0, tick?: (me: Followed) => void): () => void {
+export function startFollow<T extends Followed>(who: () => T | null | undefined, left: () => number = () => 0, tick?: (me: T) => void, view: { dist?: number; polar?: number } = {}): () => void {
+  running++
   if (!localStorage.getItem(WALLS_KEY)) localStorage.setItem(WALLS_KEY, useView.getState().innerWalls)
   useView.getState().setInnerWalls('low')
   let raf = 0
@@ -55,11 +63,13 @@ export function startFollow(who: () => Followed | null | undefined, left: () => 
   }
   // the view of her: level from her front at CLOSE until the person turns, tilts or zooms the camera; then their angle
   // relative to her heading (radians), their polar angle and distance (turning following off and on resets it)
-  const base = { turn: 0, polar: LEVEL, dist: CLOSE }
+  const base = { turn: 0, polar: view.polar ?? LEVEL, dist: view.dist ?? CLOSE }
   let moving = false
   // the sight test's answer: a further clockwise turn from that view (degrees) and the distance
   let offset = 0
-  let dist = CLOSE
+  let dist = base.dist
+  // what is left of the way from where the camera looked at first: the target eases to them instead of jumping
+  let lag: [number, number, number] | null = null
   const track = () => {
     raf = requestAnimationFrame(track)
     const me = who()
@@ -69,18 +79,27 @@ export function startFollow(who: () => Followed | null | undefined, left: () => 
     const dt = Math.min(0.1, (now - last) / 1000)
     last = now
     // on the stairs her feet are above or below the viewed floor
-    const eye = EYE[me.pose] + me.y
+    const eye = (me.eye ?? EYE[me.pose]) + me.y
     // she is centered between this panel and the right panel
     const leftPx = left()
+    const soft = (x: number, y: number, z: number): [number, number, number] => {
+      if (!lag) {
+        const v = cameraApi.view()
+        lag = v ? [v.x - x, v.y - y, v.z - z] : [0, 0, 0]
+      }
+      const k = Math.exp(-dt / ARRIVE)
+      lag = [lag[0] * k, lag[1] * k, lag[2] * k]
+      return [x + lag[0], y + lag[1], z + lag[2]]
+    }
     // off the viewed floor (hurrying to the stairs): the camera waits at the stairs she will appear on
     if (!me.visible) {
-      if (me.stairs) cameraApi.glideTarget(me.stairs.x, me.stairs.y, me.stairs.z, leftPx)
+      if (me.stairs) cameraApi.glideTarget(...soft(me.stairs.x, me.stairs.y, me.stairs.z), leftPx)
       return
     }
     // the person moving the camera: only the target follows her; once they let go, their view becomes the baseline
     if (cameraApi.userMoving()) {
       moving = true
-      cameraApi.glideTarget(me.x, eye, me.z, leftPx)
+      cameraApi.glideTarget(...soft(me.x, eye, me.z), leftPx)
       return
     }
     if (moving) {
@@ -99,7 +118,7 @@ export function startFollow(who: () => Followed | null | undefined, left: () => 
     // every two seconds: the smallest clockwise turn from her front that sees her head (the glide eases to it)
     if (now - checked > SIGHT_MS) {
       checked = now
-      const head: [number, number, number] = [me.x, HEAD[me.pose] + me.y, me.z]
+      const head: [number, number, number] = [me.x, (me.head ?? HEAD[me.pose]) + me.y, me.z]
       // the lines from each camera spot to her head, best first: clockwise from her front, then nearer (in a small room
       // no angle may clear the furniture from afar); the worker tests them and answers with the first clear one
       const spots: { offset: number; dist: number }[] = []
@@ -123,12 +142,13 @@ export function startFollow(who: () => Followed | null | undefined, left: () => 
       answers.set(job.id, spots)
       worker.postMessage(job, [meshes.buffer, job.lines.buffer, ...geos.map((g) => g.tris.buffer)])
     }
-    cameraApi.glide(me.x, eye, me.z, me.heading - base.turn - (offset * Math.PI) / 180, base.polar, dist, dt, leftPx)
+    cameraApi.glide(...soft(me.x, eye, me.z), me.heading - base.turn - (offset * Math.PI) / 180, base.polar, dist, dt, leftPx)
   }
   track()
   return () => {
     cancelAnimationFrame(raf)
     worker.terminate()
+    if (--running > 0) return
     cameraApi.endGlide()
     const was = localStorage.getItem(WALLS_KEY)
     if (was) {
