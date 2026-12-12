@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1-dm.79 (demios78 fork)
+
+- Auto camera: it zooms to whatever changes, stays 15 seconds and returns to your original view. When nothing changes for 2 minutes it follows the realistic woman around the house, and something else that moves (a person, pet, robot vacuum or the street) while she stays still. Moving the camera yourself takes over.
+- People no longer stand on the road: sensors on streets, sidewalks and parking areas, and sensors bound to a car, do not count as someone at home.
+- The household number is now everyone at home, the realistic woman included; extra guests no longer appear when several rooms have motion.
+- People keep their places when they are hidden and shown again, and the realistic woman no longer comes back in through the front door when fewer people are home.
+- The People panel is much shorter: one row per person that opens the list of outfits, and the explanations folded away.
+- Many new outfits for the realistic woman, among them two wedding lehengas, three kurtas, summer, wrap, halter and maxi dresses, a beach cover-up, and shepherdess, genie and Arabian princess costumes. Removed: the one piece swimsuit, the brown sports set, the pebble halter dress, the plaid cami and pencil skirt, and the jacket and tube top.
+- Better fitting outfits: necklines, waistbands, scarves and collars, and skirts that drape over her lap when she sits.
+
 ## 0.2.1-dm.78 (demios78 fork)
 
 - New holiday tree (Furniture) with a woven collar, tinsel and twinkling lights, topped with a star or an X-wing.
