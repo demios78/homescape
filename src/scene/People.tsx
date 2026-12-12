@@ -628,7 +628,10 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       invalidate()
       return
     }
-    const free = new Set(ws.map((w, i) => (w && i !== away ? i : -1)).filter((i) => i >= 0))
+    // fewer spots than people (a guest's room went quiet): the last to come leave, never the realistic woman while anyone is
+    // home (leaving by distance dropped her now and then, and she came back in through the front door)
+    const here = ws.flatMap((w, i) => (w && i !== away ? [i] : [])).sort((a, b) => Number(b === wi) - Number(a === wi) || a - b)
+    const free = new Set(here.slice(0, spots.length))
     const assigned = new Set<number>()
     for (const s of spots) {
       let best = -1
