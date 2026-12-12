@@ -1,4 +1,4 @@
-import { Box, BrickWall, CircleHelp, Hand, House, Map, Minus, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, ScanEye, Tag, Users, Warehouse, X } from 'lucide-react'
+import { Box, BrickWall, ChevronDown, CircleHelp, Hand, House, Map, Minus, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, ScanEye, Tag, Users, Warehouse, X } from 'lucide-react'
 import { useState } from 'react'
 import { cameraApi, isRevealing, type PersonOutfit, type StreetKinds, toggleRoof, useView } from '@/scene/camera'
 import { usePeoplePlan } from '@/scene/People'
@@ -138,6 +138,8 @@ const WOMAN: [PersonOutfit, string, string][] = [
   ['w-satinLace', t('Satin and lace set'), t('Woman: black satin long sleeve peplum blouse and mermaid maxi skirt edged in white lace')],
 ]
 
+const outfitOf = (o: PersonOutfit) => [...OUTFITS, ...WOMAN].find(([k]) => k === o) ?? OUTFITS[0]
+
 const STREET_ROWS: [keyof StreetKinds, string][] = [
   ['cars', t('Passing cars')],
   ['walkers', t('Pedestrians and dog walkers')],
@@ -160,12 +162,14 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
   const street = useView((s) => s.street)
   const setStreet = useView((s) => s.setStreet)
   const { plan, level } = usePeoplePlan()
+  // whose outfit list is open (one at a time; closed at first, the list is long)
+  const [picking, setPicking] = useState<number | null>(null)
   const nameOf = (id: string) => level?.rooms.find((r) => r.id === id)?.name
   const names = (plan?.active ?? []).map((id) => nameOf(id) && (plan?.desk.includes(id) ? t('{room} (at the computer)', { room: nameOf(id)! }) : plan?.sink === id ? t('{room} (washing dishes)', { room: nameOf(id)! }) : nameOf(id))).filter(Boolean)
   const litNames = (plan?.lit ?? []).map(nameOf).filter(Boolean)
   const seg = (on: boolean) => `min-h-9 flex-1 rounded-lg text-[12.5px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
   return (
-    <div className="glass absolute right-[52px] top-0 grid w-[280px] gap-3 rounded-2xl p-4" id="people-panel">
+    <div className="glass absolute right-[52px] top-0 grid max-h-[calc(100dvh-170px)] w-[280px] gap-3 overflow-y-auto rounded-2xl p-4" id="people-panel">
       <div className="flex items-center justify-between">
         <p className="text-[13px] font-semibold">{t('People')}</p>
         <button type="button" onClick={onClose} className="grid size-7 place-items-center rounded-lg text-ink-3 hover:bg-surface-2" title={t('Close')}>
@@ -214,33 +218,48 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
         {family && <p className="text-[11px] leading-relaxed text-ink-3">{t('Revealing outfits are unavailable while family friendly is on.')}</p>}
         {Array.from({ length: residents }, (_, i) => (
           <div key={i} className="grid gap-1">
-            <span className="truncate text-[11.5px] text-ink-3">{t('Person {n}', { n: i + 1 })}</span>
-            <div className="flex gap-1.5">
-              {OUTFITS.map(([k, label, full]) => (
-                <button key={k} type="button" id={`outfit-${i}-${k}`} title={full} className={`${seg(outfits[i] === k)} truncate px-1`} onClick={() => setOutfit(i, k)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-            <span className="truncate text-[11px] text-ink-3">{t('Realistic woman')}</span>
-            <div className="grid grid-cols-4 gap-1.5">
-              {WOMAN.map(([k, label, full]) => {
-                const off = family && isRevealing(k)
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    id={`outfit-${i}-${k}`}
-                    title={off ? t('{outfit} (unavailable in family friendly mode)', { outfit: full }) : full}
-                    disabled={off}
-                    className={`${seg(outfits[i] === k)} truncate px-1 ${off ? 'cursor-not-allowed opacity-35' : ''}`}
-                    onClick={() => setOutfit(i, k)}
-                  >
-                    {label}
-                  </button>
-                )
-              })}
-            </div>
+            <button
+              type="button"
+              id={`outfit-open-${i}`}
+              aria-expanded={picking === i}
+              title={outfitOf(outfits[i])[2]}
+              className="flex min-h-9 items-center gap-2 rounded-lg bg-surface-2 px-3 text-[12.5px] text-ink-2 hover:text-ink"
+              onClick={() => setPicking(picking === i ? null : i)}
+            >
+              <span className="shrink-0 text-ink-3">{t('Person {n}', { n: i + 1 })}</span>
+              <span className="min-w-0 flex-1 truncate text-right font-semibold">{outfitOf(outfits[i])[1]}</span>
+              <ChevronDown size={14} className={`shrink-0 transition-transform ${picking === i ? 'rotate-180' : ''}`} />
+            </button>
+            {picking === i && (
+              <div className="grid max-h-60 gap-1.5 overflow-y-auto pr-1">
+                <div className="flex gap-1.5">
+                  {OUTFITS.map(([k, label, full]) => (
+                    <button key={k} type="button" id={`outfit-${i}-${k}`} title={full} className={`${seg(outfits[i] === k)} truncate px-1`} onClick={() => setOutfit(i, k)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <span className="truncate text-[11px] text-ink-3">{t('Realistic woman')}</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {WOMAN.map(([k, label, full]) => {
+                    const off = family && isRevealing(k)
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        id={`outfit-${i}-${k}`}
+                        title={off ? t('{outfit} (unavailable in family friendly mode)', { outfit: full }) : full}
+                        disabled={off}
+                        className={`${seg(outfits[i] === k)} truncate px-1 ${off ? 'cursor-not-allowed opacity-35' : ''}`}
+                        onClick={() => setOutfit(i, k)}
+                      >
+                        {label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -252,11 +271,17 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
           {litNames.length ? ` · ${t('lights on: {rooms}', { rooms: litNames.join(', ') })}` : ''}
         </p>
       )}
-      <p className="text-[11px] leading-relaxed text-ink-3">
+      <details className="text-[11px] leading-relaxed text-ink-3">
+        <summary className="cursor-pointer text-[12px] text-ink-2">{t('How it works')}</summary>
         {t(
-          'With the alarm set to Away everyone is out; set to Night (or with no motion between 23:00 and 07:00) everyone is in bed. Someone is in every room with motion or a light just turned on (20 min) and leaves when the light goes off. Someone sits at a computer that is on (Ping). With activity in more rooms at once the number of people grows up to 3. Shown in view mode.',
+          'With the alarm set to Away everyone is out; set to Night (or with no motion between 23:00 and 07:00) everyone is in bed. Someone is in every room with motion or a light just turned on (20 min) and leaves when the light goes off. Someone sits at a computer that is on (Ping). With activity in more rooms than people, the newest rooms come first. Shown in view mode.',
         )}
-      </p>
+        <span className="mt-2 block">
+          {t(
+            'On a plan with a road a car passes now and then; pedestrians and people walking a dog on a leash use the sidewalk; children play at the playground during the day. Less at night, no children in the rain. What you turn off disappears at once.',
+          )}
+        </span>
+      </details>
       <div className="grid gap-2 border-t border-line pt-3" id="street-panel">
         <span className="text-[12px] font-semibold text-ink-2">{t('Outside')}</span>
         {STREET_ROWS.map(([k, label]) => (
@@ -275,11 +300,6 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
             </button>
           </div>
         ))}
-        <p className="text-[11px] leading-relaxed text-ink-3">
-          {t(
-            'On a plan with a road a car passes now and then; pedestrians and people walking a dog on a leash use the sidewalk; children play at the playground during the day. Less at night, no children in the rain. What you turn off disappears at once.',
-          )}
-        </p>
       </div>
     </div>
   )

@@ -3,13 +3,13 @@ import { bindingsOf, headboardSource, itemLightIds } from './bindings'
 import { isActive } from '@/ha/derive'
 import { CATALOG, sizeOf } from './catalog'
 import { counterSink } from './counter'
-import { APERTURE_INSET, besideDoor, doorSides, exteriorSide, frontDoor, inRoom, isOutdoor, rectsOf, roomAt } from './geometry'
+import { APERTURE_INSET, besideDoor, doorSides, exteriorSide, frontDoor, inRoom, isOutdoor, isStreetSurface, rectsOf, roomAt } from './geometry'
 import { buildPetGrid, findPath, gridRoom, isFree, nearestFree, type PetGrid } from './pets'
 import type { Item, ItemKind, Level, Room } from './types'
 
 /*
- * People in the house, following the modes: a person is wherever motion was detected; there can be 2-3 people, reasoned
- * from the sensors (motion in both the bathroom and the kitchen means at least 2 people). At night they lie in bed; when
+ * People in the house, following the modes: a person is wherever motion was detected; there are as many people as the household, placed
+ * from the sensors. At night they lie in bed; when
  * away they are outside the house.
  *
  * Pure logic (independent of the scene, testable): motion state of the rooms, mode, number of people, each person's target
@@ -138,6 +138,7 @@ export function roomSignals(level: Level, entities: Entities, registry: HaRegist
   // Position and time of the most recently switched on lamp in each room (to choose where the person sits)
   const anchors = new Map<string, { at: number; x: number; z: number }>()
   const add = (roomId: string, at: number, strong: boolean, since = at) => {
+    if (street.has(roomId)) return
     const cur = out.get(roomId)
     out.set(roomId, { roomId, at: Math.max(cur?.at ?? 0, at), strong: Boolean(cur?.strong) || strong, since: Math.min(cur?.since ?? Infinity, since) })
   }
@@ -145,6 +146,10 @@ export function roomSignals(level: Level, entities: Entities, registry: HaRegist
   const changedAt = (id: string) => Date.parse(entities[id]?.last_changed ?? '') || 0
   // Lights of the rooms: room -> entities
   const lights = new Map<string, Set<string>>()
+  // what a camera or a street lamp sees on a road, sidewalk or parking area is passers-by, not the household
+  const street = new Set(level.rooms.filter(isStreetSurface).map((r) => r.id))
+  // a parking spot sensor bound to a car sees the car, not a person
+  const cars = new Set(level.items.filter((i) => i.kind === 'car').flatMap(bindingsOf))
   const seen = new Set<string>()
   for (const it of level.items) {
     const ids = itemLightIds(it)
@@ -184,7 +189,7 @@ export function roomSignals(level: Level, entities: Entities, registry: HaRegist
   }
   for (const e of Object.values(entities)) {
     if (!e.entity_id.startsWith('binary_sensor.') || !PRESENCE.includes(String(e.attributes.device_class))) continue
-    if (e.state !== 'on' && e.state !== 'off') continue
+    if (cars.has(e.entity_id) || (e.state !== 'on' && e.state !== 'off')) continue
     const changed = changedAt(e.entity_id)
     if (e.state === 'off' && now - changed > HOLD_MS) continue
     const room = sensorRoom(level, registry, e.entity_id)
@@ -476,7 +481,7 @@ export function touchSpots(level: Level, entities: Entities, now: number): Spot[
       continue
     }
     const room = roomAt(level.rooms, it.x, it.z)
-    if (!room) continue
+    if (!room || isStreetSurface(room)) continue
     // Ceiling light: the room's wall switch
     const target = CEILING_LIGHTS.includes(it.kind) ? itemsIn(level, room).find((i) => i.kind === 'wallSwitch') : it
     if (!target) continue
@@ -1013,8 +1018,8 @@ export function planPeople({ level, entities, registry, alarm, now, residents, f
   const active = [...desk, ...(sink ? [sink] : []), ...moved]
   const lit = signals.filter((s) => !s.strong && !desk.includes(s.roomId)).map((s) => s.roomId)
   const mode = peopleMode(alarm, now, active.length > 0)
-  // Every room with motion at the same time and every computer on is at least one person: more than the household (guests) up to 3 or the household size
-  const count = mode === 'away' ? residents : Math.min(Math.max(3, residents), Math.max(residents, desks.length + moved.length + (sink ? 1 : 0)))
+  // The household is everyone, the realistic woman included: with motion in more rooms than people, the newest rooms get them
+  const count = residents
   if (mode === 'away' || !level.rooms.length) return { mode, count, active, lit, desk, sink: null, spots: outsideSpots(level, count) }
   const used = new Set<string>()
   const spots: Spot[] = []

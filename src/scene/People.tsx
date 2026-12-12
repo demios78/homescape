@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { play } from '@/audio/engine'
 import { stepAt } from '@/audio/floor'
 import { passDoors } from './doorTraffic'
@@ -513,11 +513,19 @@ function TubCandles({ level }: { level: Level }) {
   )
 }
 
+/**
+ * Where everyone was when the people were hidden: shown again in the same scene and plan they go on from there (a fresh
+ * start dealt the spots out anew, so whoever stood somewhere changed on every Hide and Show).
+ */
+let kept: { walkers: (Walker | null)[]; scene: THREE.Scene; levels: Level[] } | null = null
+
 function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   const outfits = useView((s) => s.outfits)
-  const wi = outfits.slice(0, MAX).findIndex(isWoman)
-  const base = useBaseModule(wi >= 0)
+  const residents = useView((s) => s.residents)
   const tour = useTour((s) => s.step)
+  // only someone of the household (the routine tour takes her from any slot)
+  const wi = outfits.slice(0, tour ? MAX : residents).findIndex(isWoman)
+  const base = useBaseModule(wi >= 0)
   const tourNightPick = useTour((s) => s.night)
   const family = useView((s) => s.family)
   // family friendly: a revealing night dress picked in the tour becomes pajamas
@@ -575,6 +583,15 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   useAmbient(true)
   const stored = useLayout((s) => s.layout?.levels) ?? NO_LEVELS
   const levels = useMemo(() => (stored.length ? stored : [level]), [stored, level])
+  const scene = useThree((s) => s.scene)
+  useLayoutEffect(() => {
+    const ws = walkers.current
+    if (kept && kept.scene === scene && kept.levels === stored && !ws.some(Boolean)) kept.walkers.forEach((w, i) => void (ws[i] = w))
+    kept = null
+    return () => {
+      kept = { walkers: [...ws], scene, levels: stored }
+    }
+  }, [scene, stored])
   // the level the plan's spots are on (the routine tour may plan her on the next routine's floor)
   const goal = levels.find((l) => l.id === plan.levelId) ?? level
   const elevation = (id: string) => levels.find((l) => l.id === id)?.elevation ?? 0
