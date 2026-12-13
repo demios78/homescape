@@ -586,10 +586,29 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.03, 0.04), lipSeam * 0.75)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.34, lip);')
 }
 const EYE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2 })
-const BROW = new THREE.MeshStandardMaterial({ color: '#2e1f17', roughness: 0.9, side: THREE.DoubleSide })
 const LASH = new THREE.MeshStandardMaterial({ color: '#1a1210', roughness: 0.8, side: THREE.DoubleSide })
 const SHADOW = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.18, depthWrite: false })
-let hairMat: THREE.MeshStandardMaterial | null = null
+/**
+ * Hair and brows by household slot (about the casual looks' hair, humanModel.ts > LOOKS): brown, blonde, red, black.
+ * `light` lifts the hair color over the gray strand texture it is multiplied with.
+ */
+const HAIRS = [
+  { hair: '#7a5640', light: 1, brow: '#2e1f17' },
+  { hair: '#e6bd78', light: 2, brow: '#7d5c38' },
+  { hair: '#b84f24', light: 1.5, brow: '#5a2a16' },
+  { hair: '#2b2625', light: 1, brow: '#14100f' },
+]
+const hairMats: { hair: THREE.MeshStandardMaterial; brow: THREE.MeshStandardMaterial }[] = []
+let strands: THREE.Texture | null = null
+function hairMaterials(slot: number) {
+  const k = slot % HAIRS.length
+  const c = HAIRS[k]
+  strands ??= strandTexture()
+  return (hairMats[k] ??= {
+    hair: new THREE.MeshStandardMaterial({ color: new THREE.Color(c.hair).multiplyScalar(c.light), map: strands, roughness: 0.48, side: THREE.DoubleSide }),
+    brow: new THREE.MeshStandardMaterial({ color: c.brow, roughness: 0.9, side: THREE.DoubleSide }),
+  })
+}
 
 /* ---------- skeletons ---------- */
 
@@ -700,7 +719,7 @@ interface Base {
   kneesAt: THREE.Vector3
 }
 
-function build(): Base {
+function build(slot: number): Base {
   const refs = skeleton(BASE_DIMS)
   const { root, hips, spine, chest, neck, head, thigh, knee, foot, arm, elbow, hand } = refs
   // bind pose: the mesh's T-pose
@@ -741,7 +760,7 @@ function build(): Base {
   const target = headTarget(geo)
   const eyes = [MESH.Eye_L, MESH.Eye_R].map((m) => eye(decode(m)))
   const centers = eyes.map((g) => g.boundingBox!.getCenter(new THREE.Vector3()))
-  hairMat ??= new THREE.MeshStandardMaterial({ color: '#7a5640', map: strandTexture(), roughness: 0.48, side: THREE.DoubleSide })
+  const hairy = hairMaterials(slot)
   const lash = lashes(
     target,
     eyes.map((g) => new THREE.Mesh(g, EYE)),
@@ -749,9 +768,9 @@ function build(): Base {
   )
   const parts: [THREE.BufferGeometry, THREE.Material][] = [
     ...eyes.map((g) => [g, EYE] as [THREE.BufferGeometry, THREE.Material]),
-    [brows(target, centers), BROW],
+    [brows(target, centers), hairy.brow],
     [lash, LASH],
-    [hair(target), hairMat],
+    [hair(target), hairy.hair],
   ]
   for (const [g, m] of parts) {
     g.applyMatrix4(toHead)
@@ -1482,8 +1501,8 @@ function enableClipping(gl: THREE.WebGLRenderer) {
   gl.localClippingEnabled = true
 }
 
-export function BaseHuman({ register, outfit = 'crop', slippers = true }: { register: (r: HumanRefs | null) => void; outfit?: Outfit | null; slippers?: boolean }) {
-  const base = useMemo(() => build(), [])
+export function BaseHuman({ register, outfit = 'crop', slippers = true, slot = 0 }: { register: (r: HumanRefs | null) => void; outfit?: Outfit | null; slippers?: boolean; slot?: number }) {
+  const base = useMemo(() => build(slot), [slot])
   // the plane hiding her under the blanket is a local clipping plane
   const gl = useThree((s) => s.gl)
   useEffect(() => enableClipping(gl), [gl])

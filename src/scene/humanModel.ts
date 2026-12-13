@@ -57,9 +57,9 @@ export interface Look {
 /** The household: four people in casual modern clothes (slightly cool colors). */
 export const LOOKS: Look[] = [
   { skin: '#f0c6a6', hair: '#6a4430', hairStyle: 'bun', accent: '#5b8fab', top: '#d9b04f', topStyle: 'sweater', pants: '#7f9dc4', jeans: true, shoes: '#f3f2ee', sole: '#e3ddd0', eyes: '#4a3526', blanket: '#d6e2f2', build: 0.92 },
-  { skin: '#ddb08e', hair: '#4b3326', hairStyle: 'ponytail', accent: '#7c70a8', top: '#4f7c99', topStyle: 'hoodie', pants: '#2d3039', jeans: false, shoes: '#f5f5f5', sole: '#cfd2da', eyes: '#3b2b20', blanket: '#e6dcef', build: 0.94 },
+  { skin: '#ddb08e', hair: '#d3a763', hairStyle: 'ponytail', accent: '#7c70a8', top: '#4f7c99', topStyle: 'hoodie', pants: '#2d3039', jeans: false, shoes: '#f5f5f5', sole: '#cfd2da', eyes: '#3b2b20', blanket: '#e6dcef', build: 0.94 },
   { skin: '#f1ccb0', hair: '#c0642f', hairStyle: 'spiky', accent: '#e3b04a', top: '#2f4566', topStyle: 'tee', pants: '#c6b08a', jeans: false, shoes: '#6b4a35', sole: '#efe8da', eyes: '#41603a', blanket: '#d5e5ee', build: 1.06 },
-  { skin: '#b98262', hair: '#3a281d', hairStyle: 'tousled', accent: '#d65f4a', top: '#efeae0', topStyle: 'tee', overshirt: '#687a3e', pants: '#3d5068', jeans: true, shoes: '#2d2f36', sole: '#f0f0f0', eyes: '#2f2219', blanket: '#e5edd8', build: 1 },
+  { skin: '#b98262', hair: '#1f1a19', hairStyle: 'tousled', accent: '#d65f4a', top: '#efeae0', topStyle: 'tee', overshirt: '#687a3e', pants: '#3d5068', jeans: true, shoes: '#2d2f36', sole: '#f0f0f0', eyes: '#2f2219', blanket: '#e5edd8', build: 1 },
 ]
 
 /**

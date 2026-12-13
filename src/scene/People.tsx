@@ -1255,7 +1255,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     <>
       {LOOKS.slice(0, MAX).map((look, i) =>
         isWoman(outfits[i]) && base ? (
-          <base.BaseHuman key={`w${i}`} register={registers[i]} outfit={i === wi ? wearing : garment(outfits[i])} slippers={slippers} />
+          <base.BaseHuman key={`w${i}`} register={registers[i]} outfit={i === wi ? wearing : garment(outfits[i])} slippers={slippers} slot={i} />
         ) : (
           <Human key={i} look={outfits[i] === 'gown' ? GOWN_LOOK : outfits[i] === 'suit' ? SUIT_LOOK : look} register={registers[i]} />
         ),
