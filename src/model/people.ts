@@ -365,7 +365,7 @@ function outsideSpots(level: Level, n: number): Spot[] {
  * switched on, the nearest seat within 1.6 m of it (desk lamp: the desk's chair, floor lamp: the armchair next to it);
  * else a seat, then in front of the counter / washbasin, else the middle.
  */
-function activeSpot(level: Level, room: Room, used: Set<string>, anchor?: { x: number; z: number }, turn = 0, entities?: Entities): Spot {
+function activeSpot(level: Level, room: Room, used: Set<string>, anchor?: { x: number; z: number }, turn = 0, entities?: Entities, noSink = false): Spot {
   const wc = toiletSpots(level, room).find((s) => !used.has(key(s)))
   if (wc) return wc
   // With the TV on, the person in the room sits facing it
@@ -377,7 +377,12 @@ function activeSpot(level: Level, room: Room, used: Set<string>, anchor?: { x: n
   // spot. Work spots first in kitchens and bathrooms, seats first in other rooms.
   const work = workSpots(level, room)
   const pool = (work.length ? [...work, ...seats(level, room), ...browseSpots(level, room)] : [...seats(level, room), ...browseSpots(level, room), ...work]).filter((s) => !used.has(key(s)))
-  if (pool.length) return pool[turn % pool.length]
+  if (pool.length) {
+    const s = pool[turn % pool.length]
+    if (!noSink || s.use !== 'sink') return s
+    const rest = pool.filter((p) => p.use !== 'sink')
+    if (rest.length) return rest[turn % rest.length]
+  }
   const c = centre(room)
   let k = 0
   while (used.has(key({ ...c, x: c.x + k * 0.5 }))) k++
@@ -633,7 +638,12 @@ function roamSpots(level: Level, entities: Entities, now: number, lit: string[])
 }
 
 /** Current spot of idle person k: the turn (ROAM_MS) is offset per person; a weighted spot that is not taken */
-function roamSpot(cands: { s: Spot; w: number }[], used: Set<string>, k: number, now: number): Spot | null {
+function roamSpot(cands: { s: Spot; w: number }[], used: Set<string>, k: number, now: number, noSink = false): Spot | null {
+  // only whoever would be at the sink goes elsewhere, the others keep their spots
+  const s = pickRoam(cands, used, k, now)
+  return noSink && s?.use === 'sink' ? pickRoam(cands.filter((c) => c.s.use !== 'sink'), used, k, now) : s
+}
+function pickRoam(cands: { s: Spot; w: number }[], used: Set<string>, k: number, now: number): Spot | null {
   const free = cands.filter((c) => !used.has(key(c.s)))
   if (!free.length) return null
   const slot = Math.floor((now + k * 73_000) / ROAM_MS)
@@ -657,6 +667,8 @@ export interface PeopleInput {
   residents: number
   /** The faucets run (the water meter's flow is in the sink range, scene/kit/water.ts > useWaterRunning) */
   faucet?: boolean
+  /** Someone just washed at a sink: nobody is sent to one for a while (scene/kit/water.ts > useSinkUse) */
+  noSink?: boolean
 }
 
 /** Kitchen-like rooms: a sink there is for dishes (a laundry room's utility sink comes after) */
@@ -1005,7 +1017,7 @@ export function changeSpot(level: Level, bed: Spot): Spot {
 }
 
 /** Plan of the people: mode, how many, who is where. */
-export function planPeople({ level, entities, registry, alarm, now, residents, faucet }: PeopleInput): PeoplePlan {
+export function planPeople({ level, entities, registry, alarm, now, residents, faucet, noSink }: PeopleInput): PeoplePlan {
   const signals = roomSignals(level, entities, registry, now)
   const anchorOf = new Map(signals.map((s) => [s.roomId, s.anchor]))
   // Someone sits at a computer that is on: strong activity; that room's motion and light are the same person
@@ -1054,7 +1066,7 @@ export function planPeople({ level, entities, registry, alarm, now, residents, f
     if (t && !used.has(key(t))) return take(t)
     // The next spot by the time since the room's activity started (wandering)
     const turn = Math.max(0, Math.floor((now - (sinceOf.get(id) ?? now)) / WANDER_MS))
-    take(activeSpot(level, room, used, anchorOf.get(id), turn, entities))
+    take(activeSpot(level, room, used, anchorOf.get(id), turn, entities, noSink))
   }
   for (const id of moved) if (spots.length < count) visit(id)
   for (const t of spare) if (spots.length < count && !used.has(key(t))) take(t)
@@ -1071,7 +1083,7 @@ export function planPeople({ level, entities, registry, alarm, now, residents, f
   if (mode !== 'sleep') {
     const cands = roamSpots(level, entities, now, lit)
     for (let k = 0; spots.length < count && k < 8; k++) {
-      const s = roamSpot(cands, used, k, now)
+      const s = roamSpot(cands, used, k, now, noSink)
       if (!s) break
       take(s)
     }

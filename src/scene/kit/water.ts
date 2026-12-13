@@ -1,7 +1,10 @@
+import { useEffect } from 'react'
+import { create } from 'zustand'
 import type { HassEntity } from '@/ha/types'
 import { useHa } from '@/ha/store'
 import type { Layout } from '@/model/types'
 import { useLayout } from '@/model/layoutStore'
+import { useView } from '@/scene/camera'
 
 /*
  * Water use from a water meter item (waterMeter, e.g. a Flume): its main entity is today's total, an extra entity with a
@@ -73,9 +76,48 @@ export function useFlowOf(ids: string[]) {
   })
 }
 
-/** What runs now: sinks below SHOWER_FLOW, showers from it, nothing while no water flows */
-export function useWaterRunning(): 'none' | 'sink' | 'shower' {
+/** How long someone washes at a sink before they turn it off and do something else (s) */
+export const WASH_TIME = 5
+/** The faucets stop after this long when nobody got to wash (ms): people on the way, or none shown */
+const UNUSED_MS = 45_000
+const UNUSED_EMPTY_MS = 10_000
+/** How long nobody goes to a sink again after washing there (ms); longer than a person's turn at one spot (people.ts > ROAM_MS) */
+const SINK_REST_MS = 210_000
+
+/**
+ * The sinks' use: `washed`, whether someone finished washing during the current flow (a meter reports water long after a
+ * faucet closed, so the faucets stop then, not with the meter); `restUntil`, until when the plan sends nobody to a sink
+ */
+export const useSinkUse = create<{ washed: boolean; restUntil: number }>(() => ({ washed: false, restUntil: 0 }))
+
+/** Someone washed long enough; `faucets`: they came for the running water, which stops now */
+export const sinkDone = (faucets: boolean) => useSinkUse.setState((s) => ({ washed: s.washed || faucets, restUntil: Date.now() + SINK_REST_MS }))
+
+/** What the meter says: the sink range below SHOWER_FLOW, the shower range from it */
+function useFlowKind(): 'none' | 'sink' | 'shower' {
   const f = useWaterFlow()
   if (f == null || f <= 0.02) return 'none'
   return f < SHOWER_FLOW ? 'sink' : 'shower'
+}
+
+/** What runs now: sinks until someone has washed (WASH_TIME), showers as long as the water flows */
+export function useWaterRunning(): 'none' | 'sink' | 'shower' {
+  const kind = useFlowKind()
+  const washed = useSinkUse((s) => s.washed)
+  return kind === 'sink' && washed ? 'none' : kind
+}
+
+/** Once in App: every new flow in the sink range opens the faucets again, for a limited time also when nobody comes */
+export function useSinkWatch() {
+  const kind = useFlowKind()
+  const people = useView((s) => s.people)
+  useEffect(() => {
+    if (kind !== 'sink') return
+    const timer = window.setTimeout(() => useSinkUse.setState({ washed: true }), people ? UNUSED_MS : UNUSED_EMPTY_MS)
+    return () => window.clearTimeout(timer)
+  }, [kind, people])
+  // (ready for the next flow as soon as this one ends)
+  useEffect(() => {
+    if (kind !== 'sink') useSinkUse.setState({ washed: false })
+  }, [kind])
 }

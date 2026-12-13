@@ -6,7 +6,7 @@ import { passDoors } from './doorTraffic'
 import { useHa } from '@/ha/store'
 import { besideDoor, frontDoor, roomAt } from '@/model/geometry'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
-import { useWaterRunning } from './kit/water'
+import { sinkDone, useSinkUse, useWaterRunning, WASH_TIME } from './kit/water'
 import { bathSpots, changeSpot, dressingSpot, faucetSpots, hotTubSpots, planPeople, poolSpots, readSeat, routeAcross, routineSpot, stairMiddle, stairRise, swimChangeSpot, tourBed, type Activity, type Bath, type Climb, type PeoplePlan, type PoolSpots, type Pose, type Spot, type WayPoint } from '@/model/people'
 import type { Level } from '@/model/types'
 import * as THREE from 'three'
@@ -342,7 +342,7 @@ function step(w: Walker, dt: number, t: number, fast = 1): boolean {
 
 /*
  * The realistic woman (BaseHuman.tsx, loaded only when someone wears one of her outfits). While the faucets run she washes
- * her hands at the nearest faucet; while the shower runs she undresses into a towel in the bathroom, drops the towel at the
+ * her hands at the nearest faucet for a few seconds (kit/water.ts > WASH_TIME); while the shower runs she undresses into a towel in the bathroom, drops the towel at the
  * shower or tub and showers or soaks (shower and tub take turns when both exist); when the water stops she stands in her
  * towel for a while and dresses again. The plan's other people go on without her meanwhile.
  */
@@ -873,7 +873,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     }
     if (!R && !onFloor) return
     if (!R) {
-      if (water === 'sink' && faucets.length) go('wash', null, { ...near(faucets, (f) => f), activity: 'wash' })
+      if (water === 'sink' && faucets.length && (tour || !useSinkUse.getState().washed)) go('wash', null, { ...near(faucets, (f) => f), activity: 'wash' })
       // the pool: into a swimsuit first (in the tour also out of nightwear); at the pool edge into the water, at the hot tub
       // into it; done there: a towel on
       else if (want && !swimwear && (!nightwear || tour) && (w.target.use === 'lounger' || w.target.use === 'pool' || w.target.use === 'hotTub'))
@@ -962,7 +962,10 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         break
       case 'wash':
         if (water === 'shower' && baths.length) toBath()
-        else if (water !== 'sink') end()
+        else if (!tour && doing(w, 'wash', t) > WASH_TIME) {
+          sinkDone(true)
+          end()
+        } else if (water !== 'sink') end()
         break
       case 'change': {
         const done = changed('undress')
@@ -998,6 +1001,11 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     const t = state.clock.elapsedTime
     tickRoutine(t)
     const R = routine.current
+    // whoever washes at a sink turns it off after a moment and does something else (her routine does the same: tickRoutine)
+    if (!tour)
+      walkers.current.forEach((w, i) => {
+        if (w?.target.use === 'sink' && !(R && i === wi) && doing(w, 'wash', t) > WASH_TIME && Date.now() > useSinkUse.getState().restUntil) sinkDone(wi < 0)
+      })
     // her towel stays on until a routine takes it off (dressing, or at the water)
     const her = wi >= 0 ? walkers.current[wi] : null
     if (towelled.current && her && !her.path.length && (her.activity === 'dressOn' || her.activity === 'towelOff') && her.act > 0.5) towelled.current = false
@@ -1168,9 +1176,12 @@ export function usePeoplePlan() {
   const outfits = useView((s) => s.outfits)
   const woman = outfits.slice(0, residents).some(isWoman)
   const faucet = useWaterRunning() === 'sink' && !woman
+  const restUntil = useSinkUse((s) => s.restUntil)
+  // (the clock runs up to 15 s late, never early)
+  const noSink = !tour && now < restUntil
   const planned = useMemo(() => {
     if (!level) return null
-    const p = planPeople({ level, entities, registry, alarm, now: at, residents, faucet })
+    const p = planPeople({ level, entities, registry, alarm, now: at, residents, faucet, noSink })
     // a fresh light or motion would keep her up: the tour puts her in bed or in a chair itself
     // her other routines: the spot for each (routineSpot)
     // the pool: the lounger, the pool edge by the ladder, beside the hot tub
@@ -1184,7 +1195,7 @@ export function usePeoplePlan() {
     // her time at the pool in everyday life: her spot first, the others where the plan puts them
     const life = !tour && poolTime && p.mode === 'home' ? poolSeat(poolTime) : null
     return life ? { ...p, spots: [life, ...p.spots.filter((s) => !same(s, life))].slice(0, Math.max(1, p.spots.length)) } : p
-  }, [level, entities, registry, alarm, at, now, residents, faucet, tour, poolTime])
+  }, [level, entities, registry, alarm, at, now, residents, faucet, noSink, tour, poolTime])
   const plan = useMemo(() => (planned && level ? { ...planned, levelId: level.id } : planned), [planned, level])
   return { plan, level: viewed }
 }

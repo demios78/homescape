@@ -14,6 +14,7 @@ import { generateLayout } from '@/model/generate'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
 import { cameraApi, toggleRoof, useView } from '@/scene/camera'
+import { useSinkWatch } from '@/scene/kit/water'
 import { autoCameraDebug, autoCameraTimes, useAutoCamera } from '@/ui/autoCamera'
 import { startSaver, useSaver, useScreenSaver } from '@/ui/screenSaver'
 import { useNight } from '@/scene/useNight'
@@ -458,6 +459,7 @@ export default function App() {
   useAutoLayout()
   useShortcuts()
   useAutoCamera()
+  useSinkWatch()
   useScreenSaver()
   useFirstHint()
   usePlacementInput()
