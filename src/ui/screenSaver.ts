@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { useLayout } from '@/model/layoutStore'
-import { homeFlight, resizeHold, useView } from '@/scene/camera'
+import { homeFlight, useView } from '@/scene/camera'
 import { useTour } from '@/scene/tour'
 import { fullscreenButton, isFullscreen, isIOS, isStandalone } from './fullscreen'
 import { useQuick } from './quickState'
@@ -118,8 +118,6 @@ function leaveFullscreen() {
 
 export function stopSaver() {
   if (!useView.getState().saver) return
-  // leaving fullscreen resizes the window, which would frame the whole home over the restored view (CameraRig)
-  resizeHold.until = performance.now() + 2000
   useView.setState({ saver: false })
   leaveFullscreen()
 }

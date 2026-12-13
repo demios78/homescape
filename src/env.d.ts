@@ -59,7 +59,7 @@ interface Window {
      * Auto camera (ui/autoCamera.ts): what it shows, whom it follows, moves made, the last one (item or room, floor, the
      * change behind it), why the latest wait; `times` (ms) shortens its waits for a test
      */
-    autoCamera: (times?: Partial<Record<'pause' | 'shot' | 'idle' | 'still' | 'other' | 'rest', number>>) => { mode: 'home' | 'shot' | 'her' | 'other' | 'house'; following: string | null; moves: number; last: null | { kind: string; id: string; levelId: string; why: string; at: number }; skipped: string }
+    autoCamera: (times?: Partial<Record<'pause' | 'shot' | 'still' | 'other' | 'rest', number>>) => { mode: 'home' | 'shot' | 'her' | 'other' | 'house'; following: string | null; moves: number; last: null | { kind: string; id: string; levelId: string; why: string; at: number }; skipped: string }
     /**
      * Screen saver (ui/screenSaver.ts): running or not and what the camera shows (as in autoCamera); `times` (seconds, idle
      * in minutes; not stored) shortens it, `start` starts it like the idle timer does

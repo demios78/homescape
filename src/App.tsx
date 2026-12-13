@@ -16,7 +16,6 @@ import { usePlacement } from '@/model/placement'
 import { cameraApi, toggleRoof, useView } from '@/scene/camera'
 import { autoCameraDebug, autoCameraTimes, useAutoCamera } from '@/ui/autoCamera'
 import { startSaver, useSaver, useScreenSaver } from '@/ui/screenSaver'
-import { usePersonFollow } from '@/ui/personFollow'
 import { useNight } from '@/scene/useNight'
 import { kick } from '@/scene/frame'
 import BuildBar from '@/ui/BuildBar'
@@ -460,7 +459,6 @@ export default function App() {
   useShortcuts()
   useAutoCamera()
   useScreenSaver()
-  usePersonFollow()
   useFirstHint()
   usePlacementInput()
 

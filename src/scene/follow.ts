@@ -2,23 +2,26 @@ import type { BufferGeometry } from 'three'
 import { nearbyMeshes } from '@/dev/sceneProbe'
 import type { SightJob, SightResult } from '@/dev/sightWorker'
 import type { Pose } from '@/model/people'
-import { cameraApi, useView } from './camera'
+import { cameraApi, useView, type CameraEase, type CameraGoal } from './camera'
 import type { peopleDebug } from './People'
 
 /*
- * Following a person with the camera (the routine tour's "Keep her centered" and the People panel's Follow): a level view
- * of their front, eased; when furniture hides their head the camera swings clockwise to the first angle that shows it (a
- * sight test in a worker, dev/sightWorker.ts), and back to their front once that is clear. When the person turns, tilts
- * or zooms the camera, their view becomes the baseline. Interior walls are low meanwhile so walls do not hide them (the
- * setting comes back when following stops; it is kept in storage, so a reload while following restores it). Off the
- * viewed floor (hurrying to the stairs) the camera waits at the stairs they will appear on. The auto camera
- * (ui/autoCamera.ts) also follows pets, the robot vacuum and street life with it.
+ * Following someone with the camera: where the camera should be to see them (`follower`). The auto camera
+ * (ui/autoCamera.ts: the realistic woman, and whatever else moves) and the routine tour's "Keep her centered"
+ * (`startFollow`) use it; cameraApi.steer does the moving.
+ *
+ * The view keeps its compass angle while they walk and turn. It changes only when furniture really hides their head (a
+ * sight test in a worker, dev/sightWorker.ts, failing twice in a row): to the nearest angle that shows it, or nearer; and
+ * once they have settled somewhere with their back to the camera: to the nearest angle that shows their face. Small
+ * movements stay inside a dead zone. When the person turns, tilts or zooms the camera, their view is kept instead.
+ * Interior walls are low meanwhile (holdWalls). Off the viewed floor (hurrying to the stairs) the camera waits at the
+ * stairs they will appear on.
  */
 
 /** A followed person (People.tsx > peopleDebug) */
 export type Person = (typeof peopleDebug)['persons'][number]
 /** Anything that can be followed; `eye` and `head` (m above its y) when it is not a person */
-export type Followed = Pick<Person, 'x' | 'y' | 'z' | 'pose' | 'heading' | 'visible' | 'stairs'> & { eye?: number; head?: number }
+export type Followed = Pick<Person, 'x' | 'y' | 'z' | 'pose' | 'heading' | 'visible' | 'stairs'> & { walking?: boolean; eye?: number; head?: number }
 
 const WALLS_KEY = 'homescape-tour-walls'
 /** Camera distance while following her: she fills a third to a half of the screen's height */
@@ -27,30 +30,28 @@ const CLOSE = 4.6
 const TILT = Math.PI / 2 - (20 * Math.PI) / 180
 const EYE: Record<Pose, number> = { stand: 1.2, sit: 0.9, lie: 0.75 }
 const HEAD: Record<Pose, number> = { stand: 1.55, sit: 1.15, lie: 0.65 }
-/** How often the sight test runs (ms) and its clockwise step (degrees) */
+/** How often the sight test runs (ms), its step (radians), and the least time between two turns (ms) */
 const SIGHT_MS = 2000
-const SIGHT_STEP = 15
-/** Distances tried when no angle sees her head from the usual one */
+const SIGHT_STEP = Math.PI / 12
+const TURN_REST = 6000
+/** Distances tried when no angle nearby sees her head from the usual one */
 const NEARER = [CLOSE, 3.2, 2.2, 1.5]
-/** Time constant (s) of the move from where the camera looked to the person when following starts */
-const ARRIVE = 0.8
-/** Follow cameras running (one hands over to the next): the walls and camera limits come back when the last one stops */
-let running = 0
+/** They move this far (m) from the middle before the camera goes along */
+const DEAD_ZONE = 0.25
+/** Settled for this long (ms) with their back to the camera (farther than this from their front, radians): it goes around to their face */
+const SETTLED = 3000
+const BACK = 1.8
+const FACE = 1.05
+/** Low walls asked for by this many at once: they come back when the last one lets go */
+let holding = 0
 
-/**
- * A slow change of the view while following (the screen saver: nothing may stay put on the screen): added to the angle and
- * tilt (radians), times the distance, and how far beside and above its middle they are (m); `cut` jumps there at once
- */
-export type Sway = { turn: number; polar: number; zoom: number; side: number; up: number; cut?: boolean }
-
-/** Low interior walls until the returned function is called (the last release brings back the walls and camera limits) */
+/** Low interior walls until the returned function is called (kept in storage, so a reload meanwhile brings the setting back) */
 export function holdWalls(): () => void {
-  running++
+  holding++
   if (!localStorage.getItem(WALLS_KEY)) localStorage.setItem(WALLS_KEY, useView.getState().innerWalls)
   useView.getState().setInnerWalls('low')
   return () => {
-    if (--running > 0) return
-    cameraApi.endGlide()
+    if (--holding > 0) return
     const was = localStorage.getItem(WALLS_KEY)
     if (was) {
       useView.getState().setInnerWalls(was === 'low' ? 'low' : 'full')
@@ -59,120 +60,166 @@ export function holdWalls(): () => void {
   }
 }
 
+const turnBetween = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b))
+
+/** How the camera moves while following: gently at first, closer behind them once it has arrived; turns are slow */
+export const followEase = (age: number): CameraEase => ({ time: 0.4 + 0.6 * Math.exp(-age / 1500), turnTime: 1.3, turnSpeed: 0.6 })
+
 /**
- * Starts following `who()` every animation frame (`left()`: the width of a panel on the left to center beside; `tick`:
- * called with the person each frame; `view`: the first distance and polar angle, `sway` a slow change of the view). Returns the stop function.
+ * Follows `who()`: `goal(now)` every frame tells where the camera should be (null: nothing to see). `left()`: the width of
+ * a panel on the left to center beside; `tick`: called with them each frame; `dist`, `polar`: the first view.
  */
-export function startFollow<T extends Followed>(who: () => T | null | undefined, left: () => number = () => 0, tick?: (me: T) => void, view: { dist?: number; polar?: number; sway?: () => Sway } = {}): () => void {
-  const release = holdWalls()
-  let raf = 0
-  let last = performance.now()
+export function follower<T extends Followed>(who: () => T | null | undefined, opt: { left?: () => number; tick?: (me: T) => void; dist?: number; polar?: number } = {}) {
+  const base = { polar: opt.polar ?? TILT, dist: opt.dist ?? CLOSE }
+  let azimuth: number | null = null
+  let dist = base.dist
+  let anchor: { x: number; z: number } | null = null
+  /** The person chose the angle: it is not turned to their face */
+  let own = false
   let checked = 0
+  let turned = 0
+  let blocked = 0
+  let clearAgain = 0
+  let first = true
+  let stillSince = 0
+  let faced = false
   // the sight test runs in a worker; its answer (the first clear spot) is taken when it comes
   let asked = 0
+  let ignore = 0
+  type Spot = { azimuth: number; dist: number; kind: 'usual' | 'now' | 'face' | 'other' }
+  const answers = new Map<number, Spot[]>()
   // geometries the worker already has (each is sent once)
   const sent = new WeakSet<BufferGeometry>()
-  const answers = new Map<number, { offset: number; dist: number }[]>()
   const worker = new Worker(new URL('../dev/sightWorker.ts', import.meta.url), { type: 'module' })
   worker.onmessage = (e: MessageEvent<SightResult>) => {
     const spots = answers.get(e.data.id)
     answers.delete(e.data.id)
     const best = spots && e.data.clear >= 0 ? spots[e.data.clear] : null
-    // not while the person is moving the camera (their view wins)
-    if (best && !cameraApi.userMoving()) ({ offset, dist } = best)
-  }
-  // the view of her: TILT from her front at CLOSE until the person turns, tilts or zooms the camera; then their angle
-  // relative to her heading (radians), their polar angle and distance (turning following off and on resets it)
-  const base = { turn: 0, polar: view.polar ?? TILT, dist: view.dist ?? CLOSE }
-  let moving = false
-  // the sight test's answer: a further clockwise turn from that view (degrees) and the distance
-  let offset = 0
-  let dist = base.dist
-  // what is left of the way from where the camera looked at first: the target eases to them instead of jumping
-  let lag: [number, number, number] | null = null
-  const track = () => {
-    raf = requestAnimationFrame(track)
-    const me = who()
-    if (!me) return
-    tick?.(me)
+    // not while the person is moving the camera (their view wins), nor an answer about the view before that
+    if (!best || e.data.id <= ignore || cameraApi.userMoving()) return
     const now = performance.now()
-    const dt = Math.min(0.1, (now - last) / 1000)
-    last = now
-    // on the stairs her feet are above or below the viewed floor
-    const eye = (me.eye ?? EYE[me.pose]) + me.y
-    // she is centered between this panel and the right panel
-    const leftPx = left()
-    const soft = (x: number, y: number, z: number): [number, number, number] => {
-      if (!lag) {
-        const v = cameraApi.view()
-        lag = v ? [v.x - x, v.y - y, v.z - z] : [0, 0, 0]
-      }
-      const k = Math.exp(-dt / ARRIVE)
-      lag = [lag[0] * k, lag[1] * k, lag[2] * k]
-      return [x + lag[0], y + lag[1], z + lag[2]]
+    const take = () => {
+      azimuth = best.azimuth
+      dist = best.dist
+      blocked = clearAgain = 0
+      turned = now
     }
-    // off the viewed floor (hurrying to the stairs): the camera waits at the stairs she will appear on
-    if (!me.visible) {
-      if (me.stairs) cameraApi.glideTarget(...soft(me.stairs.x, me.stairs.y, me.stairs.z), leftPx)
-      if (view.sway && !view.sway().cut) cameraApi.drift(0.03 * dt)
-      return
-    }
-    // the person moving the camera: only the target follows her; once they let go, their view becomes the baseline
-    if (cameraApi.userMoving()) {
-      moving = true
-      cameraApi.glideTarget(...soft(me.x, eye, me.z), leftPx)
-      return
-    }
-    if (moving) {
-      moving = false
-      const o = cameraApi.orbit()
-      if (o) {
-        const turn = me.heading - o.azimuth
-        base.turn = Math.atan2(Math.sin(turn), Math.cos(turn))
-        base.polar = o.polar
-        base.dist = o.distance
-        offset = 0
-        dist = o.distance
-        checked = 0
-      }
-    }
-    // every two seconds: the smallest clockwise turn from her front that sees her head (the glide eases to it)
-    if (now - checked > SIGHT_MS) {
-      checked = now
-      const head: [number, number, number] = [me.x, (me.head ?? HEAD[me.pose]) + me.y, me.z]
-      // the lines from each camera spot to her head, best first: clockwise from her front, then nearer (in a small room
-      // no angle may clear the furniture from afar); the worker tests them and answers with the first clear one
-      const spots: { offset: number; dist: number }[] = []
-      const lines: number[] = []
-      // at the chosen distance and tilt (the camera's height from the polar angle), then the nearer ones
-      const far = Math.max(base.dist, CLOSE)
-      for (const d of [base.dist, ...NEARER.filter((n) => n < base.dist - 0.3)]) {
-        // from where the camera really is: shifted sideways along its right vector (cos a, 0, -sin a) by the focal offset
-        const side = cameraApi.glideSide(d, leftPx)
-        const flat = d * Math.sin(base.polar)
-        const y = eye + d * Math.cos(base.polar)
-        for (let o = 0; o < 360; o += SIGHT_STEP) {
-          const a = me.heading - base.turn - (o * Math.PI) / 180
-          spots.push({ offset: o, dist: d })
-          lines.push(me.x + Math.sin(a) * flat + Math.cos(a) * side, y, me.z + Math.cos(a) * flat - Math.sin(a) * side, ...head)
-        }
-      }
-      // only meshes near the lines can block them: within the farthest camera spot (its distance and sideways shift)
-      const { geos, meshes } = nearbyMeshes(head, Math.hypot(far, cameraApi.glideSide(far, leftPx)) + 0.5, sent)
-      const job: SightJob = { id: ++asked, geos, meshes, lines: new Float32Array(lines), near: 0.3 }
-      answers.set(job.id, spots)
-      worker.postMessage(job, [meshes.buffer, job.lines.buffer, ...geos.map((g) => g.tris.buffer)])
-    }
-    const az = me.heading - base.turn - (offset * Math.PI) / 180
-    if (!view.sway) return cameraApi.glide(...soft(me.x, eye, me.z), az, base.polar, dist, dt, leftPx)
-    const s = view.sway()
-    const a = az + s.turn
-    cameraApi.glide(...soft(me.x + Math.cos(a) * s.side, eye + s.up, me.z - Math.sin(a) * s.side), a, base.polar + s.polar, dist * s.zoom, s.cut ? Infinity : dt, leftPx)
+    if (best.kind === 'face') {
+      faced = true
+      take()
+    } else if (best.kind === 'now') blocked = clearAgain = 0
+    else if (best.kind === 'usual') {
+      // back to the usual distance once it has been clear for a while
+      blocked = 0
+      if (dist !== best.dist && ++clearAgain >= 3) take()
+    } else if (first || (++blocked >= 2 && now - turned > TURN_REST)) take()
+    first = false
   }
-  track()
+
+  const look = (me: T, now: number, eye: number, leftPx: number) => {
+    const here = azimuth ?? 0
+    const head: [number, number, number] = [me.x, (me.head ?? HEAD[me.pose]) + me.y, me.z]
+    const spots: Spot[] = []
+    const around = (d: number, from: number, to: number) => {
+      for (let o = from; o <= to + 1e-6; o += SIGHT_STEP) for (const side of o > 0 ? [1, -1] : [1]) spots.push({ azimuth: here + side * o, dist: d, kind: 'other' })
+    }
+    const away = turnBetween(here, me.heading)
+    if (me.walking === false && !own && !faced && Math.abs(away) > BACK && (first || (now - stillSince > SETTLED && now - turned > TURN_REST))) {
+      // the nearest angle that shows their face first, then nearer to their front
+      for (let o = FACE; o >= -FACE; o -= SIGHT_STEP) spots.push({ azimuth: me.heading + Math.sign(away) * o, dist: base.dist, kind: 'face' })
+    }
+    // the view as it is, at the usual distance or as near as it is now; then the smallest change that sees their head
+    spots.push({ azimuth: here, dist: base.dist, kind: 'usual' })
+    if (dist !== base.dist) spots.push({ azimuth: here, dist, kind: 'now' })
+    const near = NEARER.filter((n) => n < base.dist - 0.3)
+    around(base.dist, SIGHT_STEP, Math.PI / 2)
+    for (const d of near) around(d, 0, Math.PI / 2)
+    around(base.dist, Math.PI / 2 + SIGHT_STEP, Math.PI)
+    for (const d of near) around(d, Math.PI / 2 + SIGHT_STEP, Math.PI)
+    // from where the camera really is: shifted sideways along its right vector (cos a, 0, -sin a) by the focal offset
+    const lines: number[] = []
+    for (const s of spots) {
+      const side = cameraApi.sideShift(s.dist, leftPx)
+      const flat = s.dist * Math.sin(base.polar)
+      lines.push(me.x + Math.sin(s.azimuth) * flat + Math.cos(s.azimuth) * side, eye + s.dist * Math.cos(base.polar), me.z + Math.cos(s.azimuth) * flat - Math.sin(s.azimuth) * side, ...head)
+    }
+    // only meshes near the lines can block them: within the farthest camera spot (its distance and sideways shift)
+    const far = Math.max(base.dist, CLOSE)
+    const { geos, meshes } = nearbyMeshes(head, Math.hypot(far, cameraApi.sideShift(far, leftPx)) + 0.5, sent)
+    const job: SightJob = { id: ++asked, geos, meshes, lines: new Float32Array(lines), near: 0.3 }
+    answers.set(job.id, spots)
+    worker.postMessage(job, [meshes.buffer, job.lines.buffer, ...geos.map((g) => g.tris.buffer)])
+  }
+
+  return {
+    goal: (now: number): CameraGoal | null => {
+      const me = who()
+      if (!me) return null
+      opt.tick?.(me)
+      const leftPx = opt.left?.() ?? 0
+      azimuth ??= cameraApi.view()?.azimuth ?? 0
+      const from = (x: number, y: number, z: number): CameraGoal => ({ x, y, z, azimuth: azimuth ?? 0, polar: base.polar, distance: dist, leftPx })
+      // off the viewed floor (hurrying to the stairs): the camera waits at the stairs they will appear on
+      if (!me.visible) return me.stairs ? from(me.stairs.x, me.stairs.y, me.stairs.z) : null
+      if (me.walking !== false) {
+        stillSince = now
+        faced = false
+      }
+      const off = anchor ? Math.hypot(me.x - anchor.x, me.z - anchor.z) : Infinity
+      if (!anchor || off > 4) anchor = { x: me.x, z: me.z }
+      else if (off > DEAD_ZONE) {
+        const k = (off - DEAD_ZONE) / off
+        anchor = { x: anchor.x + (me.x - anchor.x) * k, z: anchor.z + (me.z - anchor.z) * k }
+      }
+      // on the stairs their feet are above or below the viewed floor
+      const eye = (me.eye ?? EYE[me.pose]) + me.y
+      if (now - checked > SIGHT_MS && !cameraApi.userMoving()) {
+        checked = now
+        look(me, now, eye, leftPx)
+      }
+      return from(anchor.x, eye, anchor.z)
+    },
+    /** The person turned, tilted or zoomed the camera: that is the view from now on */
+    adopt: () => {
+      const v = cameraApi.view()
+      if (!v) return
+      azimuth = v.azimuth
+      base.polar = v.polar
+      base.dist = dist = Math.min(30, v.distance)
+      own = true
+      first = false
+      blocked = 0
+      ignore = asked
+      turned = performance.now()
+    },
+    stop: () => worker.terminate(),
+  }
+}
+
+/** Follows `who()` until the returned function is called (the routine tour; the auto camera has its own loop) */
+export function startFollow<T extends Followed>(who: () => T | null | undefined, left?: () => number): () => void {
+  const release = holdWalls()
+  const f = follower(who, { left })
+  const start = performance.now()
+  let raf = 0
+  let last = start
+  let moving = false
+  const run = () => {
+    raf = requestAnimationFrame(run)
+    const now = performance.now()
+    const dt = (now - last) / 1000
+    last = now
+    const free = cameraApi.userMoving()
+    if (moving && !free) f.adopt()
+    moving = free
+    const goal = f.goal(now)
+    if (goal) cameraApi.steer(goal, dt, free ? { free, time: 0.4 } : followEase(now - start))
+  }
+  run()
   return () => {
     cancelAnimationFrame(raf)
-    worker.terminate()
+    f.stop()
     release()
+    cameraApi.endSteer()
   }
 }

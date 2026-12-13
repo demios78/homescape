@@ -2,9 +2,10 @@ import type CameraControlsImpl from 'camera-controls'
 import type { Camera } from 'three'
 import { create } from 'zustand'
 import { bounds } from '@/model/geometry'
-import { useLayout } from '@/model/layoutStore'
+import { FLOOR_H, useLayout } from '@/model/layoutStore'
 import type { Room } from '@/model/types'
 import { panelSpace, sheetSpace } from '@/ui/panelState'
+import { kick } from './frame'
 
 /*
  * Camera API: access from outside the Canvas (UI buttons, dragging) and framing math.
@@ -14,10 +15,6 @@ import { panelSpace, sheetSpace } from '@/ui/panelState'
 let controls: CameraControlsImpl | null = null
 /** No orbit controls in first person walk mode: FpsControls registers the camera (for the project test hook) */
 let fpsCamera: Camera | null = null
-/** The polar limit before the routine tour's level view raised it (cameraApi.glide) */
-let levelLimit: number | null = null
-let nearLimit: number | null = null
-
 export const FOV = 32
 /** View direction from the target to the camera (isometric feel) */
 const DIR = [0.55, 0.72, 0.68] as const
@@ -152,7 +149,7 @@ interface ViewState {
   lowerFloors: boolean
   /** Room names on the 3D view in view mode (remembered); edit mode always shows them with their size */
   labels: boolean
-  /** The camera flies to whatever changes (a light, a door, the faucet, the vacuum...; ui/autoCamera.ts). Remembered. */
+  /** Automatic camera: jumps to whatever changes (a light, a door, the faucet, the vacuum...; ui/autoCamera.ts). Remembered. */
   autoCamera: boolean
   /** Roof display (scene/Roofs.tsx). Remembered. */
   roof: RoofMode
@@ -178,11 +175,9 @@ interface ViewState {
   /** Family friendly: no revealing outfits, changing clothes behind a pixelated block */
   family: boolean
   setFamily: (on: boolean) => void
-  /** The camera follows the realistic woman (else person 1) in View, outside the routine tour (ui/personFollow.ts). Remembered. */
+  /** Automatic camera: follows the realistic woman (else person 1; ui/autoCamera.ts). Remembered. */
   follow: boolean
   setFollow: (on: boolean) => void
-  /** The auto camera shows something else for now: `follow` pauses (not remembered) */
-  autoHold: boolean
   /** The screen saver runs (ui/screenSaver.ts; not remembered) */
   saver: boolean
   setLowerFloors: (on: boolean) => void
@@ -212,7 +207,6 @@ export const useView = create<ViewState>()((set, get) => ({
     writePref(FOLLOW_KEY, follow ? '1' : '0')
     set({ follow })
   },
-  autoHold: false,
   saver: false,
   lowerFloors: readPref(LOWER_KEY) !== '0',
   labels: readPref(LABELS_KEY) !== '0',
@@ -325,11 +319,16 @@ if (typeof window !== 'undefined')
 export const isTouchPointer = () => pointerKind.last === 'touch' || pointerKind.last === 'pen'
 
 /**
- * The person moving the camera themselves (a drag, the wheel, touch): the routine tour's follow camera stops easing the
- * angles and distance meanwhile and takes the result as its new view of her. `at` is the last input (ms), so the wheel's
+ * The person moving the camera themselves (a drag, the wheel, touch): while the automatic camera follows someone only its
+ * target moves meanwhile, and the result is the new view of them. `at` is the last input (ms), so the wheel's
  * smoothing and a drag's release settle first.
  */
-const userInput = { dragging: false, at: 0, nudges: 0 }
+const userInput = { dragging: false, at: 0, nudges: 0, pans: 0 }
+/** A button or key turned or zoomed the camera: its smooth motion takes a little longer to settle than a drag */
+const nudge = () => {
+  userInput.nudges++
+  userInput.at = performance.now() + 500
+}
 const onStart = () => ((userInput.dragging = true), (userInput.at = performance.now()))
 const onEnd = () => ((userInput.dragging = false), (userInput.at = performance.now()))
 const onControl = () => void (userInput.at = performance.now())
@@ -350,6 +349,49 @@ export function registerControls(c: CameraControlsImpl | null) {
     c.addEventListener('control', onControl)
   }
 }
+
+/** Where the automatic camera should look from (like `cameraApi.view`); `leftPx`: a panel on the left to center beside */
+export type CameraGoal = { x: number; y: number; z: number; azimuth: number; polar: number; distance: number; leftPx?: number }
+/** How it gets there: time constants (s) of the move and the turn, the fastest turn (rad/s), at once, or the target only */
+export type CameraEase = { time?: number; turnTime?: number; turnSpeed?: number; cut?: boolean; free?: boolean }
+
+/** The automatic camera's pose: the zoom is the logarithm of the distance, the offsets are in screen pixels */
+type Rig = { x: number; y: number; z: number; azimuth: number; polar: number; zoom: number; sideways: number; upward: number }
+const STILL: Rig = { x: 0, y: 0, z: 0, azimuth: 0, polar: 0, zoom: 0, sideways: 0, upward: 0 }
+const rig = { active: false, floor: 0, at: { ...STILL }, speed: { ...STILL } }
+/** The longest step of one frame (s): after a slow frame the camera goes on from where it was */
+const MAX_STEP = 0.04
+
+/** Critically damped spring with a speed limit: the next value and speed */
+function damp(from: number, to: number, speed: number, time: number, max: number, dt: number): [number, number] {
+  const w = 2 / Math.max(1e-4, time)
+  const x = w * dt
+  const k = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x)
+  const off = Math.min(max * time, Math.max(-max * time, from - to))
+  const goal = from - off
+  const v = (speed + w * off) * dt
+  let next = goal + (off + v) * k
+  let after = (speed - w * v) * k
+  if (to - from > 0 === next > to) {
+    next = to
+    after = 0
+  }
+  return [next, after]
+}
+
+const floorOf = (s: ReturnType<typeof useLayout.getState>) => s.layout?.levels.find((l) => l.id === s.levelId)?.elevation ?? 0
+// The viewed floor is always drawn at y 0: when the automatic camera changes floors, the home moves by a floor's height
+// and the camera moves with it in the same frame, so the picture stays
+useLayout.subscribe((s, p) => {
+  if (!rig.active || !controls || s.levelId === p.levelId) return
+  const floor = floorOf(s)
+  const dy = (rig.floor - floor) * FLOOR_H
+  rig.floor = floor
+  rig.at.y += dy
+  const t = controls.getTarget(controls.camera.position.clone(), false)
+  const c = controls.getPosition(controls.camera.position.clone(), false)
+  void controls.setLookAt(c.x, c.y + dy, c.z, t.x, t.y + dy, t.z, false)
+})
 
 function viewport() {
   const w = window.innerWidth
@@ -474,29 +516,31 @@ export const cameraApi = {
     if (!controls || useView.getState().fps) return
     void controls.setFocalOffset(...panelOffset(controls.distance), true)
   },
-  /** How often the person moved the camera with a button, key or trackpad swipe (ui/autoCamera.ts lets them take over) */
+  /** How often the person turned or zoomed the camera with a button, key or trackpad swipe (ui/autoCamera.ts) */
   nudges: () => userInput.nudges,
+  /** The same for moving it aside (the arrow keys, WASD, the close-up of an item) */
+  pans: () => userInput.pans,
   zoomIn: () => {
-    userInput.nudges++
+    nudge()
     void controls?.dolly(3, true)
   },
   zoomOut: () => {
-    userInput.nudges++
+    nudge()
     void controls?.dolly(-3, true)
   },
   /** Two-finger horizontal swipe on a trackpad: instant rotation in radians. */
   rotateBy: (rad: number) => {
-    userInput.nudges++
+    nudge()
     if (controls) void controls.rotate(rad, 0, true)
   },
   /** Q / E: rotate the camera by degrees. */
   rotate: (deg: number) => {
-    userInput.nudges++
+    nudge()
     if (controls) void controls.rotate((deg * Math.PI) / 180, 0, true)
   },
   /** Panning with the arrow keys: x right, z forward (in the ground plane). */
   pan: (x: number, z: number) => {
-    userInput.nudges++
+    userInput.pans++
     if (!controls) return
     if (x) void controls.truck(x, 0, true)
     if (z) void controls.forward(z, true)
@@ -525,111 +569,94 @@ export const cameraApi = {
     controls.setFocalOffset(...f.focal, smooth)
   },
 
-  /**
-   * Close-up from above (the routine tour following her): the current heading, tilted down to `polar` radians from
-   * straight down so the full-height walls of small rooms do not hide her.
-   */
-  closeUp: (x: number, y: number, z: number, d: number, polar: number) => {
-    if (!controls || useView.getState().plan) return
-    const az = controls.azimuthAngle
-    const h = Math.sin(polar) * d
-    controls.setLookAt(x + Math.sin(az) * h, y + Math.cos(polar) * d, z + Math.cos(az) * h, x, y, z, true)
-    controls.setFocalOffset(...panelOffset(d), true)
-  },
-  /** Turns, pans and zooms to a point seen from a compass angle (ui/autoCamera.ts: from in front of what changed); the shorter way round */
-  aim: (x: number, y: number, z: number, d: number, azimuth: number, polar: number, smooth = true) => {
-    if (!controls || useView.getState().plan) return
-    const az = controls.azimuthAngle + Math.atan2(Math.sin(azimuth - controls.azimuthAngle), Math.cos(azimuth - controls.azimuthAngle))
-    void controls.rotateTo(az, polar, smooth)
-    void controls.moveTo(x, y, z, smooth)
-    void controls.dollyTo(d, smooth)
-    controls.setFocalOffset(...panelOffset(d), smooth)
-  },
-  /** Where the camera looks right now: target, angles and distance (ui/autoCamera.ts) */
-  view: () => {
+  /** Where the camera looks right now: target, angles and distance (`end`: the target it is moving to) */
+  view: (end = false) => {
     if (!controls) return null
-    const t = controls.getTarget(controls.camera.position.clone(), false)
+    const t = controls.getTarget(controls.camera.position.clone(), end)
     return { x: t.x, y: t.y, z: t.z, azimuth: controls.azimuthAngle, polar: controls.polarAngle, distance: controls.distance }
   },
-  /** Back to a view taken with `view` (like `frame` not held to the zoom limit: a large home is framed from farther) */
-  restore: (v: { x: number; y: number; z: number; azimuth: number; polar: number; distance: number }) => {
-    if (!controls || useView.getState().plan) return
-    const flat = Math.sin(v.polar) * v.distance
-    void controls.setLookAt(v.x + Math.sin(v.azimuth) * flat, v.y + Math.cos(v.polar) * v.distance, v.z + Math.cos(v.azimuth) * flat, v.x, v.y, v.z, true)
-    void controls.setFocalOffset(...panelOffset(v.distance), true)
-  },
-  /** Turns, tilts, comes nearer and shifts a little, also while moving to a new view (the screen saver's slow drift; not the person's input) */
-  drift: (az: number, polar = 0, nearer = 0, side = 0) => {
-    if (!controls || useView.getState().plan) return
-    void controls.rotate(az, polar, true)
-    if (nearer) void controls.dolly(nearer, true)
-    if (side) void controls.truck(side, 0, true)
-  },
-  /** Keeps the view centered on a point (the routine tour following her), keeping the angle and distance. */
-  follow: (x: number, y: number, z: number, smooth = true) => {
-    if (controls && !useView.getState().plan) void controls.moveTo(x, y, z, smooth)
-  },
   /**
-   * Gentle orbit around a point (the routine tour's level view of her): the target sticks to the point, while azimuth,
-   * polar angle and distance ease toward the given ones (time constants in seconds; the shorter way round). The polar limit
-   * is raised so the camera can look level.
+   * The automatic camera's only way to move (ui/autoCamera.ts, the routine tour through scene/follow.ts): one step of `dt`
+   * seconds from where the camera is toward `goal`, speeding up and slowing down smoothly with limited speeds. The goal may
+   * move or change at any time: the motion goes on from the current pose and speed, so nothing jumps. Returns whether it is
+   * about there. `free`: the person turns or zooms the camera, only its target follows.
    */
-  glide: (x: number, y: number, z: number, azimuth: number, polar: number, d: number, dt: number, leftPx = 0, tau = 1.4) => {
-    if (!controls || useView.getState().plan) return
-    if (controls.maxPolarAngle < polar) {
-      levelLimit ??= controls.maxPolarAngle
-      controls.maxPolarAngle = polar
-    }
-    if (controls.minDistance > d) {
-      nearLimit ??= controls.minDistance
-      controls.minDistance = d
-    }
-    const k = 1 - Math.exp(-dt / tau)
-    const kd = 1 - Math.exp(-dt / (tau * 0.6))
-    const a = controls.azimuthAngle
-    const az = a + Math.atan2(Math.sin(azimuth - a), Math.cos(azimuth - a)) * k
-    const po = controls.polarAngle + (polar - controls.polarAngle) * kd
-    const dist = controls.distance + (d - controls.distance) * kd
-    void controls.moveTo(x, y, z, false)
-    void controls.rotateTo(az, po, false)
-    void controls.dollyTo(dist, false)
-    const f = panelOffset(dist)
-    void controls.setFocalOffset(f[0] - cameraApi.glideShift(dist, leftPx), f[1], f[2], false)
-  },
-  /** `glide` while the person moves the camera: the target keeps following the point, the angles and distance are theirs */
-  glideTarget: (x: number, y: number, z: number, leftPx = 0) => {
-    if (!controls || useView.getState().plan) return
-    void controls.moveTo(x, y, z, false)
-    const f = panelOffset(controls.distance)
-    void controls.setFocalOffset(f[0] - cameraApi.glideShift(controls.distance, leftPx), f[1], f[2], false)
-  },
-  /**
-   * Sideways focal shift (m) that centers the point between a panel `leftPx` wide on the left and the right panel, as
-   * the camera's right vector times it moves the camera (a sight test from the real camera position)
-   */
-  glideShift: (d: number, leftPx: number) => {
+  steer: (goal: CameraGoal, dt: number, ease: CameraEase = {}) => {
+    if (!controls || useView.getState().plan) return false
+    cameraApi.beginSteer()
     const { h, wide } = viewport()
-    return wide ? (leftPx / 2) * worldPerPx(d, h) : 0
+    const s = rig.at
+    // a slow frame must not make the camera skip ahead
+    const step = ease.cut ? 0 : Math.min(MAX_STEP, dt)
+    if (ease.free) {
+      s.azimuth = controls.azimuthAngle
+      s.polar = controls.polarAngle
+      s.zoom = Math.log(controls.distance)
+      rig.speed.azimuth = rig.speed.polar = rig.speed.zoom = 0
+    }
+    const { time = 0.9, turnTime = time, turnSpeed = 0.8 } = ease
+    const before = { ...s }
+    const to = { ...goal, azimuth: s.azimuth + Math.atan2(Math.sin(goal.azimuth - s.azimuth), Math.cos(goal.azimuth - s.azimuth)), polar: Math.min(1.25, Math.max(0.25, goal.polar)), zoom: Math.log(Math.max(1, goal.distance)) }
+    const ease1 = (k: keyof Rig, target: number, tau: number, max: number) => {
+      if (ease.cut) {
+        s[k] = target
+        rig.speed[k] = 0
+      } else if (step > 0) [s[k], rig.speed[k]] = damp(s[k], target, rig.speed[k], tau, max, step)
+    }
+    if (!ease.free) {
+      ease1('azimuth', to.azimuth, turnTime, turnSpeed)
+      ease1('polar', to.polar, turnTime, 0.5)
+      ease1('zoom', to.zoom, time, 1.1)
+    }
+    const d = Math.exp(s.zoom)
+    // the three directions share the speed limit, so the target goes straight
+    const far = Math.hypot(to.x - s.x, to.y - s.y, to.z - s.z)
+    const max = Math.max(5, d * 0.5)
+    for (const k of ['x', 'y', 'z'] as const) ease1(k, to[k], time, far > 1e-6 ? Math.max(0.05, (max * Math.abs(to[k] - s[k])) / far) : max)
+    const wpp = worldPerPx(d, h)
+    const f = panelOffset(d)
+    ease1('sideways', f[0] / wpp - (wide ? (goal.leftPx ?? 0) / 2 : 0), 0.5, Infinity)
+    ease1('upward', f[1] / wpp, 0.5, Infinity)
+    if (ease.free) void controls.moveTo(s.x, s.y, s.z, false)
+    else {
+      const flat = Math.sin(s.polar) * d
+      void controls.setLookAt(s.x + Math.sin(s.azimuth) * flat, s.y + Math.cos(s.polar) * d, s.z + Math.cos(s.azimuth) * flat, s.x, s.y, s.z, false)
+    }
+    void controls.setFocalOffset(s.sideways * wpp, s.upward * wpp, 0, false)
+    if (ease.cut || (Object.keys(s) as (keyof Rig)[]).some((k) => Math.abs(s[k] - before[k]) > 1e-5)) kick()
+    return far < 0.15 + d * 0.03 && Math.abs(to.azimuth - s.azimuth) < 0.1 && Math.abs(to.polar - s.polar) < 0.08 && Math.abs(to.zoom - s.zoom) < 0.08
   },
-  /** The full sideways focal offset `glide` uses (m along the camera's right vector) */
-  glideSide: (d: number, leftPx: number) => panelOffset(d)[0] - cameraApi.glideShift(d, leftPx),
+  /** The automatic camera takes the camera over, from its pose right now (nothing happens when it already has it) */
+  beginSteer: () => {
+    if (!controls || rig.active) return
+    const v = cameraApi.view()
+    if (!v) return
+    const f = controls.getFocalOffset(controls.camera.position.clone(), false)
+    const wpp = worldPerPx(v.distance, viewport().h)
+    rig.at = { x: v.x, y: v.y, z: v.z, azimuth: v.azimuth, polar: v.polar, zoom: Math.log(v.distance), sideways: f.x / wpp, upward: f.y / wpp }
+    rig.speed = { ...STILL }
+    rig.active = true
+    rig.floor = floorOf(useLayout.getState())
+  },
+  /** The camera is the person's again, where it is */
+  endSteer: () => void (rig.active = false),
+  /** The target the automatic camera has set */
+  steered: () => (rig.active ? rig.at : null),
+  /** Whether the automatic camera has the camera (CameraRig then leaves it alone on floor changes and window resizes) */
+  steering: () => rig.active,
+  /** Sideways focal offset (m along the camera's right vector) at a distance, with a panel `leftPx` wide on the left */
+  sideShift: (d: number, leftPx: number) => {
+    const { h, wide } = viewport()
+    return panelOffset(d)[0] - (wide ? (leftPx / 2) * worldPerPx(d, h) : 0)
+  },
   /** Whether the person is moving the camera (or just did: the motion is still settling) */
   userMoving: () => userInput.dragging || performance.now() - userInput.at < INPUT_SETTLE,
-  /** The camera's current orbit angles and distance (the follow camera adopts them after the person moves it) */
-  orbit: () => (controls ? { azimuth: controls.azimuthAngle, polar: controls.polarAngle, distance: controls.distance } : null),
-  /** Puts back the polar and distance limits `glide` changed */
-  endGlide: () => {
-    if (controls && levelLimit != null) {
-      controls.maxPolarAngle = levelLimit
-      levelLimit = null
-    }
-    if (controls && nearLimit != null) {
-      controls.minDistance = nearLimit
-      nearLimit = null
-    }
-  },
+  /** Whether a drag is moving the camera right now (the wheel does not count) */
+  dragging: () => userInput.dragging,
   /** Close-up of an item (or, nearer, of a person: the routine tour). */
   focusPoint: (x: number, y: number, z: number, d = 9) => {
+    userInput.pans++
+    cameraApi.endSteer()
     if (!controls || useView.getState().plan) return
     const len = Math.hypot(...DIR)
     controls.setLookAt(x + (DIR[0] / len) * d, y + (DIR[1] / len) * d, z + (DIR[2] / len) * d, x, y, z, true)
@@ -639,9 +666,6 @@ export const cameraApi = {
 
 /** Whether a flight between homes is running (written by scene/HomeFlight.tsx): meanwhile CameraRig does not apply framing requests */
 export const homeFlight = { active: false }
-
-/** A window resize until then (performance.now()) returns to this view instead of framing the home (the screen saver leaving fullscreen) */
-export const resizeHold = { until: 0, view: null as Parameters<typeof cameraApi.restore>[0] | null }
 
 /** Test hook (window.__homescape.homeFlight) */
 export const flightDebug = {

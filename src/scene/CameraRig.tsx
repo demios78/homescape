@@ -3,7 +3,7 @@ import type CameraControlsImpl from 'camera-controls'
 import { useEffect } from 'react'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePanel } from '@/ui/panelState'
-import { cameraApi, homeFlight, registerControls, resizeHold, useView } from './camera'
+import { cameraApi, homeFlight, registerControls, useView } from './camera'
 
 function apply() {
   const level = activeLevel(useLayout.getState())
@@ -33,14 +33,15 @@ export function CameraRig() {
   }, [controls])
 
   useEffect(() => {
-    if (controls) apply()
+    // a floor change of the automatic camera (ui/autoCamera.ts) is not a wish to see the whole home
+    if (controls && !cameraApi.steering()) apply()
   }, [controls, nonce, plan, levelId, hasLayout, empty])
 
   // When the right panel opens, closes or changes width the scene center shifts (the framing stays)
   useEffect(
     () =>
       usePanel.subscribe((p, q) => {
-        if (p.open !== q.open || p.width !== q.width || p.sheet !== q.sheet) cameraApi.reoffset()
+        if ((p.open !== q.open || p.width !== q.width || p.sheet !== q.sheet) && !cameraApi.steering()) cameraApi.reoffset()
       }),
     [],
   )
@@ -59,9 +60,9 @@ export function CameraRig() {
     const onResize = () => {
       clearTimeout(t)
       t = setTimeout(() => {
-        // the screen saver entering or leaving fullscreen keeps its own view
+        // the automatic camera keeps its own view (the screen saver entering or leaving fullscreen)
+        if (cameraApi.steering()) return
         if (useView.getState().saver) cameraApi.reoffset()
-        else if (performance.now() < resizeHold.until && resizeHold.view) cameraApi.restore(resizeHold.view)
         else apply()
       }, 200)
     }
