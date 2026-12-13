@@ -469,7 +469,7 @@ const doing = (w: Walker, a: Activity, t: number) => (w.activity === a && w.act 
 const NIGHTWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas', 'sleepCami']
 /** Seconds she looks over a dress at the wardrobe before changing into a new outfit (the routine tour's "choose") */
 const CHOOSE_TIME = 5
-/** Seconds the others look over what they picked at the wardrobe before they wear it (they have no undressing of their own) */
+/** Seconds someone stylized looks over what they picked at the wardrobe before they wear it (they have no undressing of their own) */
 const TRY_TIME = 2.5
 /** Stages in the water, the towel or a swimsuit: an outfit picked then is what she puts on afterwards */
 const WET: Stage[] = ['change', 'towel', 'bathe', 'dry', 'bathDress', 'swimChange', 'swimDress', 'swim', 'tubIn', 'swimDry', 'swimHome', 'swimOut']
@@ -538,7 +538,9 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   const tour = useTour((s) => s.step)
   // only someone of the household (the routine tour takes her from any slot)
   const wi = outfits.slice(0, tour ? MAX : residents).findIndex(isWoman)
-  const base = useBaseModule(wi >= 0)
+  // everyone in one of her outfits is drawn as a realistic woman (loaded as soon as one is picked); the routines are the first one's
+  const picking = useView((s) => Object.values(s.outfitPicks).some(isWoman))
+  const base = useBaseModule(wi >= 0 || picking || outfits.slice(0, residents).some(isWoman))
   const tourNightPick = useTour((s) => s.night)
   const family = useView((s) => s.family)
   // family friendly: a revealing night dress picked in the tour becomes pajamas
@@ -552,9 +554,9 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   const baths = useMemo(() => bathSpots(level), [level])
   const faucets = useMemo(() => faucetSpots(level), [level])
   const routine = useRef<Routine | null>(null)
-  // people on their way to a wardrobe for an outfit picked in the People panel (except the realistic woman changing from one
-  // of her outfits to another: that is her routine's chooseChange)
-  const errands = useRef(new Set<number>())
+  // people at a wardrobe (or on their way) for an outfit picked in the People panel, and what they do there: look it over, or
+  // (another realistic woman) undress and dress. The first one changing between her outfits does it in her routine (chooseChange)
+  const errands = useRef(new Map<number, 'choose' | 'undress' | 'dressOn'>())
   // an outfit picked at night stays on until morning (no nightwear again)
   const keepOn = useRef(false)
   const turns = useRef(0)
@@ -632,7 +634,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     const keep = away >= 0 ? routine.current?.keep : undefined
     const k = keep ? plan.spots.findIndex((s) => same(s, keep)) : -1
     // so do those changing at a wardrobe
-    const busy = new Set([...errands.current].filter((i) => ws[i]))
+    const busy = new Set([...errands.current.keys()].filter((i) => ws[i]))
     if (away >= 0) busy.add(away)
     const spots = plan.spots.filter((_, j) => j !== k).slice(0, Math.max(0, Math.min(MAX, plan.spots.length) - busy.size))
     // the routine tour with nothing for her on this floor (her own routine starts from where she is, or the tour is about to
@@ -756,29 +758,47 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     }
     let back = false
     // picked twice (worn already) or dropped: on with their day
-    for (const i of errands.current)
-      if (!v.outfitPicks[i] || !walkers.current[i]) {
+    for (const [i, step] of errands.current) {
+      const w = walkers.current[i]
+      // the new clothes are on
+      const dressed = step === 'dressOn' && (!base || !w || !isWoman(v.outfits[i]) || doing(w, 'dressOn', t) > base.undressTime(garment(v.outfits[i]), false) + 0.4)
+      if (!w || (step === 'dressOn' ? dressed : !v.outfitPicks[i])) {
         errands.current.delete(i)
         back = true
       }
+    }
     for (const [key, o] of Object.entries(v.outfitPicks)) {
       const i = Number(key)
       const w = walkers.current[i]
       const R = i === wi ? routine.current : null
       if (!w || tour || plan.mode === 'away' || (R && WET.includes(R.stage))) wear(i, o)
       else if (o === v.outfits[i] && !(i === wi && (nightwear || swimwear))) v.clearPick(i)
-      else if (i === wi && isWoman(o)) continue
       else if (errands.current.has(i)) {
-        if (doing(w, 'choose', t) > TRY_TIME) {
+        const step = errands.current.get(i)
+        if (step === 'undress' && base && doing(w, 'undress', t) > base.undressTime(garment(v.outfits[i]), false) + 0.4) {
+          wear(i, o)
+          if (isWoman(o)) {
+            // the shoes they stepped out of go into the wardrobe
+            const r = refs.current[i]
+            if (r) base.keepParked(r, [])
+            errands.current.set(i, 'dressOn')
+            walkTo(w, levels, goal, { ...w.target, activity: 'dressOn' }, [])
+          } else {
+            errands.current.delete(i)
+            back = true
+          }
+        } else if (step === 'choose' && doing(w, 'choose', t) > TRY_TIME) {
           errands.current.delete(i)
           wear(i, o)
           back = true
         }
-      } else if (!R || R.stage === 'wash') {
+      } else if (i === wi && isWoman(o)) continue
+      else if (!R || R.stage === 'wash') {
         if (R) routine.current = null
         const c = closetSpot(levels, goal, w)
-        setOff(i, c.level, { ...c.spot, activity: 'choose' })
-        errands.current.add(i)
+        const step = i !== wi && base && isWoman(v.outfits[i]) ? 'undress' : 'choose'
+        setOff(i, c.level, { ...c.spot, activity: step })
+        errands.current.set(i, step)
         back = true
       }
     }
@@ -1159,7 +1179,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         moving = true
       } else if (i === wi) swimPos.current = null
       const seat = w.seat ?? { y: w.target.y, lean: w.target.lean ?? 0 }
-      const woman = i === wi && base
+      const woman = isWoman(outfits[i]) && base
       const anim = {
         t: t + w.seed * 10,
         walk: w.walk,
@@ -1182,7 +1202,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         // the blanket is the duvet of the bed she lies in
         if (w.lie > 0.5) base.setBlanket(r, duvetAt(level, w))
         // barefoot on the yoga mat (her shoes stay beside it)
-        base.animateBase(r, { ...anim, leg: base.BASE_LEG }, towel ? 'towel' : R ? WEAR[R.stage] : w.activity === 'yoga' ? 'barefoot' : 'clothes', useView.getState().family, towelOf(R))
+        base.animateBase(r, { ...anim, leg: base.BASE_LEG }, i === wi && towel ? 'towel' : i === wi && R ? WEAR[R.stage] : w.activity === 'yoga' ? 'barefoot' : 'clothes', useView.getState().family, i === wi && towelOf(R))
       }
       else animateHuman(r, anim)
     })
@@ -1234,8 +1254,8 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   return (
     <>
       {LOOKS.slice(0, MAX).map((look, i) =>
-        i === wi && base ? (
-          <base.BaseHuman key={`w${i}`} register={registers[i]} outfit={wearing} slippers={slippers} />
+        isWoman(outfits[i]) && base ? (
+          <base.BaseHuman key={`w${i}`} register={registers[i]} outfit={i === wi ? wearing : garment(outfits[i])} slippers={slippers} />
         ) : (
           <Human key={i} look={outfits[i] === 'gown' ? GOWN_LOOK : outfits[i] === 'suit' ? SUIT_LOOK : look} register={registers[i]} />
         ),

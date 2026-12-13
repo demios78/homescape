@@ -730,8 +730,7 @@ function build(): Base {
   skinWeights(geo)
   geo.setAttribute('rest', geo.attributes.position.clone())
   const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), OFF)
-  SKIN.clippingPlanes = [clip]
-  const mesh = new THREE.SkinnedMesh(geo, SKIN)
+  const mesh = clipped(new THREE.SkinnedMesh(geo, SKIN), clip)
   mesh.castShadow = true
   mesh.frustumCulled = false
   root.add(mesh)
@@ -905,11 +904,28 @@ function censorBlock(b: Base) {
 
 /** The clipping plane constant that hides nothing (out of bed) */
 const OFF = 1e6
+/** Each person's own copies of the shared skin and fabrics (by their plane): one in bed must not cut another off */
+const copies = new WeakMap<THREE.Plane, WeakMap<THREE.Material, THREE.Material>>()
+function ownMaterial(m: THREE.Material, clip: THREE.Plane): THREE.Material {
+  let mine = copies.get(clip)
+  if (!mine) copies.set(clip, (mine = new WeakMap()))
+  let c = mine.get(m)
+  if (!c) {
+    c = m.clone()
+    // clone() leaves out a material's own shader changes
+    if (Object.hasOwn(m, 'onBeforeCompile')) c.onBeforeCompile = m.onBeforeCompile
+    if (Object.hasOwn(m, 'customProgramCacheKey')) c.customProgramCacheKey = m.customProgramCacheKey
+    c.clippingPlanes = [clip]
+    mine.set(m, c)
+  }
+  return c
+}
 /** Her materials take the plane that hides her under the blanket */
 function clipped<T extends THREE.Object3D>(o: T, clip: THREE.Plane): T {
   o.traverse((c) => {
-    const m = (c as THREE.Mesh).material
-    for (const x of Array.isArray(m) ? m : m ? [m] : []) x.clippingPlanes = [clip]
+    const mesh = c as THREE.Mesh
+    if (Array.isArray(mesh.material)) mesh.material = mesh.material.map((m) => ownMaterial(m, clip))
+    else if (mesh.material) mesh.material = ownMaterial(mesh.material, clip)
   })
   return o
 }
