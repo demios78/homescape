@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { useLayout } from '@/model/layoutStore'
 import { homeFlight, resizeHold, useView } from '@/scene/camera'
 import { useTour } from '@/scene/tour'
-import { isFullscreen, isIOS, isStandalone } from './fullscreen'
+import { fullscreenButton, isFullscreen, isIOS, isStandalone } from './fullscreen'
 import { useQuick } from './quickState'
 
 /*
@@ -100,6 +100,14 @@ export function startSaver(button = false) {
     )
   }
   return true
+}
+
+/**
+ * The fullscreen buttons: the screen saver, in fullscreen. Where it cannot start (Edit, the Dashboard, the plan view...) plain
+ * fullscreen; already fullscreen they leave it, and on iPad they open the "Add to Home Screen" guide (ui/fullscreen.ts)
+ */
+export function fullscreenSaver() {
+  if (isFullscreen() || isIOS() || !startSaver(true)) fullscreenButton()
 }
 
 function leaveFullscreen() {

@@ -4,9 +4,10 @@ import { useHa } from '@/ha/store'
 import { useLayout, type Theme } from '@/model/layoutStore'
 import { useView } from '@/scene/camera'
 import { useSound } from '@/audio/engine'
-import { fullscreenButton, isStandalone, useFullscreen } from './fullscreen'
+import { isStandalone, useFullscreen } from './fullscreen'
 import { FloorSwitcher, HomeSwitcher } from './HomeMenus'
 import { SaverCard } from './SaverCard'
+import { fullscreenSaver } from './screenSaver'
 import { SoundButton, SoundIcon } from './SoundMenu'
 import { WeatherPicker } from './WeatherTile'
 import { skyLabel, useWeather } from '@/ha/weather'
@@ -185,7 +186,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
               className={`${row} sm:hidden`}
               onClick={() => {
                 setOpen(false)
-                fullscreenButton()
+                fullscreenSaver()
               }}
             >
               {fullscreen ? <Minimize size={16} className="text-ink-3" /> : <Maximize size={16} className="text-ink-3" />}
@@ -239,7 +240,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
   )
 }
 
-/** Fullscreen (ui/fullscreen.ts); on iPad it opens the "Add to Home Screen" guide */
+/** Starts the screen saver in fullscreen (ui/screenSaver.ts > fullscreenSaver); on iPad it opens the "Add to Home Screen" guide */
 function FullscreenButton() {
   const on = useFullscreen()
   // Opened from the home screen it is already like fullscreen (no address bar)
@@ -248,7 +249,7 @@ function FullscreenButton() {
     <button
       type="button"
       id="fullscreen-toggle"
-      onClick={fullscreenButton}
+      onClick={fullscreenSaver}
       aria-pressed={on}
       className="hidden size-9 touch-manipulation place-items-center rounded-xl border border-line bg-surface text-ink-2 hover:text-ink sm:grid"
       title={on ? t('Exit fullscreen') : t('Fullscreen')}
