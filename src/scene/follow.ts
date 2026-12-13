@@ -38,13 +38,33 @@ const ARRIVE = 0.8
 let running = 0
 
 /**
- * Starts following `who()` every animation frame (`left()`: the width of a panel on the left to center beside; `tick`:
- * called with the person each frame; `view`: the first distance and polar angle). Returns the stop function.
+ * A slow change of the view while following (the screen saver: nothing may stay put on the screen): added to the angle and
+ * tilt (radians), times the distance, and how far beside and above its middle they are (m); `cut` jumps there at once
  */
-export function startFollow<T extends Followed>(who: () => T | null | undefined, left: () => number = () => 0, tick?: (me: T) => void, view: { dist?: number; polar?: number } = {}): () => void {
+export type Sway = { turn: number; polar: number; zoom: number; side: number; up: number; cut?: boolean }
+
+/** Low interior walls until the returned function is called (the last release brings back the walls and camera limits) */
+export function holdWalls(): () => void {
   running++
   if (!localStorage.getItem(WALLS_KEY)) localStorage.setItem(WALLS_KEY, useView.getState().innerWalls)
   useView.getState().setInnerWalls('low')
+  return () => {
+    if (--running > 0) return
+    cameraApi.endGlide()
+    const was = localStorage.getItem(WALLS_KEY)
+    if (was) {
+      useView.getState().setInnerWalls(was === 'low' ? 'low' : 'full')
+      localStorage.removeItem(WALLS_KEY)
+    }
+  }
+}
+
+/**
+ * Starts following `who()` every animation frame (`left()`: the width of a panel on the left to center beside; `tick`:
+ * called with the person each frame; `view`: the first distance and polar angle, `sway` a slow change of the view). Returns the stop function.
+ */
+export function startFollow<T extends Followed>(who: () => T | null | undefined, left: () => number = () => 0, tick?: (me: T) => void, view: { dist?: number; polar?: number; sway?: () => Sway } = {}): () => void {
+  const release = holdWalls()
   let raf = 0
   let last = performance.now()
   let checked = 0
@@ -94,6 +114,7 @@ export function startFollow<T extends Followed>(who: () => T | null | undefined,
     // off the viewed floor (hurrying to the stairs): the camera waits at the stairs she will appear on
     if (!me.visible) {
       if (me.stairs) cameraApi.glideTarget(...soft(me.stairs.x, me.stairs.y, me.stairs.z), leftPx)
+      if (view.sway && !view.sway().cut) cameraApi.drift(0.03 * dt)
       return
     }
     // the person moving the camera: only the target follows her; once they let go, their view becomes the baseline
@@ -142,18 +163,16 @@ export function startFollow<T extends Followed>(who: () => T | null | undefined,
       answers.set(job.id, spots)
       worker.postMessage(job, [meshes.buffer, job.lines.buffer, ...geos.map((g) => g.tris.buffer)])
     }
-    cameraApi.glide(...soft(me.x, eye, me.z), me.heading - base.turn - (offset * Math.PI) / 180, base.polar, dist, dt, leftPx)
+    const az = me.heading - base.turn - (offset * Math.PI) / 180
+    if (!view.sway) return cameraApi.glide(...soft(me.x, eye, me.z), az, base.polar, dist, dt, leftPx)
+    const s = view.sway()
+    const a = az + s.turn
+    cameraApi.glide(...soft(me.x + Math.cos(a) * s.side, eye + s.up, me.z - Math.sin(a) * s.side), a, base.polar + s.polar, dist * s.zoom, s.cut ? Infinity : dt, leftPx)
   }
   track()
   return () => {
     cancelAnimationFrame(raf)
     worker.terminate()
-    if (--running > 0) return
-    cameraApi.endGlide()
-    const was = localStorage.getItem(WALLS_KEY)
-    if (was) {
-      useView.getState().setInnerWalls(was === 'low' ? 'low' : 'full')
-      localStorage.removeItem(WALLS_KEY)
-    }
+    release()
   }
 }

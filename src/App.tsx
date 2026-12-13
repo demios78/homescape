@@ -15,6 +15,7 @@ import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
 import { cameraApi, toggleRoof, useView } from '@/scene/camera'
 import { autoCameraDebug, autoCameraTimes, useAutoCamera } from '@/ui/autoCamera'
+import { startSaver, useSaver, useScreenSaver } from '@/ui/screenSaver'
 import { usePersonFollow } from '@/ui/personFollow'
 import { useNight } from '@/scene/useNight'
 import { kick } from '@/scene/frame'
@@ -458,6 +459,7 @@ export default function App() {
   useAutoLayout()
   useShortcuts()
   useAutoCamera()
+  useScreenSaver()
   usePersonFollow()
   useFirstHint()
   usePlacementInput()
@@ -538,6 +540,11 @@ export default function App() {
         Object.assign(autoCameraTimes, times)
         return JSON.parse(JSON.stringify(autoCameraDebug))
       },
+      saver: (times, start) => {
+        useSaver.setState(times ?? {})
+        if (start) startSaver()
+        return { on: useView.getState().saver, ...JSON.parse(JSON.stringify(autoCameraDebug)) }
+      },
       pets: () => import('@/scene/petsDebug').then((m) => m.petsDebug),
       street: () => import('@/scene/streetPlan').then((m) => m.streetDebug),
       cameraFeeds: () => import('@/scene/kit/cameraFeed').then((m) => m.cameraFeedsDebug()),
@@ -592,7 +599,7 @@ export default function App() {
 
   return (
     <main data-night={night} className="relative h-dvh w-full overflow-hidden bg-ground text-ink">
-      <div className="absolute inset-0">
+      <div className="scene-layer absolute inset-0">
         <Suspense fallback={<p className="grid h-full place-items-center font-mono text-xs uppercase tracking-widest text-ink-3">{t('Building the home')}</p>}>
           <Scene />
         </Suspense>

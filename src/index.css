@@ -251,6 +251,35 @@ textarea.field-bare:focus-visible {
   }
 }
 
+/*
+ * Screen saver (ui/screenSaver.ts): everything over the scene but a triggered alarm's banner fades out (data-saver on) and
+ * back in at the end (out). The fade is on the layers, so labels changing with the floor stay hidden.
+ */
+body[data-saver='on'] main > :not(.scene-layer):not([data-saver-keep]),
+body[data-saver='on'] > :not(#root) {
+  opacity: 0 !important;
+  visibility: hidden;
+  transition:
+    opacity 1s ease-in-out,
+    visibility 0s 1s;
+}
+body[data-saver='out'] main > :not(.scene-layer):not([data-saver-keep]) {
+  transition: opacity 0.3s ease-out;
+}
+body[data-saver='on'] main > :not(.scene-layer):not([data-saver-keep]),
+body[data-saver='on'] main > :not(.scene-layer):not([data-saver-keep]) *,
+body[data-saver='on'] > :not(#root) * {
+  pointer-events: none !important;
+}
+body[data-saver='on'],
+body[data-saver='on'] * {
+  cursor: none !important;
+}
+/* Home screen app: the scene also fills the strip under the status bar */
+body[data-standalone='1'][data-saver='on'] {
+  padding-top: 0;
+}
+
 /* Red pulse along the screen edges while the alarm is triggered (ui/AlarmBanner) */
 @keyframes alarm-pulse {
   0%,

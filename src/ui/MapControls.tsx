@@ -1,9 +1,11 @@
-import { Box, BrickWall, ChevronDown, CircleHelp, Hand, House, Map, Minus, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, ScanEye, Tag, Users, Warehouse, X } from 'lucide-react'
+import { Box, BrickWall, ChevronDown, CircleHelp, Hand, House, Map, Minus, MonitorPlay, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, ScanEye, Tag, Users, Warehouse, X } from 'lucide-react'
 import { useState } from 'react'
 import { cameraApi, isRevealing, type PersonOutfit, type StreetKinds, toggleRoof, useView } from '@/scene/camera'
 import { usePeoplePlan } from '@/scene/People'
 import { t, tn } from '@/i18n'
+import { useLayout } from '@/model/layoutStore'
 import { usePanel } from './panelState'
+import { SaverCard } from './SaverCard'
 
 // Key names (Q, F, Esc, ...) stay untranslated
 const KEYS: [string, string][] = [
@@ -311,6 +313,8 @@ export default function MapControls() {
   const request = useView((s) => s.request)
   const [help, setHelp] = useState(false)
   const [people, setPeople] = useState(false)
+  const [saver, setSaver] = useState(false)
+  const view = useLayout((s) => s.mode === 'view')
   const leftDrag = useView((s) => s.leftDrag)
   const innerWalls = useView((s) => s.innerWalls)
   const roof = useView((s) => s.roof)
@@ -407,16 +411,33 @@ export default function MapControls() {
         >
           <ScanEye size={16} />
         </button>
+        {/* Screen saver (ui/screenSaver.ts): start and settings */}
+        {view && (
+          <button type="button" id="saver-toggle" className={`${btn} ${saver ? 'text-brand' : ''}`} onClick={() => (setSaver((v) => !v), setPeople(false), setHelp(false))} title={t('Screen saver')} aria-pressed={saver}>
+            <MonitorPlay size={16} />
+          </button>
+        )}
         <div className="mx-2 h-px bg-line [@media(max-height:820px)]:hidden" />
-        <button type="button" className={`${btn} ${people ? 'text-brand' : ''}`} onClick={() => (setPeople((v) => !v), setHelp(false))} title={t('People: at home and outside (cars, pedestrians)')} aria-pressed={people}>
+        <button type="button" className={`${btn} ${people ? 'text-brand' : ''}`} onClick={() => (setPeople((v) => !v), setHelp(false), setSaver(false))} title={t('People: at home and outside (cars, pedestrians)')} aria-pressed={people}>
           <Users size={16} />
         </button>
-        <button type="button" className={`${btn} ${help ? 'text-brand' : ''}`} onClick={() => (setHelp((h) => !h), setPeople(false))} title={t('Controls and shortcuts')}>
+        <button type="button" className={`${btn} ${help ? 'text-brand' : ''}`} onClick={() => (setHelp((h) => !h), setPeople(false), setSaver(false))} title={t('Controls and shortcuts')}>
           <CircleHelp size={16} />
         </button>
       </div>
       {help && <Help onClose={() => setHelp(false)} />}
       {people && <PeoplePanel onClose={() => setPeople(false)} />}
+      {saver && view && (
+        <div className="glass absolute right-[52px] top-0 grid max-h-[calc(100dvh-170px)] w-[280px] gap-3 overflow-y-auto rounded-2xl p-4 [@media(max-height:820px)]:right-[88px]" id="saver-panel">
+          <div className="flex items-center justify-between">
+            <p className="text-[13px] font-semibold">{t('Screen saver')}</p>
+            <button type="button" onClick={() => setSaver(false)} className="grid size-7 place-items-center rounded-lg text-ink-3 hover:bg-surface-2" title={t('Close')}>
+              <X size={15} />
+            </button>
+          </div>
+          <SaverCard onStart={() => setSaver(false)} />
+        </div>
+      )}
     </div>
   )
 }

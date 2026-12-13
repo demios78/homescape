@@ -3,7 +3,7 @@ import type CameraControlsImpl from 'camera-controls'
 import { useEffect } from 'react'
 import { activeLevel, useLayout } from '@/model/layoutStore'
 import { usePanel } from '@/ui/panelState'
-import { cameraApi, homeFlight, registerControls, useView } from './camera'
+import { cameraApi, homeFlight, registerControls, resizeHold, useView } from './camera'
 
 function apply() {
   const level = activeLevel(useLayout.getState())
@@ -58,7 +58,12 @@ export function CameraRig() {
     let t: ReturnType<typeof setTimeout>
     const onResize = () => {
       clearTimeout(t)
-      t = setTimeout(apply, 200)
+      t = setTimeout(() => {
+        // the screen saver entering or leaving fullscreen keeps its own view
+        if (useView.getState().saver) cameraApi.reoffset()
+        else if (performance.now() < resizeHold.until && resizeHold.view) cameraApi.restore(resizeHold.view)
+        else apply()
+      }, 200)
     }
     window.addEventListener('resize', onResize)
     return () => {

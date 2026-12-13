@@ -654,11 +654,49 @@ const CAPTURE = (() => {
   }
 })()
 
+/** Frames per second while the screen saver runs: the camera moves all the time, possibly for hours */
+const SAVER_FPS = 30
+
+/** Draws at a fixed modest rate while the screen saver runs, instead of at the display's refresh rate (not in lite mode: still shots, drawn on demand) */
+function SaverPace() {
+  const on = useView((s) => s.saver && !s.lite)
+  const get = useThree((s) => s.get)
+  useEffect(() => {
+    if (!on) return
+    // switching the frame loop resets the clock, which the animations count on: it goes on from where it was
+    const loop = (mode: 'never' | 'demand') => {
+      const { clock, setFrameloop } = get()
+      const at = clock.elapsedTime
+      setFrameloop(mode)
+      clock.elapsedTime = at
+    }
+    let raf = 0
+    let last = performance.now()
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick)
+      const dt = now - last
+      if (dt < 1000 / SAVER_FPS - 3) return
+      last = now
+      if (get().frameloop !== 'never') loop('never')
+      get().advance(get().clock.elapsedTime + Math.min(0.1, Math.max(0, dt) / 1000))
+    }
+    raf = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(raf)
+      loop('demand')
+      get().invalidate()
+    }
+  }, [on, get])
+  return null
+}
+
 export default function Scene() {
   const plan = useView((s) => s.plan)
   const lite = useView((s) => s.lite)
   // In first person walk mode the orbit camera is removed and FpsControls drives the camera
   const fps = useView((s) => s.fps)
+  // The screen saver moves the camera all the time: full resolution meanwhile
+  const saver = useView((s) => s.saver)
   // At most 1.5x instead of 2x on Retina screens: nearly halves the pixel count, the difference is hard to see.
   const dpr: [number, number] = CAPTURE ? [2, 2] : lite ? [1, 1] : [1, 1.5]
 
@@ -688,12 +726,13 @@ export default function Scene() {
           polarRotateSpeed={0.6}
           smoothTime={0.45}
           dollyToCursor
-          regress={!CAPTURE}
+          regress={!CAPTURE && !saver}
         />
       )}
       <FpsControls />
       {!CAPTURE && <AdaptiveDpr />}
       <FrameRegistrar />
+      <SaverPace />
       {!lite && <ShadowManager />}
       <AmbientTicker />
       <CameraRig />

@@ -183,6 +183,8 @@ interface ViewState {
   setFollow: (on: boolean) => void
   /** The auto camera shows something else for now: `follow` pauses (not remembered) */
   autoHold: boolean
+  /** The screen saver runs (ui/screenSaver.ts; not remembered) */
+  saver: boolean
   setLowerFloors: (on: boolean) => void
   setLabels: (on: boolean) => void
   setAutoCamera: (on: boolean) => void
@@ -211,6 +213,7 @@ export const useView = create<ViewState>()((set, get) => ({
     set({ follow })
   },
   autoHold: false,
+  saver: false,
   lowerFloors: readPref(LOWER_KEY) !== '0',
   labels: readPref(LABELS_KEY) !== '0',
   autoCamera: readPref(AUTO_KEY) === '1',
@@ -358,6 +361,10 @@ function viewport() {
   return { w, h, wide, edit, used }
 }
 
+/** Space of the right panel and the bottom card: none while the screen saver hides them */
+const panelPx = (w?: number) => (useView.getState().saver ? 0 : panelSpace(w))
+const sheetPart = () => (useView.getState().saver ? 0 : sheetSpace())
+
 const tanHalf = Math.tan((FOV * Math.PI) / 360)
 const worldPerPx = (d: number, h: number) => (2 * d * tanHalf) / h
 
@@ -367,14 +374,14 @@ function panelOffset(d: number): [number, number, number] {
   // +y moves the scene up. On a wide screen by half the build bar's extra height;
   // on a phone above the bottom card in view mode, between the top bar and the build bar in edit mode.
   // With the right panel (ui/panelState.ts) open the scene moves left by half the panel width; centered when closed
-  if (wide) return [(panelSpace() / 2) * wpp, (-BIAS_PX + used / 2) * wpp, 0]
+  if (wide) return [(panelPx() / 2) * wpp, (-BIAS_PX + used / 2) * wpp, 0]
   // On a narrow screen the scene moves up while the bottom card is open (proportional to the card height), centered when closed
-  return [0, (edit ? NARROW_EDIT_UP_PX : Math.min(0.5, sheetSpace()) * 0.4 * h) * wpp, 0]
+  return [0, (edit ? NARROW_EDIT_UP_PX : Math.min(0.5, sheetPart()) * 0.4 * h) * wpp, 0]
 }
 
 function fit(b: ReturnType<typeof bounds>, plan: boolean) {
   const { w, h, wide, used } = viewport()
-  const free = wide ? w - panelSpace(w) - 24 : w
+  const free = wide ? w - panelPx(w) - 24 : w
   const vfree = (h - used) / h
   const bw = b.maxX - b.minX
   const bd = b.maxZ - b.minZ
@@ -511,11 +518,11 @@ export const cameraApi = {
     return { target: [cx, 0, cz] as [number, number, number], position, focal: panelOffset(d) }
   },
   /** Fits the given rooms (or the whole home) into the area not covered by the cards. */
-  frame: (rooms: Room[], pad = 0) => {
+  frame: (rooms: Room[], pad = 0, smooth = true) => {
     if (!controls) return
     const f = cameraApi.framePose(rooms, pad)
-    controls.setLookAt(...f.position, ...f.target, true)
-    controls.setFocalOffset(...f.focal, true)
+    controls.setLookAt(...f.position, ...f.target, smooth)
+    controls.setFocalOffset(...f.focal, smooth)
   },
 
   /**
@@ -530,13 +537,13 @@ export const cameraApi = {
     controls.setFocalOffset(...panelOffset(d), true)
   },
   /** Turns, pans and zooms to a point seen from a compass angle (ui/autoCamera.ts: from in front of what changed); the shorter way round */
-  aim: (x: number, y: number, z: number, d: number, azimuth: number, polar: number) => {
+  aim: (x: number, y: number, z: number, d: number, azimuth: number, polar: number, smooth = true) => {
     if (!controls || useView.getState().plan) return
     const az = controls.azimuthAngle + Math.atan2(Math.sin(azimuth - controls.azimuthAngle), Math.cos(azimuth - controls.azimuthAngle))
-    void controls.rotateTo(az, polar, true)
-    void controls.moveTo(x, y, z, true)
-    void controls.dollyTo(d, true)
-    controls.setFocalOffset(...panelOffset(d), true)
+    void controls.rotateTo(az, polar, smooth)
+    void controls.moveTo(x, y, z, smooth)
+    void controls.dollyTo(d, smooth)
+    controls.setFocalOffset(...panelOffset(d), smooth)
   },
   /** Where the camera looks right now: target, angles and distance (ui/autoCamera.ts) */
   view: () => {
@@ -550,6 +557,13 @@ export const cameraApi = {
     const flat = Math.sin(v.polar) * v.distance
     void controls.setLookAt(v.x + Math.sin(v.azimuth) * flat, v.y + Math.cos(v.polar) * v.distance, v.z + Math.cos(v.azimuth) * flat, v.x, v.y, v.z, true)
     void controls.setFocalOffset(...panelOffset(v.distance), true)
+  },
+  /** Turns, tilts, comes nearer and shifts a little, also while moving to a new view (the screen saver's slow drift; not the person's input) */
+  drift: (az: number, polar = 0, nearer = 0, side = 0) => {
+    if (!controls || useView.getState().plan) return
+    void controls.rotate(az, polar, true)
+    if (nearer) void controls.dolly(nearer, true)
+    if (side) void controls.truck(side, 0, true)
   },
   /** Keeps the view centered on a point (the routine tour following her), keeping the angle and distance. */
   follow: (x: number, y: number, z: number, smooth = true) => {
@@ -625,6 +639,9 @@ export const cameraApi = {
 
 /** Whether a flight between homes is running (written by scene/HomeFlight.tsx): meanwhile CameraRig does not apply framing requests */
 export const homeFlight = { active: false }
+
+/** A window resize until then (performance.now()) returns to this view instead of framing the home (the screen saver leaving fullscreen) */
+export const resizeHold = { until: 0, view: null as Parameters<typeof cameraApi.restore>[0] | null }
 
 /** Test hook (window.__homescape.homeFlight) */
 export const flightDebug = {

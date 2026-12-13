@@ -4,16 +4,18 @@ import { useHa } from '@/ha/store'
 import type { HassEntity } from '@/ha/types'
 import { bindingsOf } from '@/model/bindings'
 import { CATALOG, sizeOf } from '@/model/catalog'
-import { isOutdoor, roomAt } from '@/model/geometry'
+import { isOutdoor, isStreetSurface, roomAt } from '@/model/geometry'
 import { FLOOR_H, useLayout } from '@/model/layoutStore'
 import { bathSpots, dishSpot, faucetSpots } from '@/model/people'
 import { CEILING, snapsToWall } from '@/model/rules'
-import type { Item, Level } from '@/model/types'
-import { cameraApi, clickSlop, homeFlight, useView } from '@/scene/camera'
-import type { Followed } from '@/scene/follow'
+import type { Item, Level, Room } from '@/model/types'
+import { cameraApi, clickSlop, homeFlight, resizeHold, useView } from '@/scene/camera'
+import type { Followed, Sway } from '@/scene/follow'
+import { kick as requestFrame } from '@/scene/frame'
 import { useWaterRunning } from '@/scene/kit/water'
 import { useTour } from '@/scene/tour'
 import { followed, followStairs, ownLevel, showLevel } from './personFollow'
+import { FADE_OUT, stopSaver, useSaver } from './screenSaver'
 
 /*
  * Auto camera (useView.autoCamera, the eye button in the tool column): when something in the home changes, the camera turns,
@@ -28,6 +30,10 @@ import { followed, followStairs, ownLevel, showLevel } from './personFollow'
  * moves (other people, pets, the robot vacuum, street life) until she moves again. The person moving the camera takes over:
  * their view becomes the original one. It waits 10 s after they touch the scene, and is off in Edit, the walk, the plan
  * view, the routine tour and behind the Dashboard.
+ *
+ * The screen saver (useView.saver, ui/screenSaver.ts) runs on the same machinery with its own times, whether or not the auto
+ * camera is on: her while she moves, parts of the house one after another while she is still, a change at once. It has no
+ * quiet times (any input ends it), its view never stands still (burn-in), and it returns to the view from before it started.
  */
 
 /** Domains whose state changes are worth a look */
@@ -48,6 +54,9 @@ const STEP = 0.25
 const FRESH = 2000
 /** Changes arriving within this window are taken together (a scene turning on several lights) */
 const BURST = 450
+/** Screen saver: how many of the last rooms are not shown again, and the longest still picture (ms) where the view does not drift */
+const RECENT = 4
+const STILL_CUT = 30_000
 
 type Shot = { kind: 'item'; item: Item; levelId: string; why: string } | { kind: 'room'; roomId: string; levelId: string; why: string }
 
@@ -56,8 +65,11 @@ type Original = NonNullable<ReturnType<typeof cameraApi.view>> & { levelId: stri
 /** Something that moves: where it is now, and how to look at it */
 type Mover = { key: string; x: number; y: number; z: number; eye: number; head: number; dist: number; polar: number }
 
+/** The original view handed over when the screen saver starts while the auto camera shows something */
+let handover: Original | null = null
+
 /** Test hook (window.__homescape.autoCamera): what the camera shows (the original view, a change, her, another mover) and the last move */
-export const autoCameraDebug = { mode: 'home' as 'home' | 'shot' | 'her' | 'other', following: null as string | null, moves: 0, last: null as null | { kind: string; id: string; levelId: string; why: string; at: number }, skipped: '' }
+export const autoCameraDebug = { mode: 'home' as 'home' | 'shot' | 'her' | 'other' | 'house', following: null as string | null, moves: 0, last: null as null | { kind: string; id: string; levelId: string; why: string; at: number }, skipped: '' }
 
 const worth = (id: string, a: HassEntity, b: HassEntity) => {
   if (a.state === b.state) return false
@@ -76,7 +88,7 @@ function shotOf(it: Item) {
 }
 
 /** Where the things that move are (three code, loaded when the auto camera is on) */
-const loadLife = () => Promise.all([import('@/scene/follow'), import('@/scene/People'), import('@/scene/petsDebug'), import('@/scene/streetPlan')]).then(([f, people, pets, street]) => ({ startFollow: f.startFollow, people: people.peopleDebug, pets: pets.petsDebug, robots: pets.robotsDebug, street: street.streetDebug }))
+const loadLife = () => Promise.all([import('@/scene/follow'), import('@/scene/People'), import('@/scene/petsDebug'), import('@/scene/streetPlan')]).then(([f, people, pets, street]) => ({ startFollow: f.startFollow, holdWalls: f.holdWalls, people: people.peopleDebug, pets: pets.petsDebug, robots: pets.robotsDebug, street: street.streetDebug }))
 type Life = Awaited<ReturnType<typeof loadLife>>
 
 /** Everything that can be followed instead of her, the most interesting first */
@@ -95,7 +107,8 @@ function movers(life: Life, her: number | null): Mover[] {
 }
 
 export function useAutoCamera() {
-  const on = useView((s) => s.autoCamera)
+  const saver = useView((s) => s.saver)
+  const on = useView((s) => s.autoCamera) || saver
   const water = useWaterRunning()
   const queue = useRef<Shot[]>([])
   const kick = useRef<() => void>(() => {})
@@ -107,11 +120,16 @@ export function useAutoCamera() {
     const dbg = autoCameraDebug
     let off = false
     let life: Life | null = null
+    /** Releases the low interior walls: the screen saver keeps them low, or they would go up and down with every shot */
+    let walls: (() => void) | null = null
     void loadLife().then((l) => {
-      if (!off) life = l
+      if (off) return
+      life = l
+      if (saver) walls = l.holdWalls()
     })
     /** The view before the camera first moved; null while the camera is the person's */
-    let original: Original | null = null
+    let original: Original | null = saver ? handover : null
+    handover = null
     let userAt = 0
     let movedAt = 0
     let queuedAt = 0
@@ -123,10 +141,22 @@ export function useAutoCamera() {
     let nudges = cameraApi.nudges()
     let stop: (() => void) | null = null
     let following: string | null = null
+    // the screen saver: when it started, whether it cuts between still shots (lite mode, reduced motion) instead of moving,
+    // the rooms shown last, the length of this shot, what a change interrupted, since when it follows her, the drift
+    const startedAt = Date.now()
+    const cut = saver && (useView.getState().lite || matchMedia('(prefers-reduced-motion: reduce)').matches)
+    const recent: string[] = []
+    let near = false
+    let length = 0
+    let resume: 'her' | 'house' = 'her'
+    let herSince = 0
+    let driftRaf = 0
+    let swayStep = -1
     /** Where each thing was when it last moved a step, and when (0: not seen moving yet) */
     const steps = new Map<string, { x: number; z: number; at: number }>()
 
     const unfollow = () => {
+      cancelAnimationFrame(driftRaf)
       stop?.()
       stop = null
       following = dbg.following = null
@@ -134,7 +164,12 @@ export function useAutoCamera() {
     const setMode = (mode: typeof dbg.mode) => {
       dbg.mode = mode
       since = Date.now()
-      const hold = mode === 'shot' || mode === 'other'
+      if (saver) {
+        const s = useSaver.getState()
+        length = (s.minShot + Math.random() * Math.max(0, s.maxShot - s.minShot)) * 1000
+        if (cut) length = Math.min(length, STILL_CUT)
+      }
+      const hold = saver || mode === 'shot' || mode === 'other'
       if (useView.getState().autoHold !== hold) useView.setState({ autoHold: hold })
     }
     /** The camera is the person's again: whatever they look at becomes the original view */
@@ -145,6 +180,8 @@ export function useAutoCamera() {
       if (dbg.mode !== 'home') setMode('home')
     }
     const takeOver = () => {
+      // any input ends the screen saver by itself (ui/screenSaver.ts)
+      if (saver) return
       release()
       userAt = quietAt = Date.now()
     }
@@ -159,6 +196,38 @@ export function useAutoCamera() {
       if (useLayout.getState().levelId === levelId) return go()
       showLevel(levelId)
       aimTimer = window.setTimeout(go, 120)
+    }
+    if (saver) {
+      remember()
+      useView.setState({ autoHold: true })
+    }
+    /** Screen saver: the view never stands still; it turns one way while it tilts, comes nearer or farther and shifts in slow waves */
+    const drift = () => {
+      cancelAnimationFrame(driftRaf)
+      if (!saver || cut) return
+      const way = Math.random() < 0.5 ? -1 : 1
+      const start = performance.now()
+      let last = start
+      const turn = (now: number) => {
+        driftRaf = requestAnimationFrame(turn)
+        const dt = Math.min(0.1, Math.max(0, now - last) / 1000)
+        const s = (now - start) / 1000
+        last = now
+        cameraApi.drift(way * 0.035 * dt, 0.012 * Math.cos(s / 9) * dt, 0.14 * Math.cos(s / 7) * dt, way * 0.1 * Math.cos(s / 8) * dt)
+        requestFrame()
+      }
+      driftRaf = requestAnimationFrame(turn)
+    }
+    /** Screen saver, following her: she is seldom in the middle, and the angle and distance wander (in steps where it cuts) */
+    const sway = (): Sway => {
+      const s = (Date.now() - startedAt) / 1000
+      if (cut) {
+        const n = Math.floor(s / 8)
+        const jump = n !== swayStep
+        swayStep = n
+        return { turn: 0.6 * Math.sin(n * 2.4), polar: -0.16 + 0.12 * Math.sin(n * 1.7), zoom: 1.2 + 0.25 * Math.sin(n * 2.9), side: 0.6 * Math.sin(n * 1.9), up: 0.18 * Math.sin(n * 1.3), cut: jump }
+      }
+      return { turn: 0.45 * Math.sin(s / 17), polar: -0.16 + 0.12 * Math.sin(s / 13), zoom: 1.2 + 0.25 * Math.sin(s / 15), side: 0.6 * Math.sin(s / 11), up: 0.18 * Math.sin(s / 7) }
     }
     const goBack = () => {
       unfollow()
@@ -199,6 +268,7 @@ export function useAutoCamera() {
     })
 
     const show = (shot: Shot) => {
+      if (dbg.mode === 'her' || dbg.mode === 'house') resume = dbg.mode
       remember()
       unfollow()
       setMode('shot')
@@ -208,14 +278,20 @@ export function useAutoCamera() {
       onLevel(shot.levelId, () => {
         if (shot.kind === 'room') {
           const room = useLayout.getState().layout?.levels.find((l) => l.id === shot.levelId)?.rooms.find((r) => r.id === shot.roomId)
-          if (room) cameraApi.frame([room], 0.6)
+          if (room) cameraApi.frame([room], 0.6, !cut)
+          drift()
           return
         }
         const it = shot.item
         const { y, dist } = shotOf(it)
         // things on a wall (doors, windows, a TV) from in front, the rest from the current angle
         const az = snapsToWall(it.kind, it.mount) ? it.rot : (cameraApi.view()?.azimuth ?? 0)
-        cameraApi.aim(it.x, y, it.z, dist, az, 0.95)
+        if (saver) {
+          // the same thing changing again is seen a little differently
+          near = !near
+          cameraApi.aim(it.x, y, it.z, dist * (near ? 0.85 : 1.15), az + (near ? 0.3 : -0.3), near ? 1 : 0.85, !cut)
+          drift()
+        } else cameraApi.aim(it.x, y, it.z, dist, az, 0.95)
       })
     }
     /** What to show of the waiting changes: several things in one room are the room, else the newest one */
@@ -253,7 +329,13 @@ export function useAutoCamera() {
       setMode('her')
       dbg.following = 'her'
       // with the People panel's Follow on, that already follows her (ui/personFollow.ts)
-      if (!useView.getState().follow) stop = l.startFollow(() => followed(l.people.persons), () => 0, followStairs)
+      if (saver) {
+        // wherever she is: the house shots may have left another floor open
+        const her = followed(l.people.persons)
+        onLevel(her && !her.climbing ? her.levelId : (useLayout.getState().levelId ?? ''), () => {
+          stop = l.startFollow(() => followed(l.people.persons), () => 0, followStairs, { sway })
+        })
+      } else if (!useView.getState().follow) stop = l.startFollow(() => followed(l.people.persons), () => 0, followStairs)
     }
     const followOther = (l: Life, m: Mover) => {
       remember()
@@ -267,6 +349,60 @@ export function useAutoCamera() {
         return q ? { x: q.x, y: q.y, z: q.z, eye: q.eye, head: q.head, pose: 'stand', heading, visible: true, stairs: null } : null
       }
       stop = l.startFollow(who, () => 0, undefined, { dist: m.dist, polar: m.polar })
+    }
+    /** Screen saver: another part of the house, on any floor; clearly another angle and distance than the last shot, also in the same room */
+    const showHouse = () => {
+      const all = (useLayout.getState().layout?.levels ?? []).flatMap((lv) => lv.rooms.map((room) => ({ room, lv })))
+      // outdoor areas only with something to see on them
+      const good = all.filter(({ room, lv }) => !isStreetSurface(room) && (!isOutdoor(room) || lv.items.filter((i) => roomAt(lv.rooms, i.x, i.z)?.id === room.id).length > 2))
+      const rooms: { room: Room; lv: Level }[] = good.length ? good : all
+      if (!rooms.length) return stopSaver()
+      while (recent.length > Math.min(RECENT, rooms.length - 1)) recent.shift()
+      const fresh = rooms.filter((r) => !recent.includes(r.room.id))
+      // mostly inside: a large garden has many areas
+      const inside = fresh.filter((r) => !isOutdoor(r.room))
+      const from = inside.length && Math.random() < 0.8 ? inside : fresh
+      const { room, lv } = from[Math.floor(Math.random() * from.length)]
+      recent.push(room.id)
+      unfollow()
+      setMode('house')
+      dbg.moves++
+      dbg.last = { kind: 'room', id: room.id, levelId: lv.id, why: 'house', at: Date.now() }
+      near = !near
+      const az = (cameraApi.view()?.azimuth ?? 0) + (Math.random() < 0.5 ? -1 : 1) * (1.2 + Math.random() * 1.9)
+      onLevel(lv.id, () => {
+        const { target: p, position: q } = cameraApi.framePose([room], 0.4)
+        const dist = Math.min(18, Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2])) * (near ? 0.7 : 1.1)
+        cameraApi.aim(p[0] + (Math.random() - 0.5) * 0.25 * room.w, 0.5, p[2] + (Math.random() - 0.5) * 0.25 * room.d, dist, az, near ? 1.05 : 0.75, !cut)
+        drift()
+      })
+    }
+    /** The screen saver's turn: her while she moves, the house while she is still (or nobody is home), back to either after a change */
+    const watch = (l: Life | null, now: number) => {
+      const her = l ? followed(l.people.persons) : null
+      const herAt = her ? track(`her:${her.slot}`, her.x, her.z, now) : 0
+      const still = !her || now - Math.max(herSince, herAt) >= useSaver.getState().still * 1000
+      const toHer = () => {
+        herSince = now
+        if (l) followHer(l)
+      }
+      if (dbg.mode === 'shot') {
+        if (now - since < length) return
+        if (l && resume === 'her' && !still) followHer(l)
+        else if (her && now - herAt < FRESH) toHer()
+        else showHouse()
+      } else if (dbg.mode === 'her') {
+        if (still) showHouse()
+        // hidden and not on the way to the stairs: on another floor (the plan moved her there), else there is nothing to see
+        else if (l && her && !her.visible && !her.climbing && !her.stairs && now - since > 1000) {
+          if (her.levelId !== useLayout.getState().levelId) followHer(l)
+          else showHouse()
+        }
+      } else if (her && now - herAt < FRESH && (her.visible || her.levelId !== useLayout.getState().levelId)) toHer()
+      else if (dbg.mode === 'home') {
+        if (her) toHer()
+        else showHouse()
+      } else if (now - since >= length) showHouse()
     }
     /** Quiet times: following her, or something else while she is still */
     const roam = (l: Life, now: number) => {
@@ -308,6 +444,7 @@ export function useAutoCamera() {
       const now = Date.now()
       const v = useView.getState()
       const away = useLayout.getState().mode !== 'view' || v.fps || v.plan || homeFlight.active || Boolean(useTour.getState().step)
+      if (saver && (away || v.dashboard)) return stopSaver()
       if (away || v.dashboard) {
         dbg.skipped = 'busy'
         queue.current = []
@@ -318,7 +455,7 @@ export function useAutoCamera() {
       }
       const shots = queue.current
       if (shots.length && now - queuedAt >= BURST) {
-        if (now < Math.max(userAt + T.pause, movedAt + DWELL)) {
+        if (now < (saver ? (dbg.mode === 'shot' ? since + DWELL : startedAt + FADE_OUT) : Math.max(userAt + T.pause, movedAt + DWELL))) {
           dbg.skipped = 'waiting'
           // only the newest change while waiting
           queue.current = shots.slice(-1)
@@ -329,7 +466,10 @@ export function useAutoCamera() {
           return
         }
       }
-      if (dbg.mode === 'shot') {
+      if (saver) {
+        // once the UI has faded (the labels change with the floor); without the people's code it shows the house
+        if (now - startedAt >= (life ? FADE_OUT : 4000)) watch(life, now)
+      } else if (dbg.mode === 'shot') {
         // a click on the scene (a device's controls) keeps it there a little longer
         if (now - since >= T.shot && now >= userAt + T.pause) goBack()
       } else if (life) roam(life, now)
@@ -378,10 +518,21 @@ export function useAutoCamera() {
       window.removeEventListener('pointercancel', onUp, opts)
       window.removeEventListener('wheel', onWheel, opts)
       window.removeEventListener('keydown', onKey, opts)
-      if (dbg.mode !== 'home') goBack()
+      if (!saver && useView.getState().saver) {
+        // the screen saver takes over from here and returns to the same original view
+        handover = original
+        unfollow()
+        setMode('home')
+      } else if (saver) {
+        unfollow()
+        walls?.()
+        resizeHold.view = original
+        goBack()
+        useView.setState({ autoHold: false })
+      } else if (dbg.mode !== 'home') goBack()
       queue.current = []
     }
-  }, [on])
+  }, [on, saver])
 
   // the water meter's flow: a faucet or the shower starting, and the same place again when it stops
   const prev = useRef(water)
