@@ -23,8 +23,8 @@ export type Followed = Pick<Person, 'x' | 'y' | 'z' | 'pose' | 'heading' | 'visi
 const WALLS_KEY = 'homescape-tour-walls'
 /** Camera distance while following her: she fills a third to a half of the screen's height */
 const CLOSE = 4.6
-/** Following her: a level camera (polar angle), at about her chest height by pose, aimed at her head for the sight test */
-const LEVEL = Math.PI / 2
+/** Following her: the default tilt (polar angle), 20 degrees above level, around her chest height by pose; the sight test aims at her head */
+const TILT = Math.PI / 2 - (20 * Math.PI) / 180
 const EYE: Record<Pose, number> = { stand: 1.2, sit: 0.9, lie: 0.75 }
 const HEAD: Record<Pose, number> = { stand: 1.55, sit: 1.15, lie: 0.65 }
 /** How often the sight test runs (ms) and its clockwise step (degrees) */
@@ -81,9 +81,9 @@ export function startFollow<T extends Followed>(who: () => T | null | undefined,
     // not while the person is moving the camera (their view wins)
     if (best && !cameraApi.userMoving()) ({ offset, dist } = best)
   }
-  // the view of her: level from her front at CLOSE until the person turns, tilts or zooms the camera; then their angle
+  // the view of her: TILT from her front at CLOSE until the person turns, tilts or zooms the camera; then their angle
   // relative to her heading (radians), their polar angle and distance (turning following off and on resets it)
-  const base = { turn: 0, polar: view.polar ?? LEVEL, dist: view.dist ?? CLOSE }
+  const base = { turn: 0, polar: view.polar ?? TILT, dist: view.dist ?? CLOSE }
   let moving = false
   // the sight test's answer: a further clockwise turn from that view (degrees) and the distance
   let offset = 0
