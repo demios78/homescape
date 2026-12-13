@@ -12,6 +12,7 @@ import type { Item, Level, Room } from '@/model/types'
 import { cameraApi, clickSlop, homeFlight, resizeHold, useView } from '@/scene/camera'
 import type { Followed, Sway } from '@/scene/follow'
 import { kick as requestFrame } from '@/scene/frame'
+import { glow } from '@/scene/glowState'
 import { useWaterRunning } from '@/scene/kit/water'
 import { useTour } from '@/scene/tour'
 import { followed, followStairs, ownLevel, showLevel } from './personFollow'
@@ -23,6 +24,8 @@ import { FADE_OUT, stopSaver, useSaver } from './screenSaver'
  * or docking, the faucet or shower running or stopping (the water meter's flow), an alarm or a leak. Seen from in front for
  * things on a wall (doors, windows, a TV), from the current angle otherwise; several things at once in one room frame the
  * room. Changes on another floor switch to that floor. Motion sensors are left out (they change all the time).
+ *
+ * What changed pulses in a purple glow for 2 s once the camera is there (scene/glowState.ts).
  *
  * It stays on a change for 15 s and returns to the original view (the one before it first moved, floor included); a newer
  * change meanwhile is shown next, and the return is still to the original view. After two minutes without a change it
@@ -54,6 +57,8 @@ const STEP = 0.25
 const FRESH = 2000
 /** Changes arriving within this window are taken together (a scene turning on several lights) */
 const BURST = 450
+/** What changed glows once the camera is about there (ms after it starts to move) */
+const GLOW_WAIT = 900
 /** Screen saver: how many of the last rooms are not shown again, and the longest still picture (ms) where the view does not drift */
 const RECENT = 4
 const STILL_CUT = 30_000
@@ -267,7 +272,7 @@ export function useAutoCamera() {
       if (s.levelId !== p.levelId && !ownLevel.changing) takeOver()
     })
 
-    const show = (shot: Shot) => {
+    const show = (shot: Shot, changed: string[]) => {
       if (dbg.mode === 'her' || dbg.mode === 'house') resume = dbg.mode
       remember()
       unfollow()
@@ -276,6 +281,7 @@ export function useAutoCamera() {
       dbg.skipped = ''
       dbg.last = { kind: shot.kind, id: shot.kind === 'item' ? shot.item.id : shot.roomId, levelId: shot.levelId, why: shot.why, at: Date.now() }
       onLevel(shot.levelId, () => {
+        glow(changed, cut ? 200 : GLOW_WAIT)
         if (shot.kind === 'room') {
           const room = useLayout.getState().layout?.levels.find((l) => l.id === shot.levelId)?.rooms.find((r) => r.id === shot.roomId)
           if (room) cameraApi.frame([room], 0.6, !cut)
@@ -462,7 +468,9 @@ export function useAutoCamera() {
         } else {
           queue.current = []
           movedAt = quietAt = now
-          show(pick(shots))
+          const shot = pick(shots)
+          // a room shot shows everything that changed in it, an item shot only that item
+          show(shot, [...new Set(shots.flatMap((s) => (s.kind === 'item' && (shot.kind === 'room' || s.item.id === shot.item.id) ? [s.item.id] : [])))])
           return
         }
       }
@@ -508,6 +516,7 @@ export function useAutoCamera() {
     })
     return () => {
       off = true
+      glow([])
       unsub()
       unview()
       unlevel()

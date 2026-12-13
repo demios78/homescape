@@ -10,6 +10,7 @@ import { usePlacement } from '@/model/placement'
 import { isWallMounted, localFootprints, mountRange } from '@/model/rules'
 import { checkMount, mountY } from '@/ui/mount'
 import { cameraApi, cameraKey, useView } from './camera'
+import { GLOW_MS, GLOW_PULSES } from './glowState'
 import { CUT_H, isCutRoot } from './lowCut'
 import type { Item } from '@/model/types'
 import { C } from './kit/palette'
@@ -219,6 +220,90 @@ function MountHandle({ item, side, mid, front }: { item: Item; side: number; mid
     </group>
   )
 }
+
+/** Widths of the glow's shells around the body (px), from the body outward, and how strong each is */
+const GLOW_SHELLS = [
+  [4, 0.85],
+  [9, 0.4],
+  [16, 0.22],
+  [25, 0.12],
+]
+
+/** Glow material: `px` > 0 a shell around the body (like the outline), 0 a sheen on the body itself, stronger toward its edges */
+function glowMaterial(px: number, strength: number, pulse: { value: number }) {
+  const shell = px > 0
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(C.changed) }, uScale: OUTLINE_SCALE, uPx: { value: px / OUTLINE_PX }, uStrength: { value: strength }, uPulse: pulse },
+    clipping: true,
+    vertexShader: /* glsl */ `
+      uniform float uScale;
+      uniform float uPx;
+      varying float vEdge;
+      #include <clipping_planes_pars_vertex>
+      void main() {
+        vec4 mv = modelViewMatrix * vec4( position, 1.0 );
+        vec3 n = normalize( normalMatrix * normal );
+        vEdge = 1.0 - abs( dot( n, normalize( -mv.xyz ) ) );
+        mv.xyz += n * uScale * uPx * max( -mv.z, 0.1 );
+        vec4 mvPosition = mv;
+        #include <clipping_planes_vertex>
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uStrength;
+      uniform float uPulse;
+      varying float vEdge;
+      #include <clipping_planes_pars_fragment>
+      void main() {
+        #include <clipping_planes_fragment>
+        gl_FragColor = vec4( uColor, uPulse * uStrength${shell ? '' : ' * ( 0.4 + 0.6 * vEdge * vEdge )'} );
+        #include <colorspace_fragment>
+      }`,
+    side: shell ? THREE.BackSide : THREE.FrontSide,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: shell ? 6 : -1,
+    polygonOffsetUnits: shell ? 6 : -1,
+  })
+}
+
+/** The purple glow of an item whose state just changed (scene/glowState.ts): mounted while it glows, it swells and fades */
+export function ItemGlow({ target }: { target: RefObject<THREE.Object3D | null> }) {
+  const invalidate = useThree((s) => s.invalidate)
+  const [pulse] = useState(() => ({ value: 0 }))
+  const start = useRef(0)
+  useEffect(() => {
+    if (!target.current) return
+    const mats = [...GLOW_SHELLS.map(([px, k]) => glowMaterial(px, k, pulse)), glowMaterial(0, 0.6, pulse)]
+    const shells = solidMeshes(target.current)
+      .filter((m) => m.geometry.getAttribute('normal') && m.geometry.getAttribute('position'))
+      .flatMap((m) =>
+        mats.map((mat) => {
+          const h = new THREE.Mesh(hullGeometry(m.geometry), mat)
+          h.userData.selectionAid = true
+          h.raycast = () => {}
+          m.add(h)
+          return h
+        }),
+      )
+    start.current = performance.now()
+    invalidate()
+    return () => {
+      for (const h of shells) h.removeFromParent()
+      for (const mat of mats) mat.dispose()
+      invalidate()
+    }
+  }, [target, pulse, invalidate])
+  useFrame(() => {
+    const t = Math.min(1, (performance.now() - start.current) / GLOW_MS)
+    glowLevel(pulse, Math.sin(Math.PI * GLOW_PULSES * t) ** 2)
+    invalidate()
+  })
+  return null
+}
+const glowLevel = (pulse: { value: number }, v: number) => void (pulse.value = v)
 
 export function ItemSelection({ item, mode, bad, target, frame }: { item: Item; mode: SelectMode; bad: boolean; target: RefObject<THREE.Object3D | null>; frame: RefObject<THREE.Object3D | null> }) {
   const invalidate = useThree((s) => s.invalidate)

@@ -17,6 +17,8 @@ export const C = {
   brandDark: '#2f42b8',
   brandLight: '#8f9ef0',
   brandPale: '#dfe4ff',
+  /** The glow on an item whose state just changed */
+  changed: '#9b2dff',
 
   white: '#ffffff',
   offWhite: '#f3f4fb',

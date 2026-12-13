@@ -22,8 +22,9 @@ import { cameraApi, cameraKey, clickSlop, DRAG_PX, isTouchPointer, pointerKind }
 import { DEFAULT_Y, KIT } from './kit/registry'
 import { useFps } from './fps'
 import { pointAt, quickTarget, useQuick } from '@/ui/quickState'
+import { useGlow } from './glowState'
 import { quickObjects } from './hoverTargets'
-import { ItemSelection } from './Selection'
+import { ItemGlow, ItemSelection } from './Selection'
 import { addCutRoot, removeCutRoot } from './lowCut'
 import { kick } from './frame'
 import { OFF_VISUAL, type Visual } from './kit/visual'
@@ -129,6 +130,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false }: 
       if (quickObjects.get(item.id) === o) quickObjects.delete(item.id)
     }
   }, [item.id, still, interactive])
+  const glowing = useGlow((s) => !still && s.ids.includes(item.id))
   const drag = useRef<{ ox: number; oz: number; sx: number; sy: number; started: boolean } | null>(null)
   // Cabinets and drawers (model/containers.ts): whether the cabinet itself is open and which compartments hold items; if
   // the item is inside a cabinet, which one (keeps the cabinet open on hover; in a drawer it slides out with the drawer)
@@ -359,6 +361,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false }: 
       >
         <group ref={ride}>{model}</group>
       </group>
+      {glowing && <ItemGlow target={inner} />}
       <ItemSelection item={item} mode={single ? 'single' : inMulti ? 'multi' : (hover && interactive && !busy()) || aimed ? 'hover' : 'none'} bad={bad} target={inner} frame={outer} />
     </group>
   )
