@@ -157,7 +157,8 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
   const residents = useView((s) => s.residents)
   const setResidents = useView((s) => s.setResidents)
   const outfits = useView((s) => s.outfits)
-  const setOutfit = useView((s) => s.setOutfit)
+  const picks = useView((s) => s.outfitPicks)
+  const pickOutfit = useView((s) => s.pickOutfit)
   const family = useView((s) => s.family)
   const street = useView((s) => s.street)
   const setStreet = useView((s) => s.setStreet)
@@ -168,6 +169,8 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
   const names = (plan?.active ?? []).map((id) => nameOf(id) && (plan?.desk.includes(id) ? t('{room} (at the computer)', { room: nameOf(id)! }) : plan?.sink === id ? t('{room} (washing dishes)', { room: nameOf(id)! }) : nameOf(id))).filter(Boolean)
   const litNames = (plan?.lit ?? []).map(nameOf).filter(Boolean)
   const seg = (on: boolean) => `min-h-9 flex-1 rounded-lg text-[12.5px] font-semibold ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink-2 hover:text-ink'}`
+  // what they are on their way to change into is outlined until they wear it
+  const pickSeg = (i: number, k: PersonOutfit) => `${seg(outfits[i] === k)} ${picks[i] === k ? 'ring-2 ring-inset ring-brand motion-safe:animate-pulse' : ''}`
   return (
     <div className="glass absolute right-[52px] top-0 grid max-h-[calc(100dvh-170px)] w-[280px] gap-3 overflow-y-auto rounded-2xl p-4" id="people-panel">
       <div className="flex items-center justify-between">
@@ -212,6 +215,7 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         {family && <p className="text-[11px] leading-relaxed text-ink-3">{t('Revealing outfits are unavailable while family friendly is on.')}</p>}
+        <p className="text-[11px] leading-relaxed text-ink-3">{t('Tap an outfit and they change at a wardrobe. Tap it twice to change right away.')}</p>
         {Array.from({ length: residents }, (_, i) => (
           <div key={i} className="grid gap-1">
             <button
@@ -230,7 +234,7 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
               <div className="grid max-h-60 gap-1.5 overflow-y-auto pr-1">
                 <div className="flex gap-1.5">
                   {OUTFITS.map(([k, label, full]) => (
-                    <button key={k} type="button" id={`outfit-${i}-${k}`} title={full} className={`${seg(outfits[i] === k)} truncate px-1`} onClick={() => setOutfit(i, k)}>
+                    <button key={k} type="button" id={`outfit-${i}-${k}`} title={full} className={`${pickSeg(i, k)} truncate px-1`} onClick={() => pickOutfit(i, k)}>
                       {label}
                     </button>
                   ))}
@@ -246,8 +250,8 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
                         id={`outfit-${i}-${k}`}
                         title={off ? t('{outfit} (unavailable in family friendly mode)', { outfit: full }) : full}
                         disabled={off}
-                        className={`${seg(outfits[i] === k)} truncate px-1 ${off ? 'cursor-not-allowed opacity-35' : ''}`}
-                        onClick={() => setOutfit(i, k)}
+                        className={`${pickSeg(i, k)} truncate px-1 ${off ? 'cursor-not-allowed opacity-35' : ''}`}
+                        onClick={() => pickOutfit(i, k)}
                       >
                         {label}
                       </button>

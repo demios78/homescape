@@ -1016,6 +1016,23 @@ export function changeSpot(level: Level, bed: Spot): Spot {
   return room ? centre(room) : { x: bed.x, z: bed.z + 1, y: 0, rot: 0, pose: 'stand', roomId: bed.roomId }
 }
 
+/**
+ * The wardrobe someone changes at: the nearest one on their floor (else a dresser there), else on the floors nearest to it;
+ * without any, the middle of the room they are in
+ */
+export function closetSpot(levels: Level[], level: Level, at: { x: number; z: number }): { level: Level; spot: Spot } {
+  const e = level.elevation ?? 0
+  const floors = [level, ...levels.filter((l) => l.id !== level.id).sort((a, b) => Math.abs((a.elevation ?? 0) - e) - Math.abs((b.elevation ?? 0) - e))]
+  const d = (i: Item) => Math.hypot(i.x - at.x, i.z - at.z)
+  for (const lv of floors)
+    for (const kinds of [['wardrobe', 'wardrobeSingle'], ['dresser']] as ItemKind[][]) {
+      const it = lv.items.filter((i) => kinds.includes(i.kind) && roomAt(lv.rooms, i.x, i.z)).sort((a, b) => d(a) - d(b))[0]
+      if (it) return { level: lv, spot: { ...local(it, 0, sizeOf(it.kind, it.len)[1] / 2 + 0.45), y: 0, rot: it.rot, pose: 'stand', roomId: roomAt(lv.rooms, it.x, it.z)?.id ?? null, use: it.kind } }
+    }
+  const room = roomAt(level.rooms, at.x, at.z)
+  return { level, spot: room ? centre(room) : { ...at, y: 0, rot: 0, pose: 'stand', roomId: null } }
+}
+
 /** Plan of the people: mode, how many, who is where. */
 export function planPeople({ level, entities, registry, alarm, now, residents, faucet, noSink }: PeopleInput): PeoplePlan {
   const signals = roomSignals(level, entities, registry, now)

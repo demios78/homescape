@@ -7,7 +7,7 @@ import { useHa } from '@/ha/store'
 import { besideDoor, frontDoor, roomAt } from '@/model/geometry'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { sinkDone, useSinkUse, useWaterRunning, WASH_TIME } from './kit/water'
-import { bathSpots, changeSpot, dressingSpot, faucetSpots, hotTubSpots, planPeople, poolSpots, readSeat, routeAcross, routineSpot, stairMiddle, stairRise, swimChangeSpot, tourBed, type Activity, type Bath, type Climb, type PeoplePlan, type PoolSpots, type Pose, type Spot, type WayPoint } from '@/model/people'
+import { bathSpots, changeSpot, closetSpot, dressingSpot, faucetSpots, hotTubSpots, planPeople, poolSpots, readSeat, routeAcross, routineSpot, stairMiddle, stairRise, swimChangeSpot, tourBed, type Activity, type Bath, type Climb, type PeoplePlan, type PoolSpots, type Pose, type Spot, type WayPoint } from '@/model/people'
 import type { Level } from '@/model/types'
 import * as THREE from 'three'
 import { isRevealing, isWoman, MODEST_OUTFIT, type PersonOutfit, useView, WOMAN_OUTFITS } from './camera'
@@ -140,6 +140,13 @@ function pathTo(levels: Level[], level: Level, w: Walker, from: { x: number; z: 
     if (k >= 0) return [...w.path.slice(0, k + 1), ...routeAcross(levels, w.path[k].at!.level, w.path[k], level.id, s)]
   }
   return routeAcross(levels, w.levelId, from, level.id, s)
+}
+/** Sends someone to a spot on a level (from where they stand up when sitting or lying), or along `path` (empty: right where they are) */
+function walkTo(w: Walker, levels: Level[], level: Level, s: Spot, path?: { x: number; z: number }[]) {
+  const from = w.from && (w.sit > 0 || w.lie > 0) ? w.from : { x: w.x, z: w.z }
+  w.target = s
+  w.app = path && !path.length ? { x: w.x, z: w.z } : approach(s, from)
+  w.path = path ?? pathTo(levels, level, w, from, { ...s, ...w.app })
 }
 /** Where people arriving later come in: this level's front door, else the nearest floor's to the ground (they take the stairs) */
 function arrival(levels: Level[], level: Level) {
@@ -377,6 +384,8 @@ interface Routine {
   since: number
   /** Swimming: when she started back to the ladder (clock) and from where */
   exit?: { t: number; x: number; z: number }
+  /** Changing into an outfit picked in the People panel (useView.outfitPicks), maybe at a wardrobe on another floor */
+  pick?: boolean
   /** A change of outfit started in her towel: dressing unwraps it first */
   towel?: boolean
 }
@@ -460,6 +469,10 @@ const doing = (w: Walker, a: Activity, t: number) => (w.activity === a && w.act 
 const NIGHTWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas', 'sleepCami']
 /** Seconds she looks over a dress at the wardrobe before changing into a new outfit (the routine tour's "choose") */
 const CHOOSE_TIME = 5
+/** Seconds the others look over what they picked at the wardrobe before they wear it (they have no undressing of their own) */
+const TRY_TIME = 2.5
+/** Stages in the water, the towel or a swimsuit: an outfit picked then is what she puts on afterwards */
+const WET: Stage[] = ['change', 'towel', 'bathe', 'dry', 'bathDress', 'swimChange', 'swimDress', 'swim', 'tubIn', 'swimDry', 'swimHome', 'swimOut']
 /** Outfits she may pick at the wardrobe: day clothes, not gowns, exercise wear or swimsuits */
 const PICKS = WOMAN_OUTFITS.filter((o) => !['w-gown', 'w-roseGown', 'w-blueBallGown', 'w-fairyGown', 'w-tennisDress', 'w-yogaBlue', 'w-bikini', 'w-strapless', 'w-knitBikini', 'w-swimSet', 'w-lehenga', 'w-lehengaGold', 'w-beachCoverup', 'w-boPeep', 'w-princess', 'w-genie'].includes(o))
 /** Seconds she sits on the edge of the bed before lying down */
@@ -539,6 +552,11 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   const baths = useMemo(() => bathSpots(level), [level])
   const faucets = useMemo(() => faucetSpots(level), [level])
   const routine = useRef<Routine | null>(null)
+  // people on their way to a wardrobe for an outfit picked in the People panel (except the realistic woman changing from one
+  // of her outfits to another: that is her routine's chooseChange)
+  const errands = useRef(new Set<number>())
+  // an outfit picked at night stays on until morning (no nightwear again)
+  const keepOn = useRef(false)
   const turns = useRef(0)
   // at bedtime she changes into nightwear (a different one each night) and back into her day outfit in the morning
   // (for whoever wears her outfits: someone else starts in their day outfit)
@@ -613,8 +631,10 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     const away = routine.current && wi >= 0 && ws[wi] ? wi : -1
     const keep = away >= 0 ? routine.current?.keep : undefined
     const k = keep ? plan.spots.findIndex((s) => same(s, keep)) : -1
-    const spots =
-      away < 0 ? plan.spots.slice(0, MAX) : k >= 0 ? plan.spots.filter((_, j) => j !== k).slice(0, MAX - 1) : plan.spots.slice(0, Math.max(0, Math.min(MAX, plan.spots.length) - 1))
+    // so do those changing at a wardrobe
+    const busy = new Set([...errands.current].filter((i) => ws[i]))
+    if (away >= 0) busy.add(away)
+    const spots = plan.spots.filter((_, j) => j !== k).slice(0, Math.max(0, Math.min(MAX, plan.spots.length) - busy.size))
     // the routine tour with nothing for her on this floor (her own routine starts from where she is, or the tour is about to
     // switch floors): she stops and stands where she is instead of roaming to a window or a desk
     const me = wi >= 0 ? ws[wi] : null
@@ -647,14 +667,14 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     }
     // fewer spots than people (a guest's room went quiet): the last to come leave, never the realistic woman while anyone is
     // home (leaving by distance dropped her now and then, and she came back in through the front door)
-    const here = ws.flatMap((w, i) => (w && i !== away ? [i] : [])).sort((a, b) => Number(b === wi) - Number(a === wi) || a - b)
+    const here = ws.flatMap((w, i) => (w && !busy.has(i) ? [i] : [])).sort((a, b) => Number(b === wi) - Number(a === wi) || a - b)
     const free = new Set(here.slice(0, spots.length))
     const assigned = new Set<number>()
     for (const s of spots) {
       let best = -1
       let bd = Infinity
       // the routine tour's spot is hers (the nearest person could be someone else, who then leaves)
-      const hers = (tour != null || poolTime != null) && wi >= 0 && away < 0 && s === spots[0]
+      const hers = (tour != null || poolTime != null) && wi >= 0 && !busy.has(wi) && s === spots[0]
       if (hers && ws[wi]) best = wi
       else for (const i of free) {
         if (hers) break
@@ -667,7 +687,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       }
       if (best < 0) {
         // New person: in place on first load, entering through the front door when arriving later
-        best = hers ? wi : ws.findIndex((w, i) => !w && !assigned.has(i) && i !== away)
+        best = hers ? wi : ws.findIndex((w, i) => !w && !assigned.has(i) && !busy.has(i))
         if (best < 0) continue
         const start = firstTime || !door ? { x: s.x, z: s.z } : door
         const w = newWalker(s, start, firstTime || !door, best, firstTime || !door ? level.id : door.levelId)
@@ -690,7 +710,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     }
     // People dropped from the plan disappear
     ws.forEach((_, i) => {
-      if (!assigned.has(i) && i !== away) ws[i] = null
+      if (!assigned.has(i) && !busy.has(i)) ws[i] = null
     })
     peopleDebug.plan = plan
     invalidate()
@@ -702,20 +722,80 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     routine.current = null
     towelled.current = false
   }, [wi])
+  // an outfit put on at once (picked twice) replaces nightwear and a swimsuit too, unless she is in the water or a towel
+  const outfitNow = useView((s) => s.outfitNow)
+  const seenNow = useRef(outfitNow.n)
+  useEffect(() => {
+    if (seenNow.current === outfitNow.n) return
+    seenNow.current = outfitNow.n
+    if (outfitNow.slot !== wi || (routine.current && WET.includes(routine.current.stage))) return
+    keepOn.current = true
+    useTour.getState().setPoolTime(null)
+    setNight({ wi, outfit: null })
+    setSwim({ wi, outfit: null })
+  }, [outfitNow, wi])
+  // nobody left to walk to a wardrobe (hidden, Edit): what was picked is worn at once
+  useEffect(
+    () => () => {
+      const v = useView.getState()
+      for (const [i, o] of Object.entries(v.outfitPicks)) {
+        v.clearPick(Number(i))
+        v.setOutfit(Number(i), o)
+      }
+    },
+    [],
+  )
+
+  const setOff = (i: number, on: Level, s: Spot) => walkTo(walkers.current[i]!, levels, on, s)
+  /** Outfits picked in the People panel: sends people to a wardrobe, where they change (the realistic woman: tickRoutine) */
+  const tickPicks = (t: number) => {
+    const v = useView.getState()
+    const wear = (i: number, o: PersonOutfit) => {
+      v.clearPick(i)
+      v.setOutfit(i, o)
+    }
+    let back = false
+    // picked twice (worn already) or dropped: on with their day
+    for (const i of errands.current)
+      if (!v.outfitPicks[i] || !walkers.current[i]) {
+        errands.current.delete(i)
+        back = true
+      }
+    for (const [key, o] of Object.entries(v.outfitPicks)) {
+      const i = Number(key)
+      const w = walkers.current[i]
+      const R = i === wi ? routine.current : null
+      if (!w || tour || plan.mode === 'away' || (R && WET.includes(R.stage))) wear(i, o)
+      else if (o === v.outfits[i] && !(i === wi && (nightwear || swimwear))) v.clearPick(i)
+      else if (i === wi && isWoman(o)) continue
+      else if (errands.current.has(i)) {
+        if (doing(w, 'choose', t) > TRY_TIME) {
+          errands.current.delete(i)
+          wear(i, o)
+          back = true
+        }
+      } else if (!R || R.stage === 'wash') {
+        if (R) routine.current = null
+        const c = closetSpot(levels, goal, w)
+        setOff(i, c.level, { ...c.spot, activity: 'choose' })
+        errands.current.add(i)
+        back = true
+      }
+    }
+    if (back) assign.current()
+    // (no frames come by themselves in lite mode)
+    if (Object.keys(v.outfitPicks).length) invalidate()
+  }
 
   /** Her routine for this frame: starts, advances or ends it (walking her to the next spot) */
   const tickRoutine = (t: number) => {
     const ws = walkers.current
     const w = wi >= 0 ? ws[wi] : null
+    if (errands.current.has(wi)) return
     const R = routine.current
-    const send = (s: Spot, path?: { x: number; z: number }[]) => {
-      const from = w!.from && (w!.sit > 0 || w!.lie > 0) ? w!.from : { x: w!.x, z: w!.z }
-      w!.target = s
-      w!.app = path && !path.length ? { x: w!.x, z: w!.z } : approach(s, from)
-      w!.path = path ?? pathTo(levels, goal, w!, from, { ...s, ...w!.app })
-    }
+    const send = (s: Spot, path?: { x: number; z: number }[], on = goal) => walkTo(w!, levels, on, s, path)
     const go = (stage: Stage, bath: Bath | null, s: Spot, path?: { x: number; z: number }[], keep?: Spot, dress?: Spot) => {
-      routine.current = { stage, bath, since: t, keep: keep ?? R?.keep, dress: dress ?? R?.dress }
+      routine.current = { stage, bath, since: t, keep: keep ?? R?.keep, dress: dress ?? R?.dress, pick: R?.pick }
       send(s, path)
     }
     const end = () => {
@@ -784,13 +864,16 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
         // a different outfit each time (the next one stored as her outfit, so the tour panel and a reload keep it)
         const own = outfits[wi]
         const list = PICKS.filter((o) => o !== own && !(fam && isRevealing(o)))
-        const next = list[Math.floor(Math.random() * list.length)]
-        chosen.current = true
-        if (tour) {
+        const picked = R?.pick ? useView.getState().outfitPicks[wi] : undefined
+        const next = picked && isWoman(picked) ? picked : list[Math.floor(Math.random() * list.length)]
+        if (!R?.pick) chosen.current = true
+        else keepOn.current = true
+        if (tour || R?.pick) {
           setNight({ wi, outfit: null })
           setSwim({ wi, outfit: null })
         }
         worn.current = garment(next)
+        useView.getState().clearPick(wi)
         useView.getState().setOutfit(wi, next)
         go('chooseDress', null, { ...s, activity: 'dressOn' }, path, keep)
       } else if (stage === 'swimChange') {
@@ -852,10 +935,16 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
     // the view moved to another floor while she was at a routine: it ends there and the plan walks her over by the stairs;
     // a new routine waits until she is on the viewed floor
     const onFloor = w.levelId === level.id && !w.climb && goal.id === level.id
-    if (R && !onFloor) {
+    if (R && !onFloor && !R.pick) {
       end()
       return
     }
+    // changing at her own wish on another floor; done there she comes back. An outfit picked twice is on already
+    if (R?.pick && R.stage === 'chooseChange' && !useView.getState().outfitPicks[wi]) {
+      end()
+      return
+    }
+    if (plan.mode !== 'sleep') keepOn.current = false
     // mid-way through an action (out of her clothes, the towel coming off): she finishes it before anything else
     const inAct = (a: Activity) => w.activity === a && w.target.activity === a && w.act > 0 && !w.path.length
     // the tour moved on: a change of clothes not wanted any more stops before she swaps them (once under way she finishes)
@@ -872,6 +961,16 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       return
     }
     if (!R && !onFloor) return
+    // an outfit picked in the People panel: to the wardrobe, out of what she wears and into it (instead of washing up or the pool)
+    const picked = useView.getState().outfitPicks[wi]
+    if (picked && isWoman(picked) && !tour && (!R || R.stage === 'wash')) {
+      useTour.getState().setPoolTime(null)
+      const c = closetSpot(levels, goal, w)
+      routine.current = { stage: 'chooseChange', bath: null, since: t, pick: true }
+      send({ ...c.spot, activity: 'undress' }, undefined, c.level)
+      assign.current()
+      return
+    }
     if (!R) {
       if (water === 'sink' && faucets.length && (tour || !useSinkUse.getState().washed)) go('wash', null, { ...near(faucets, (f) => f), activity: 'wash' })
       // the pool: into a swimsuit first (in the tour also out of nightwear); at the pool edge into the water, at the hot tub
@@ -894,7 +993,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
       // bedtime: to the wardrobe first, out of her clothes and into nightwear; in the morning the other way round
       // (the tour's night dress picked while she is in another one, or her towel on: she changes again)
       // (lying anywhere but a bed, on a sun lounger, is not bedtime)
-      else if ((!nightwear || towelled.current || (tourNight && nightwear !== tourNight)) && w.target.pose === 'lie' && w.target.use === 'bed') {
+      else if ((!nightwear || towelled.current || (tourNight && nightwear !== tourNight)) && !(keepOn.current && !tour) && w.target.pose === 'lie' && w.target.use === 'bed') {
         bed.current = w.target
         startChange('bedChange', changeSpot(level, w.target), w.target)
       } else if (nightwear && w.target.pose === 'lie' && w.target.use === 'bed' && w.lie < 0.5 && w.sit < 0.5 && !w.swing) toBed(w.target)
@@ -999,6 +1098,7 @@ function Crowd({ plan, level }: { plan: PeoplePlan; level: Level }) {
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.1)
     const t = state.clock.elapsedTime
+    tickPicks(t)
     tickRoutine(t)
     const R = routine.current
     // whoever washes at a sink turns it off after a moment and does something else (her routine does the same: tickRoutine)

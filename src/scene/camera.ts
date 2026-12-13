@@ -172,6 +172,14 @@ interface ViewState {
   setStreet: (kind: keyof StreetKinds, on: boolean) => void
   setResidents: (n: number) => void
   setOutfit: (slot: number, outfit: PersonOutfit) => void
+  /** Outfits picked in the People panel that people are on their way to a wardrobe for (scene/People.tsx); by slot */
+  outfitPicks: Record<number, PersonOutfit>
+  /** The last outfit put on at once (the same pick twice): who, and a count that tells one from the next */
+  outfitNow: { slot: number; n: number }
+  /** A pick in the People panel: they change at a wardrobe; the same pick again while they are at it changes them at once */
+  pickOutfit: (slot: number, outfit: PersonOutfit) => void
+  /** A pick is done (or dropped) */
+  clearPick: (slot: number) => void
   /** Family friendly: no revealing outfits, changing clothes behind a pixelated block */
   family: boolean
   setFamily: (on: boolean) => void
@@ -251,9 +259,30 @@ export const useView = create<ViewState>()((set, get) => ({
     writePref(OUTFITS_KEY, JSON.stringify(outfits))
     set({ outfits })
   },
+  outfitPicks: {},
+  outfitNow: { slot: -1, n: 0 },
+  pickOutfit: (slot, outfit) => {
+    const s = get()
+    if (s.family && isRevealing(outfit)) return
+    if (s.people && s.outfitPicks[slot] !== outfit) {
+      set({ outfitPicks: { ...s.outfitPicks, [slot]: outfit } })
+      kick()
+      return
+    }
+    s.clearPick(slot)
+    s.setOutfit(slot, outfit)
+    set({ outfitNow: { slot, n: s.outfitNow.n + 1 } })
+  },
+  clearPick: (slot) => {
+    if (!(slot in get().outfitPicks)) return
+    const outfitPicks = { ...get().outfitPicks }
+    delete outfitPicks[slot]
+    set({ outfitPicks })
+  },
   setFamily: (family) => {
     writePref(FAMILY_KEY, family ? '1' : '0')
     set({ family })
+    if (family) set({ outfitPicks: Object.fromEntries(Object.entries(get().outfitPicks).filter(([, o]) => !isRevealing(o))) })
     // whoever wears a revealing outfit changes into a modest one
     if (family && get().outfits.some((o) => isWoman(o) && isRevealing(o))) {
       const outfits = get().outfits.map((o) => (isWoman(o) && isRevealing(o) ? MODEST_OUTFIT : o))
