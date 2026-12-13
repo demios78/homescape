@@ -1,4 +1,4 @@
-import { CloudSun, Code, Download, EllipsisVertical, Eye, Feather, House, Languages, LayoutDashboard, Maximize, Minimize, MonitorPlay, Moon, Pencil, PersonStanding, ScanEye, Search, Shield, Sun, SunMoon, Tag, Wifi, WifiOff } from 'lucide-react'
+import { CloudSun, Code, Download, EllipsisVertical, Eye, Feather, House, Languages, LayoutDashboard, Maximize, Minimize, Moon, Pencil, PersonStanding, Search, Shield, Sun, SunMoon, Tag, Video, Wifi, WifiOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useHa } from '@/ha/store'
 import { useLayout, type Theme } from '@/model/layoutStore'
@@ -6,7 +6,7 @@ import { useView } from '@/scene/camera'
 import { useSound } from '@/audio/engine'
 import { isStandalone, useFullscreen } from './fullscreen'
 import { FloorSwitcher, HomeSwitcher } from './HomeMenus'
-import { SaverCard } from './SaverCard'
+import { CameraCard } from './CameraCard'
 import { fullscreenSaver } from './screenSaver'
 import { SoundButton, SoundIcon } from './SoundMenu'
 import { WeatherPicker } from './WeatherTile'
@@ -99,13 +99,11 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
     return () => window.removeEventListener('pointerdown', onDown, true)
   }, [open])
   const next = THEMES[(THEMES.findIndex((th) => th.id === theme) + 1) % THEMES.length]
-  const [saver, setSaver] = useState(false)
-  const dashboard = useView((s) => s.dashboard)
-  const view = useLayout((s) => s.mode === 'view') && !dashboard
+  const [camera, setCamera] = useState(false)
   const row = 'flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-[13px] text-ink hover:bg-surface-2'
   const fullscreen = useFullscreen()
   const labels = useView((s) => s.labels)
-  const autoCamera = useView((s) => s.autoCamera)
+  const automatic = useView((s) => s.autoCamera || s.follow)
   const family = useView((s) => s.family)
   return (
     <div ref={ref} className="relative lg:hidden">
@@ -120,7 +118,7 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
         <EllipsisVertical size={16} />
       </button>
       {open && (
-        <div className={`glass absolute right-0 top-[calc(100%+8px)] z-50 grid max-h-[calc(100dvh-90px)] gap-1 overflow-y-auto rounded-2xl p-2 ${sky || lang || saver ? 'w-72' : 'w-60'}`}>
+        <div className={`glass absolute right-0 top-[calc(100%+8px)] z-50 grid max-h-[calc(100dvh-90px)] gap-1 overflow-y-auto rounded-2xl p-2 ${sky || lang || camera ? 'w-72' : 'w-60'}`}>
           <button
             type="button"
             className={row}
@@ -159,19 +157,13 @@ function MoreMenu({ onConnect }: { onConnect: () => void }) {
             <Tag size={16} className={labels ? 'text-brand' : 'text-ink-3'} />
             {labels ? t('Hide room names') : t('Show room names')}
           </button>
-          <button type="button" id="auto-camera-toggle-mobile" className={row} aria-pressed={autoCamera} onClick={() => useView.getState().setAutoCamera(!autoCamera)}>
-            <ScanEye size={16} className={autoCamera ? 'text-brand' : 'text-ink-3'} />
-            {autoCamera ? t('Turn off auto camera') : t('Auto camera: follow changes')}
+          <button type="button" id="camera-toggle-mobile" className={row} aria-expanded={camera} onClick={() => setCamera((v) => !v)}>
+            <Video size={16} className={automatic ? 'text-brand' : 'text-ink-3'} />
+            {automatic ? t('Camera: it moves by itself') : t('Camera')}
           </button>
-          {view && (
-            <button type="button" id="saver-toggle-mobile" className={row} aria-expanded={saver} onClick={() => setSaver((v) => !v)}>
-              <MonitorPlay size={16} className="text-ink-3" />
-              {t('Screen saver')}
-            </button>
-          )}
-          {view && saver && (
+          {camera && (
             <div className="px-3 pb-2">
-              <SaverCard onStart={() => setOpen(false)} />
+              <CameraCard onStart={() => setOpen(false)} />
             </div>
           )}
           <button type="button" id="family-toggle-mobile" className={row} role="switch" aria-checked={family} onClick={() => useView.getState().setFamily(!family)}>

@@ -1,11 +1,10 @@
-import { Box, BrickWall, ChevronDown, CircleHelp, Hand, House, Map, Minus, MonitorPlay, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, ScanEye, Tag, Users, Warehouse, X } from 'lucide-react'
+import { Box, BrickWall, ChevronDown, CircleHelp, Hand, House, Map, Minus, PanelRightClose, PanelRightOpen, Plus, Rotate3d, RotateCcw, RotateCw, Tag, Users, Video, Warehouse, X } from 'lucide-react'
 import { useState } from 'react'
 import { cameraApi, isRevealing, type PersonOutfit, type StreetKinds, toggleRoof, useView } from '@/scene/camera'
 import { usePeoplePlan } from '@/scene/People'
 import { t, tn } from '@/i18n'
-import { useLayout } from '@/model/layoutStore'
 import { usePanel } from './panelState'
-import { SaverCard } from './SaverCard'
+import { CameraCard } from './CameraCard'
 
 // Key names (Q, F, Esc, ...) stay untranslated
 const KEYS: [string, string][] = [
@@ -155,7 +154,6 @@ const STREET_ROWS: [keyof StreetKinds, string][] = [
 function PeoplePanel({ onClose }: { onClose: () => void }) {
   const show = useView((s) => s.people)
   const setShow = useView((s) => s.setPeople)
-  const follow = useView((s) => s.follow)
   const residents = useView((s) => s.residents)
   const setResidents = useView((s) => s.setResidents)
   const outfits = useView((s) => s.outfits)
@@ -186,10 +184,6 @@ function PeoplePanel({ onClose }: { onClose: () => void }) {
           {t('Hide')}
         </button>
       </div>
-      <label className="flex min-h-8 cursor-pointer items-center gap-2 text-[12.5px] text-ink-2" title={t('Keep the camera on her (or person 1) as she moves, also across floors')}>
-        <input type="checkbox" id="people-follow" checked={follow} onChange={(e) => useView.getState().setFollow(e.target.checked)} className="size-4 accent-[var(--color-brand,#3346c4)]" />
-        {t('Follow')}
-      </label>
       <div className="grid gap-1.5">
         <span className="text-[12px] font-semibold text-ink-2">{t('Household')}</span>
         <div className="flex gap-1.5">
@@ -313,13 +307,12 @@ export default function MapControls() {
   const request = useView((s) => s.request)
   const [help, setHelp] = useState(false)
   const [people, setPeople] = useState(false)
-  const [saver, setSaver] = useState(false)
-  const view = useLayout((s) => s.mode === 'view')
+  const [camera, setCamera] = useState(false)
   const leftDrag = useView((s) => s.leftDrag)
   const innerWalls = useView((s) => s.innerWalls)
   const roof = useView((s) => s.roof)
   const labels = useView((s) => s.labels)
-  const autoCamera = useView((s) => s.autoCamera)
+  const automatic = useView((s) => s.autoCamera || s.follow)
   const setInnerWalls = useView((s) => s.setInnerWalls)
   const setLeftDrag = useView((s) => s.setLeftDrag)
   const panelOpen = usePanel((s) => s.open)
@@ -400,42 +393,37 @@ export default function MapControls() {
         >
           <Tag size={16} />
         </button>
-        {/* Auto camera (ui/autoCamera.ts): flies to whatever changes (remembered) */}
+        {/* Automatic camera (ui/autoCamera.ts): follow, jump to changes, screen saver; a dot while it may move by itself */}
         <button
           type="button"
-          id="auto-camera-toggle"
-          className={`${btn} ${autoCamera ? 'text-brand' : 'text-ink-3'}`}
-          onClick={() => useView.getState().setAutoCamera(!autoCamera)}
-          title={autoCamera ? t('Auto camera is on: the view moves to whatever changes. Click to turn it off') : t('Auto camera: move the view to whatever changes (lights, doors, water, vacuum...)')}
-          aria-pressed={autoCamera}
+          id="camera-toggle"
+          className={`relative ${btn} ${automatic ? 'bg-brand-50 text-brand' : camera ? 'text-brand' : ''}`}
+          onClick={() => (setCamera((v) => !v), setPeople(false), setHelp(false))}
+          title={automatic ? t('Camera: it moves by itself') : t('Camera: follow, jump to changes, screen saver')}
+          aria-expanded={camera}
         >
-          <ScanEye size={16} />
+          <Video size={16} />
+          {automatic && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-brand" />}
         </button>
-        {/* Screen saver (ui/screenSaver.ts): start and settings */}
-        {view && (
-          <button type="button" id="saver-toggle" className={`${btn} ${saver ? 'text-brand' : ''}`} onClick={() => (setSaver((v) => !v), setPeople(false), setHelp(false))} title={t('Screen saver')} aria-pressed={saver}>
-            <MonitorPlay size={16} />
-          </button>
-        )}
         <div className="mx-2 h-px bg-line [@media(max-height:820px)]:hidden" />
-        <button type="button" className={`${btn} ${people ? 'text-brand' : ''}`} onClick={() => (setPeople((v) => !v), setHelp(false), setSaver(false))} title={t('People: at home and outside (cars, pedestrians)')} aria-pressed={people}>
+        <button type="button" className={`${btn} ${people ? 'text-brand' : ''}`} onClick={() => (setPeople((v) => !v), setHelp(false), setCamera(false))} title={t('People: at home and outside (cars, pedestrians)')} aria-pressed={people}>
           <Users size={16} />
         </button>
-        <button type="button" className={`${btn} ${help ? 'text-brand' : ''}`} onClick={() => (setHelp((h) => !h), setPeople(false), setSaver(false))} title={t('Controls and shortcuts')}>
+        <button type="button" className={`${btn} ${help ? 'text-brand' : ''}`} onClick={() => (setHelp((h) => !h), setPeople(false), setCamera(false))} title={t('Controls and shortcuts')}>
           <CircleHelp size={16} />
         </button>
       </div>
       {help && <Help onClose={() => setHelp(false)} />}
       {people && <PeoplePanel onClose={() => setPeople(false)} />}
-      {saver && view && (
-        <div className="glass absolute right-[52px] top-0 grid max-h-[calc(100dvh-170px)] w-[280px] gap-3 overflow-y-auto rounded-2xl p-4 [@media(max-height:820px)]:right-[88px]" id="saver-panel">
+      {camera && (
+        <div className="glass absolute right-[52px] top-0 grid max-h-[calc(100dvh-170px)] w-[280px] gap-3 overflow-y-auto rounded-2xl p-4 [@media(max-height:820px)]:right-[88px]" id="camera-panel">
           <div className="flex items-center justify-between">
-            <p className="text-[13px] font-semibold">{t('Screen saver')}</p>
-            <button type="button" onClick={() => setSaver(false)} className="grid size-7 place-items-center rounded-lg text-ink-3 hover:bg-surface-2" title={t('Close')}>
+            <p className="text-[13px] font-semibold">{t('Camera')}</p>
+            <button type="button" onClick={() => setCamera(false)} className="grid size-7 place-items-center rounded-lg text-ink-3 hover:bg-surface-2" title={t('Close')}>
               <X size={15} />
             </button>
           </div>
-          <SaverCard onStart={() => setSaver(false)} />
+          <CameraCard onStart={() => setCamera(false)} />
         </div>
       )}
     </div>
