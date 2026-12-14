@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1-dm.80 (demios78 fork)
+
+- New Camera card (the camera button in the tool column, the three-dot menu on phones) with everything that moves the camera by itself: Follow character, Jump to what changes and the screen saver. Follow has moved here from the People panel.
+- Screen saver: only the home stays on the screen, and the camera follows the realistic woman, shows the rooms while she is still and goes to whatever changes. Start it from the Camera card or the fullscreen button, or let it start by itself after a few minutes without input. Any key, touch or mouse move ends it.
+- Smoother automatic camera: every move eases from the current view without jumps, also across floors, and what changed pulses in a purple glow once the camera is there. The follow camera looks from a little higher.
+- Everyone in the household can wear the realistic outfits, and each person has their own hair color.
+- Outfits are changed at a wardrobe; tap the same outfit twice to change right away.
+- Washing up at the sink takes five seconds, then the faucet is turned off and the person does something else.
+- Door swing areas on the floor show only in Edit. Doors with a sensor keep their green or red glow in View.
+
 ## 0.2.1-dm.79 (demios78 fork)
 
 - Auto camera: it zooms to whatever changes, stays 15 seconds and returns to your original view. When nothing changes for 2 minutes it follows the realistic woman around the house, and something else that moves (a person, pet, robot vacuum or the street) while she stays still. Moving the camera yourself takes over.
