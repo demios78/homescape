@@ -1475,17 +1475,17 @@ function Mirror({ x, z, children }: { x: boolean; z: boolean; children: React.Re
  * Quarter circle on the floor from the hinge toward the swing direction (floor plan mark). Filled for doors;
  * outline only for windows, so it does not look like a door and stays visible when the wall is low.
  */
-function SwingArc({ at, r, strong, outline = false }: { at: [number, number, number]; r: number; strong: boolean; outline?: boolean }) {
+function SwingArc({ at, r, outline = false }: { at: [number, number, number]; r: number; outline?: boolean }) {
   return (
     <group position={at} rotation-x={-Math.PI / 2}>
       <mesh renderOrder={2} userData={{ selectionAid: true }}>
         <ringGeometry args={[r, r + (outline ? 0.018 : 0.025), 40, 1, -Math.PI / 2, Math.PI / 2]} />
-        <meshBasicMaterial color={C.brand} transparent opacity={strong ? 0.6 : 0.45} depthWrite={false} toneMapped={false} side={THREE.DoubleSide} />
+        <meshBasicMaterial color={C.brand} transparent opacity={0.6} depthWrite={false} toneMapped={false} side={THREE.DoubleSide} />
       </mesh>
       {!outline && (
         <mesh renderOrder={1} userData={{ selectionAid: true }}>
           <circleGeometry args={[r, 40, -Math.PI / 2, Math.PI / 2]} />
-          <meshBasicMaterial color={C.brand} transparent opacity={strong ? 0.12 : 0.07} depthWrite={false} toneMapped={false} side={THREE.DoubleSide} />
+          <meshBasicMaterial color={C.brand} transparent opacity={0.12} depthWrite={false} toneMapped={false} side={THREE.DoubleSide} />
         </mesh>
       )}
     </group>
@@ -1728,7 +1728,7 @@ function FrenchDoor({ v }: P) {
       </group>
       <Box size={[W - 0.08, 0.012, v.interior ? 0.42 : 0.22]} position={[0, 0.006, EDGE_Z]} color={C.woodFloor} shadow={false} />
       <Mirror x={false} z={v.swingOut}>
-        {hasContact && !fps && (
+        {v.edit && hasContact && !fps && (
           <>
             <StateSweep at={[-W / 2 + 0.04, 0.013, -0.12]} r={lw} open={sensedOpen} night={v.night} />
             <group scale-x={-1}>
@@ -1736,11 +1736,11 @@ function FrenchDoor({ v }: P) {
             </group>
           </>
         )}
-        {!hasContact && (v.interior || v.edit) && !fps && (
+        {v.edit && !hasContact && !fps && (
           <>
-            <SwingArc at={[-W / 2 + 0.04, 0.012, -0.12]} r={lw} strong={v.edit} />
+            <SwingArc at={[-W / 2 + 0.04, 0.012, -0.12]} r={lw} />
             <group scale-x={-1}>
-              <SwingArc at={[-W / 2 + 0.04, 0.012, -0.12]} r={lw} strong={v.edit} />
+              <SwingArc at={[-W / 2 + 0.04, 0.012, -0.12]} r={lw} />
             </group>
           </>
         )}
@@ -1821,8 +1821,8 @@ function PatioDoor({ v }: P) {
       </group>
       <Box size={[DW, 0.012, v.interior ? 0.42 : 0.22]} position={[0, 0.006, EDGE_Z]} color={C.woodFloor} shadow={false} />
       <Mirror x={v.hingeRight} z={v.swingOut}>
-        {hasContact && !fps && <StateSweep at={[-DW / 2 + 0.02, 0.013, -0.12]} r={DW - 0.04} open={sensedOpen} night={v.night} />}
-        {!hasContact && (v.interior || v.edit) && !fps && <SwingArc at={[-DW / 2 + 0.02, 0.012, -0.12]} r={DW - 0.04} strong={v.edit} />}
+        {v.edit && hasContact && !fps && <StateSweep at={[-DW / 2 + 0.02, 0.013, -0.12]} r={DW - 0.04} open={sensedOpen} night={v.night} />}
+        {v.edit && !hasContact && !fps && <SwingArc at={[-DW / 2 + 0.02, 0.012, -0.12]} r={DW - 0.04} />}
       </Mirror>
     </group>
   )
@@ -1934,9 +1934,9 @@ function HingedDoor({ v }: P) {
       {/* threshold: between the floors of the two rooms */}
       <Box size={[0.92, 0.012, v.interior ? 0.42 : 0.22]} position={[0, 0.006, EDGE_Z]} color={C.woodFloor} shadow={false} />
       <Mirror x={v.hingeRight} z={v.swingOut}>
-        {/* Swing arc (floor plan mark): always on interior doors, on all doors in edit mode. */}
-        {hasContact && !fps && <StateSweep at={[-0.46, 0.013, -0.12]} r={0.9} open={sensedOpen} night={v.night} />}
-        {!hasContact && (v.interior || v.edit) && !fps && <SwingArc at={[-0.46, 0.012, -0.12]} r={0.9} strong={v.edit} />}
+        {/* Swing area (floor plan mark): only in edit mode; in view the frame glow alone shows a sensor's state. */}
+        {v.edit && hasContact && !fps && <StateSweep at={[-0.46, 0.013, -0.12]} r={0.9} open={sensedOpen} night={v.night} />}
+        {v.edit && !hasContact && !fps && <SwingArc at={[-0.46, 0.012, -0.12]} r={0.9} />}
       </Mirror>
     </group>
   )
@@ -2442,7 +2442,7 @@ export function Window({ v }: P) {
       {/* Sash swing direction in edit mode: outline arc on the floor (visible when the wall is low too) */}
       {v.edit && !hung && (
         <Mirror x={v.hingeRight} z={v.swingOut}>
-          <SwingArc at={[-gw / 2, 0.014 - yoff, EDGE_Z + 0.04]} r={gw - 0.04} strong outline />
+          <SwingArc at={[-gw / 2, 0.014 - yoff, EDGE_Z + 0.04]} r={gw - 0.04} outline />
         </Mirror>
       )}
       <mesh ref={glyph} position={[0, WALL_INNER_H + 0.012 - yoff, EDGE_Z]} visible={false} material={glass}>
