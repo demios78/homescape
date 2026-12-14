@@ -10,8 +10,8 @@ import * as THREE from 'three'
  * Body triangles well inside an opaque garment are hidden (no skin poking through when a joint bends).
  */
 
-export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer' | 'romper' | 'paisleyHalter' | 'offShoulder' | 'bohoSet' | 'camiShorts' | 'tennisDress' | 'yogaBlue' | 'laceUp' | 'ribTank' | 'laceBlouse' | 'motoJacket' | 'brownJacket' | 'bodycon' | 'denimDress' | 'tommie' | 'bustierJumpsuit' | 'mangoDress' | 'vestSuit' | 'tropicalDress' | 'roseGown' | 'stripeTop' | 'satinLace' | 'blueBallGown' | 'fairyGown' | 'bikini' | 'strapless' | 'knitBikini' | 'swimSet' | 'lehenga' | 'lehengaGold' | 'khakiJacket' | 'scoopTee' | 'kurta' | 'paisleyKurta' | 'summerDress' | 'whiteWrap' | 'beachCoverup' | 'boPeep' | 'blueKurta' | 'floralHalter' | 'tieredMaxi' | 'princess' | 'laceTeeMaxi' | 'sleepCami' | 'medallionTop' | 'silkSkirt' | 'blueTank' | 'genie'
-export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'camiShorts', 'tennisDress', 'yogaBlue', 'laceUp', 'ribTank', 'laceBlouse', 'motoJacket', 'brownJacket', 'bodycon', 'denimDress', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'tropicalDress', 'roseGown', 'stripeTop', 'satinLace', 'blueBallGown', 'fairyGown', 'bikini', 'strapless', 'knitBikini', 'swimSet', 'lehenga', 'lehengaGold', 'khakiJacket', 'scoopTee', 'kurta', 'paisleyKurta', 'summerDress', 'whiteWrap', 'beachCoverup', 'boPeep', 'blueKurta', 'floralHalter', 'tieredMaxi', 'princess', 'laceTeeMaxi', 'sleepCami', 'medallionTop', 'silkSkirt', 'blueTank', 'genie']
+export type Outfit = 'crop' | 'hoodie' | 'gown' | 'sundress' | 'henley' | 'lbd' | 'houndstooth' | 'knit' | 'chemise' | 'nightgown' | 'pajamas' | 'redCorset' | 'faire' | 'cottonCorset' | 'bustier' | 'underbust' | 'reindeer' | 'romper' | 'paisleyHalter' | 'offShoulder' | 'bohoSet' | 'camiShorts' | 'tennisDress' | 'yogaBlue' | 'laceUp' | 'ribTank' | 'laceBlouse' | 'motoJacket' | 'brownJacket' | 'bodycon' | 'denimDress' | 'tommie' | 'bustierJumpsuit' | 'mangoDress' | 'vestSuit' | 'tropicalDress' | 'roseGown' | 'stripeTop' | 'satinLace' | 'blueBallGown' | 'fairyGown' | 'bikini' | 'strapless' | 'knitBikini' | 'swimSet' | 'lehenga' | 'lehengaGold' | 'khakiJacket' | 'scoopTee' | 'kurta' | 'paisleyKurta' | 'summerDress' | 'whiteWrap' | 'beachCoverup' | 'boPeep' | 'blueKurta' | 'floralHalter' | 'tieredMaxi' | 'princess' | 'laceTeeMaxi' | 'sleepCami' | 'medallionTop' | 'silkSkirt' | 'blueTank' | 'genie' | 'beachDress'
+export const OUTFITS: Outfit[] = ['crop', 'hoodie', 'gown', 'sundress', 'henley', 'lbd', 'houndstooth', 'knit', 'chemise', 'nightgown', 'pajamas', 'redCorset', 'faire', 'cottonCorset', 'bustier', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'camiShorts', 'tennisDress', 'yogaBlue', 'laceUp', 'ribTank', 'laceBlouse', 'motoJacket', 'brownJacket', 'bodycon', 'denimDress', 'tommie', 'bustierJumpsuit', 'mangoDress', 'vestSuit', 'tropicalDress', 'roseGown', 'stripeTop', 'satinLace', 'blueBallGown', 'fairyGown', 'bikini', 'strapless', 'knitBikini', 'swimSet', 'lehenga', 'lehengaGold', 'khakiJacket', 'scoopTee', 'kurta', 'paisleyKurta', 'summerDress', 'whiteWrap', 'beachCoverup', 'boPeep', 'blueKurta', 'floralHalter', 'tieredMaxi', 'princess', 'laceTeeMaxi', 'sleepCami', 'medallionTop', 'silkSkirt', 'blueTank', 'genie', 'beachDress']
 /** What she changes into for the night (a different one each night) */
 export const SLEEPWEAR: Outfit[] = ['chemise', 'nightgown', 'pajamas', 'sleepCami']
 /** What she wears to the pool and the hot tub (barefoot: no shoes) */
@@ -23,7 +23,7 @@ export const EARRING_STYLES: Earring[] = ['stud', 'jhumka', 'hoop', 'drop', 'dre
 /** Tops that cover her cleavage, worn over a bra: their cups are a little fuller (not nightwear, sportswear, swimwear or costumes worn without one) */
 export const BRA: Outfit[] = ['crop', 'hoodie', 'henley', 'lbd', 'houndstooth', 'knit', 'faire', 'underbust', 'reindeer', 'romper', 'paisleyHalter', 'offShoulder', 'bohoSet', 'motoJacket', 'bodycon', 'denimDress', 'tommie', 'tropicalDress', 'roseGown', 'satinLace', 'lehenga', 'lehengaGold', 'khakiJacket', 'kurta', 'paisleyKurta', 'summerDress', 'boPeep', 'blueKurta', 'princess', 'laceTeeMaxi', 'medallionTop', 'silkSkirt', 'blueTank']
 /** Outfits that come off in one piece over the head (no trousers or skirt pushed down) */
-export const ONE_PIECE: Outfit[] = ['gown', 'sundress', 'lbd', 'chemise', 'nightgown', 'romper', 'paisleyHalter', 'bustierJumpsuit', 'mangoDress', 'tropicalDress', 'roseGown', 'blueBallGown', 'fairyGown']
+export const ONE_PIECE: Outfit[] = ['gown', 'sundress', 'lbd', 'chemise', 'nightgown', 'romper', 'paisleyHalter', 'bustierJumpsuit', 'mangoDress', 'tropicalDress', 'roseGown', 'blueBallGown', 'fairyGown', 'beachDress']
 
 type V = THREE.Vector3
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
@@ -626,6 +626,7 @@ const SHOES: Partial<Record<Outfit, { style: ShoeStyle; color: string; sole?: st
   boPeep: { style: 'slide', color: '#f4d4cf', sole: '#e8c3bc' },
   blueKurta: { style: 'thong', color: '#c9a24e', sole: '#b88d5c' },
   floralHalter: { style: 'thong', color: '#a9825a', sole: '#c49a6c' },
+  beachDress: { style: 'thong', color: '#a9825a', sole: '#c49a6c' },
   tieredMaxi: { style: 'platform', color: '#d8b25a', sole: '#c9a064' },
   princess: { style: 'slide', color: '#d9ac45', sole: '#c49a3c' },
   genie: { style: 'slide', color: '#d9ac45', sole: '#c49a3c' },
@@ -6433,6 +6434,268 @@ function satinLace(rig: BodyRig): Dressed {
   return { garments: [blouse, neckLace, border, bow, skirtGarment(skirt, 'up', 0, 1.08, thighCovers(rig, 1.055, 0.01))], skirt }
 }
 
+/* ---------- the smocked beach dress ---------- */
+
+/** A print built motif by motif: painted at twice its size and averaged down (smooth edges), wrapping round sideways (and upward when `wrapY`) */
+function printer(W: number, H: number, wrapY: boolean, ground: RGB) {
+  const w = W * 2
+  const h = H * 2
+  const d = new Uint8ClampedArray(w * h * 3)
+  for (let k = 0; k < w * h; k++) d.set(ground, k * 3)
+  /** Paints what `px` gives within R of (cx, cy), in final pixels */
+  const put = (cx: number, cy: number, R: number, px: (dx: number, dy: number) => RGB | null) => {
+    for (let y = Math.floor((cy - R) * 2); y <= (cy + R) * 2; y++) {
+      const yy = wrapY ? ((y % h) + h) % h : y
+      if (yy < 0 || yy >= h) continue
+      for (let x = Math.floor((cx - R) * 2); x <= (cx + R) * 2; x++) {
+        const c = px(x / 2 - cx, y / 2 - cy)
+        if (c) d.set(c, (yy * w + (((x % w) + w) % w)) * 3)
+      }
+    }
+  }
+  const texture = (shade: (i: number, j: number) => number = () => 1) => {
+    const t = tileWH(W, H, (i, j) => {
+      const c: RGB = [0, 0, 0]
+      for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) for (let k = 0; k < 3; k++) c[k] += d[((j * 2 + b) * w + i * 2 + a) * 3 + k] / 4
+      const s = shade(i, j)
+      return [c[0] * s, c[1] * s, c[2] * s]
+    })
+    if (wrapY) t.wrapT = THREE.RepeatWrapping
+    // a busy print: mipmaps keep it from flickering from afar
+    t.generateMipmaps = true
+    t.minFilter = THREE.LinearMipmapLinearFilter
+    t.anisotropy = 4
+    return t
+  }
+  return { put, texture }
+}
+type Put = ReturnType<typeof printer>['put']
+/** A hand painted daisy: n petals fading to `tip`, a dark ring and a yellow dotted center */
+function bloom(put: Put, x: number, y: number, R: number, n: number, petal: RGB, tip: RGB, eye: RGB = [250, 206, 52]) {
+  put(x, y, R, (dx, dy) => {
+    const r = Math.hypot(dx, dy) / R
+    const a = Math.abs(Math.cos((Math.atan2(dy, dx) * n) / 2))
+    if (r < 0.24) return Math.sin(dx * 2.4) * Math.sin(dy * 2.4) > 0.5 ? [214, 120, 30] : eye
+    if (r < 0.3) return [petal[0] * 0.6, petal[1] * 0.6, petal[2] * 0.6]
+    if (r > 0.72 + 0.28 * a ** 0.6) return null
+    // the petals part in dark lines, their tips pale
+    if (a < 0.2) return [petal[0] * 0.7, petal[1] * 0.7, petal[2] * 0.7]
+    return r > 0.68 - 0.12 * a ? tip : petal
+  })
+}
+/** A round five petal flower */
+function posy(put: Put, x: number, y: number, R: number, petal: RGB, eye: RGB, rot = 0) {
+  put(x, y, R, (dx, dy) => {
+    const r = Math.hypot(dx, dy) / R
+    const a = Math.abs(Math.cos((Math.atan2(dy, dx) + rot) * 2.5))
+    if (r < 0.26) return eye
+    if (r > 0.6 + 0.4 * a ** 0.5) return null
+    return a < 0.22 || (a > 0.97 && r < 0.6) ? [petal[0] * 0.72, petal[1] * 0.72, petal[2] * 0.72] : petal
+  })
+}
+/** A dotted berry cluster */
+function berries(put: Put, x: number, y: number, R: number, body: RGB, dots: RGB) {
+  put(x, y, R, (dx, dy) => {
+    if ((dx / 0.78) ** 2 + dy * dy > R * R) return null
+    const row = Math.floor(dy / 4.4)
+    return Math.hypot(((((dx + (row % 2) * 2.2) % 4.4) + 4.4) % 4.4) - 2.2, dy - (row + 0.5) * 4.4) < 1.15 ? dots : body
+  })
+}
+/** A leaf with a pale midrib, L long from its base along `rot` */
+function frond(put: Put, x: number, y: number, L: number, rot: number, green: RGB) {
+  put(x + (Math.cos(rot) * L) / 2, y + (Math.sin(rot) * L) / 2, L / 2 + 1, (dx, dy) => {
+    const u = (dx * Math.cos(rot) + dy * Math.sin(rot)) / (L / 2)
+    const v = (-dx * Math.sin(rot) + dy * Math.cos(rot)) / (L * 0.2)
+    if (Math.abs(v) > 1 - u * u) return null
+    return Math.abs(v) < 0.13 ? [green[0] + 60, green[1] + 50, green[2] + 40] : green
+  })
+}
+const DAISY_RED: RGB = [214, 44, 74]
+const DAISY_TIP: RGB = [250, 206, 216]
+const STEM: RGB = [112, 160, 62]
+const LEAF_DARK: RGB = [38, 112, 58]
+/** A sprig of the sparse ground print: a curling stem with leaves and a tendril, a daisy, blue blossoms or a red bud at its end (dir 1: hanging toward larger y) */
+function groundSprig(put: Put, x: number, y: number, kind: number, dir: number, bend: number) {
+  const L = kind === 0 ? 88 : 60
+  const at = (t: number): [number, number] => [x + bend * 20 * Math.sin(t * 3.4), y + dir * t * L]
+  for (let t = 0; t <= 1; t += 0.012) put(...at(t), 1, (dx, dy) => (dx * dx + dy * dy < 0.8 ? STEM : null))
+  // a curled tendril
+  for (let t = 0; t < 5; t += 0.06) put(at(0.6)[0] - bend * (14 - (9 - t * 1.6) * Math.cos(t)), at(0.6)[1] + (9 - t * 1.6) * Math.sin(t), 1, (dx, dy) => (dx * dx + dy * dy < 0.6 ? STEM : null))
+  frond(put, ...at(0.45), 17, dir * 1.2 - bend * 0.9, LEAF_DARK)
+  frond(put, ...at(0.8), 14, dir * 1.5 + bend * 1.1, [84, 148, 62])
+  if (kind === 0) bloom(put, x, y, 28, 12, DAISY_RED, DAISY_TIP)
+  else if (kind === 1) for (const [dx, dy, c] of [[0, 0, [58, 92, 200]], [13, 5, [122, 74, 178]], [3, 14, [92, 124, 222]]] as [number, number, RGB][]) posy(put, x + dx * 1.3, y + dy * dir * 1.3, 10, c, [248, 226, 120], dx)
+  else {
+    frond(put, x, y + dir * 8, 19, -dir * 1.57, [208, 40, 52])
+    frond(put, x, y + dir * 8, 14, -dir * 1.57 + bend * 0.7, [232, 92, 104])
+  }
+}
+/** Skirt length, the hem (7.5 cm above the top of her kneecap, at 0.525 m) and the border's height (m) */
+const BEACH = { waist: 1.12, hem: 0.6, border: 0.19 }
+let beachTex: { smock: THREE.Texture; plain: THREE.Texture; skirt: THREE.Texture } | null = null
+/**
+ * Aqua cotton in three cuts: smocked (rows of elastic 8 mm apart, puckered between), plain (the ruffle), and the skirt from
+ * the waist (row 0) to the hem: sparse daisies on curling stems, then a border packed with bright flowers, a blue edge
+ */
+function beachCloth() {
+  if (beachTex) return beachTex
+  const N = 512
+  const top = printer(N, N, true, [172, 226, 226])
+  // her front is x 0-180 and 332-512, the bust around y 440
+  for (const [x, y, k, b] of [[72, 462, 0, 1], [424, 428, 0, -1], [478, 470, 1, 1], [20, 400, 2, -1], [128, 380, 1, 1], [462, 350, 2, 1], [230, 450, 0, 1], [300, 390, 1, -1], [210, 350, 2, 1], [60, 130, 0, 1], [200, 180, 1, 1], [380, 120, 0, -1]]) groundSprig(top.put, x, y, k, -1, b)
+  const H = 656
+  const EDGE = Math.round(H * (1 - BEACH.border / (BEACH.waist - BEACH.hem)))
+  const low = printer(N, H, false, [140, 211, 216])
+  let s = 11
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+  for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 3; gx++) groundSprig(low.put, (gx + (gy % 2) * 0.5 + rnd() * 0.55) * (N / 3), 34 + gy * 94 + (rnd() - 0.3) * 50, [0, 1, 2, 1, 0, 0, 2, 0, 1, 0, 1, 2][gy * 3 + gx], 1, rnd() > 0.5 ? 1 : -1)
+  // the border is its own cloth: it starts on a straight line
+  low.put(N / 2, (EDGE + H) / 2, N / 2, (_dx, dy) => (Math.abs(dy) <= (H - EDGE) / 2 ? [176, 224, 220] : null))
+  const inside = (y: number, R: number) => Math.max(EDGE + R * 0.75, Math.min(H - R * 0.6, y))
+  const clip: Put = (cx, cy, R, px) => low.put(cx, cy, R, (dx, dy) => (cy + dy < EDGE ? null : px(dx, dy)))
+  const GREENS: RGB[] = [LEAF_DARK, [62, 142, 62], [136, 182, 66], [30, 92, 60]]
+  for (let k = 0; k < 420; k++) frond(clip, rnd() * N, EDGE + rnd() * (H - EDGE), 20 + rnd() * 18, rnd() * 6.28, GREENS[k % 4])
+  // flowers on a jittered honeycomb, big ones last (on top)
+  const spots: [number, number][] = []
+  for (let gy = 0; gy < 6; gy++) for (let gx = 0; gx < 13; gx++) spots.push([(gx + (gy % 2) / 2 + rnd() * 0.5) * (N / 13), EDGE + (gy + 0.2 + rnd() * 0.6) * ((H - EDGE) / 6)])
+  const SMALL: [RGB, RGB][] = [[[222, 40, 48], [250, 214, 70]], [[236, 72, 150], [255, 236, 240]], [[46, 84, 196], [250, 226, 110]], [[198, 50, 150], [250, 206, 60]], [[248, 208, 52], [222, 100, 40]], [[242, 130, 178], [214, 40, 70]], [[122, 70, 178], [250, 220, 110]]]
+  spots.forEach(([x, y], k) => {
+    if (rnd() < 0.2) berries(clip, x, inside(y, 18), 17 + rnd() * 5, k % 2 ? [186, 92, 184] : [232, 96, 148], k % 2 ? [108, 40, 130] : [164, 24, 74])
+    else posy(clip, x, inside(y, 16), 13 + rnd() * 9, ...SMALL[Math.floor(rnd() * SMALL.length)], rnd() * 6)
+  })
+  const BIG: [RGB, RGB][] = [[[255, 252, 246], [255, 255, 255]], [DAISY_RED, DAISY_TIP], [[238, 78, 156], [253, 214, 230]], [[255, 252, 246], [246, 168, 192]], [[232, 46, 40], [246, 110, 80]], [[250, 208, 60], [253, 236, 150]]]
+  for (let k = 0; k < 10; k++) bloom(clip, (k + 0.3 + rnd() * 0.4) * (N / 10), EDGE + [0.24, 0.72, 0.46][k % 3] * (H - EDGE) + (rnd() - 0.5) * 20, 27 + rnd() * 11, 10 + (k % 4), ...BIG[(k * 5) % 6])
+  low.put(N / 2, H - 2, N / 2, (_dx, dy) => (Math.abs(dy) <= 3 ? [44, 92, 190] : null))
+  beachTex = {
+    // the elastic draws in a dark line every 8 rows; the cloth puckers between, out of step from row to row
+    smock: top.texture((i, j) => {
+      const row = Math.floor(j / 8)
+      const v = Math.sin(((j % 8) / 8) * Math.PI)
+      const u = 0.5 + 0.5 * Math.sin((i / N) * Math.PI * 2 * 96 + row * 2.4 + Math.sin(i / 23 + row))
+      return 0.78 + 0.2 * v + 0.07 * u * v - 0.03 * (1 - u)
+    }),
+    plain: top.texture(),
+    skirt: low.texture(),
+  }
+  return beachTex
+}
+/** A gathered ruffle standing on a shell's cut edge (its boundary edges whose ends pass `onEdge`): h tall, waving in and out `waves` times round her */
+function edgeRuffle(rig: BodyRig, g: Garment, onEdge: (p: V) => boolean, h: number, waves: number, map: THREE.Texture, uvScale: number): Garment {
+  const src = g.mesh.geometry
+  const idx = src.index!.array
+  const N = src.attributes.normal
+  const count = new Map<string, number[]>()
+  for (let t = 0; t < idx.length; t += 3) {
+    for (let j = 0; j < 3; j++) {
+      const a = idx[t + j]
+      const c = idx[t + ((j + 1) % 3)]
+      const key = a < c ? `${a},${c}` : `${c},${a}`
+      count.set(key, [...(count.get(key) ?? []), a, c])
+    }
+  }
+  const at = (i: number) => new THREE.Vector3(g.rest[i * 3], g.rest[i * 3 + 1], g.rest[i * 3 + 2])
+  const out = (i: number) => {
+    const n = new THREE.Vector3().fromBufferAttribute(N, i).setY(0).normalize()
+    const p = at(i)
+    return n.x * p.x + n.z * p.z < 0 ? n.negate() : n
+  }
+  const P: number[] = []
+  const C: number[] = []
+  const UV: number[] = []
+  const SI: number[] = []
+  const SW: number[] = []
+  const I: number[] = []
+  const STEPS = 5
+  const ROWS = [-0.2, 0.1, 0.55, 1]
+  const ends = new Map<number, number>()
+  const column = (a: number, c: number, u: number) => {
+    const end = u === 0 ? a : u === 1 ? c : -1
+    if (end >= 0 && ends.has(end)) return ends.get(end)!
+    const k = P.length / 3
+    if (end >= 0) ends.set(end, k)
+    const p = at(a).lerp(at(c), u)
+    const n = out(a).lerp(out(c), u).normalize()
+    const wt = new Map<number, number>()
+    for (const [i, f] of [[a, 1 - u], [c, u]]) for (let j = 0; j < 4; j++) wt.set(src.attributes.skinIndex.getComponent(i, j), (wt.get(src.attributes.skinIndex.getComponent(i, j)) ?? 0) + f * src.attributes.skinWeight.getComponent(i, j))
+    const best = [...wt].sort((x, y) => y[1] - x[1]).slice(0, 4)
+    const sum = best.reduce((x, b) => x + b[1], 0)
+    const wave = Math.sin(Math.atan2(p.x, p.z) * waves)
+    for (const t of ROWS) {
+      const f = Math.max(0, t)
+      const q = p.clone().addScaledVector(n, 0.0015 + f * (0.0028 * wave - 0.0008))
+      q.y += h * t + 0.002 * f * Math.sin(Math.atan2(p.x, p.z) * waves * 0.5 + 1)
+      P.push(q.x, q.y, q.z)
+      const s = 1.12 - 0.2 * f * (0.5 - 0.5 * wave)
+      C.push(s, s, s)
+      UV.push(q.x * uvScale, q.y * uvScale)
+      for (let j = 0; j < 4; j++) {
+        SI.push(best[j]?.[0] ?? 0)
+        SW.push((best[j]?.[1] ?? 0) / sum)
+      }
+    }
+    return k
+  }
+  for (const e of count.values()) {
+    if (e.length > 2 || !onEdge(at(e[0])) || !onEdge(at(e[1]))) continue
+    for (let m = 0; m < STEPS; m++) {
+      const a = column(e[0], e[1], m / STEPS)
+      const c = column(e[0], e[1], (m + 1) / STEPS)
+      for (let r = 0; r < ROWS.length - 1; r++) I.push(a + r, c + r + 1, c + r, a + r, a + r + 1, c + r + 1)
+    }
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3))
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2))
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4))
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4))
+  geo.setIndex(I)
+  geo.computeVertexNormals()
+  return { mesh: skinned(geo, material(0.9, map), rig), rest: Float32Array.from(P), off: g.off, lo: g.lo, hi: g.hi, covers: [], shell: true }
+}
+
+/** Strapless beach dress in aqua cotton with red daisies: a smocked tube top with a small ruffle along its edge, gathered elastic at the waist, a loose flared skirt ending 7.5 cm above the knee in a wide border packed with bright flowers; tan sandals */
+function beachDress(rig: BodyRig): Dressed {
+  const { smock, plain, skirt: print } = beachCloth()
+  const { waist, hem } = BEACH
+  const SCALE = 2.34
+  const top = (p: V) => 1.29 + 0.008 * ss(-0.02, 0.06, p.z)
+  const bodice = shell(rig, {
+    field: (p) => Math.min(p.y - waist + 0.012, top(p) - p.y, 0.19 - Math.abs(p.x)),
+    offset: () => 0.006,
+    color: () => '#ffffff',
+    bridge: 'fit',
+    off: 'up',
+    lo: waist - 0.02,
+    hi: 1.33,
+    rough: 0.9,
+    map: smock,
+    uvScale: SCALE,
+  })
+  const ruffle = edgeRuffle(rig, bodice, (p) => p.y > 1.25, 0.013, 44, plain, SCALE)
+  // the elastic at the waist: a gathered cord
+  const elastic = trims(rig, [{ geo: hipRing(rig, waist + 0.001, 0.011, 0.005), color: (p: V) => (Math.sin(Math.atan2(p.x, p.z) * 70) > 0 ? '#a3dcde' : '#86c8cc'), bone: 1 }], 'up', waist - 0.1, waist + 0.05, 0.9)
+  const ys = rowsDown(waist, hem, 30)
+  const seam = outline(rig.geo, waist)
+  const skirt = tubeMesh(
+    rig,
+    ys,
+    // gathered into the elastic, falling loose and flaring, in soft folds toward the hem
+    (y, k, r) => {
+      const a = (k / ANG) * Math.PI * 2
+      return Math.max(0.012, seam.r[k] + 0.01 + (waist - y) * 0.27 - r) + 0.004 * Math.abs(Math.sin(a * 22)) * ss(0.95, 1.1, y) + 0.011 * Math.sin(a * 9 + Math.sin(a * 2)) * ss(1.05, 0.7, y)
+    },
+    (y, a) => (Math.sin(a * 44) > 0.5 && y > 1.07 ? '#dcebec' : '#ffffff'),
+    0.95,
+    // four repeats of the print round the hem
+    material(0.88, repeated(print, 4 / 6, ys.length / (2 * (ys.length - 1)) - 0.0005)),
+    180,
+  )
+  // the skirt's first and last column meet at the center front: one normal, no line down the middle
+  weldNormals(skirt.mesh.geometry.attributes.normal as THREE.BufferAttribute, ys.map((_, j) => [j * 181, j * 181 + 180]))
+  return { garments: [bodice, ruffle, elastic, skirtGarment(skirt, 'up', hem, waist, thighCovers(rig, waist - 0.04, hem))], skirt }
+}
+
 /* ---------- swimwear ---------- */
 
 /** Distance to the nearest of a tile's points, wrapping round its edges (n pixels a side) */
@@ -6641,7 +6904,7 @@ function swimSet(rig: BodyRig): Dressed {
   return { garments: [top, shorts] }
 }
 
-const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, tropicalDress, roseGown, stripeTop, satinLace, blueBallGown, fairyGown, bikini, strapless, knitBikini, swimSet, lehenga: (rig) => bridal(rig, LEHENGA_RED), lehengaGold: (rig) => bridal(rig, LEHENGA_IVORY), khakiJacket, scoopTee, kurta, paisleyKurta, summerDress, whiteWrap, beachCoverup, boPeep, blueKurta, floralHalter, tieredMaxi, princess, laceTeeMaxi, sleepCami, medallionTop, silkSkirt, blueTank, genie }
+const MAKE: Record<Outfit, (rig: BodyRig) => Dressed> = { crop, hoodie, gown, sundress, henley, lbd, houndstooth: houndstoothDress, knit, chemise, nightgown, pajamas, redCorset, faire, cottonCorset, bustier, underbust, reindeer, romper, paisleyHalter, offShoulder, bohoSet, camiShorts, tennisDress, yogaBlue, laceUp, ribTank, laceBlouse, motoJacket, brownJacket, bodycon, denimDress, tommie, bustierJumpsuit, mangoDress, vestSuit, tropicalDress, roseGown, stripeTop, satinLace, blueBallGown, fairyGown, bikini, strapless, knitBikini, swimSet, lehenga: (rig) => bridal(rig, LEHENGA_RED), lehengaGold: (rig) => bridal(rig, LEHENGA_IVORY), khakiJacket, scoopTee, kurta, paisleyKurta, summerDress, whiteWrap, beachCoverup, boPeep, blueKurta, floralHalter, tieredMaxi, princess, laceTeeMaxi, sleepCami, medallionTop, silkSkirt, blueTank, genie, beachDress }
 /**
  * A lining in the skirt's color from its waist (top) to mid thigh, never below a short skirt's hem: where a stride or a
  * seat pushes her thighs through the skirt, they look like the skirt instead of skin (bohoSet's slip, for every skirt)

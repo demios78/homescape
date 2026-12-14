@@ -124,6 +124,7 @@ const WOMAN: [PersonOutfit, string, string][] = [
   ['w-boPeep', t('Bo Peep costume'), t('Woman: shepherdess costume: pink top, white laced vest with a blue stomacher, a full pink satin skirt and a bow at the throat')],
   ['w-blueKurta', t('Blue embroidered kurta'), t('Woman: cobalt kurta with kantha star embroidery, a piped button placket, violet leggings, a sheer ombre scarf and a gold watch')],
   ['w-floralHalter', t('Floral halter dress'), t('Woman: white voile halter sundress with a watercolor floral border, a drawstring under the bust and a fine gold chain')],
+  ['w-beachDress', t('Beach dress'), t('Woman: strapless aqua beach dress with red daisies, a smocked ruffled tube top and a bright flower border above the knee')],
   ['w-tieredMaxi', t('Tiered maxi dress'), t('Woman: marigold tiered maxi with a daisy trimmed V neck, a sash bow, dreamcatcher earrings and gold platform flip flops')],
   ['w-genie', t('Genie costume'), t('Woman: red ric rac trimmed bolero, a pink bandeau, pink harem pants with a red V yoke, a pillbox hat with a sheer chiffon scarf and gold coin cuffs')],
   ['w-princess', t('Arabian princess costume'), t('Woman: shiny teal bandeau, a gold trimmed bolero, harem pants, a gold collar and cuffs')],
