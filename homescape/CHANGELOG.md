@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1-dm.81 (demios78 fork)
+
+- New outfit, Beach dress: a strapless aqua dress with red daisies, a smocked tube top with a small ruffle and a wide, bright flower border ending above the knee.
+
 ## 0.2.1-dm.80 (demios78 fork)
 
 - New Camera card (the camera button in the tool column, the three-dot menu on phones) with everything that moves the camera by itself: Follow character, Jump to what changes and the screen saver. Follow has moved here from the People panel.
